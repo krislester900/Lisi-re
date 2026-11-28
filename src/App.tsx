@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   ArrowRight,
   ArrowUpRight,
+  Award,
   Bookmark,
   BookOpen,
   Check,
@@ -15,6 +16,7 @@ import {
   Lock,
   Menu,
   MessageCircle,
+  MessageSquareHeart,
   Moon,
   Plus,
   Repeat2,
@@ -896,7 +898,7 @@ function SalonApp({ introActive }: { introActive: boolean }) {
     } else if (activeTab === 'membres') {
       nextTitle = selectedMemberId ? 'Profil du membre — Lisière' : 'Profils — Lisière';
     } else if (activeTab === 'themes') {
-      nextTitle = 'Romans & palmarès — Lisière';
+      nextTitle = 'Palmarès — Romans & confessions — Lisière';
     } else if (activeTab === 'passerelles') {
       nextTitle = 'Passerelles privées — Lisière';
     } else if (activeTab === 'carnet') {
@@ -1401,6 +1403,89 @@ function SalonApp({ introActive }: { introActive: boolean }) {
           />
         )}
 
+        {((activeTab === 'recits' && activeSalonId === null && activeCustomSalonId === null) ||
+          activeTab === 'pour-vous' ||
+          activeTab === 'pelemele' ||
+          activeTab === 'themes') && (
+          <div className="max-w-6xl mx-auto px-4 sm:px-6 pt-4 sm:pt-6">
+            <nav
+              aria-label="Onglets de lecture et découverte"
+              className="flex items-center gap-1 sm:gap-2 border-b border-stone-200 dark:border-stone-800 overflow-x-auto"
+            >
+              <button
+                type="button"
+                onClick={() => enterSalon(null)}
+                aria-current={activeTab === 'recits' ? 'page' : undefined}
+                className={`min-h-[42px] px-3 sm:px-4 py-2 text-sm font-medium inline-flex items-center gap-2 whitespace-nowrap shrink-0 border-b-2 -mb-px transition-colors ${
+                  activeTab === 'recits'
+                    ? 'border-[#1B365D] dark:border-amber-400 text-[#1B365D] dark:text-amber-300'
+                    : 'border-transparent text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-100 hover:border-stone-300 dark:hover:border-stone-700'
+                }`}
+              >
+                <Home className="w-4 h-4 shrink-0" />
+                <span>Salons</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => navigateTo('pour-vous')}
+                aria-current={activeTab === 'pour-vous' ? 'page' : undefined}
+                className={`min-h-[42px] px-3 sm:px-4 py-2 text-sm font-medium inline-flex items-center gap-2 whitespace-nowrap shrink-0 border-b-2 -mb-px transition-colors ${
+                  activeTab === 'pour-vous'
+                    ? 'border-[#1B365D] dark:border-amber-400 text-[#1B365D] dark:text-amber-300'
+                    : 'border-transparent text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-100 hover:border-stone-300 dark:hover:border-stone-700'
+                }`}
+              >
+                <Star
+                  className={`w-4 h-4 shrink-0 ${
+                    activeTab === 'pour-vous' ? 'fill-[#1B365D]/15 dark:fill-amber-400/20' : ''
+                  }`}
+                />
+                <span>Pour vous</span>
+                {user && favoriteThemes.length + favoriteAuthors.length > 0 && (
+                  <span
+                    className={`px-1.5 py-0.5 text-[11px] rounded tabular-nums ${
+                      activeTab === 'pour-vous'
+                        ? 'bg-[#1B365D]/10 dark:bg-amber-950/50 text-[#1B365D] dark:text-amber-300'
+                        : 'bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-400'
+                    }`}
+                  >
+                    {favoriteThemes.length + favoriteAuthors.length}
+                  </span>
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => navigateTo('pelemele')}
+                aria-current={activeTab === 'pelemele' ? 'page' : undefined}
+                className={`min-h-[42px] px-3 sm:px-4 py-2 text-sm font-medium inline-flex items-center gap-2 whitespace-nowrap shrink-0 border-b-2 -mb-px transition-colors ${
+                  activeTab === 'pelemele'
+                    ? 'border-[#1B365D] dark:border-amber-400 text-[#1B365D] dark:text-amber-300'
+                    : 'border-transparent text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-100 hover:border-stone-300 dark:hover:border-stone-700'
+                }`}
+              >
+                <Compass className="w-4 h-4 shrink-0" />
+                <span>Pêle-mêle</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => navigateTo('themes')}
+                aria-current={activeTab === 'themes' ? 'page' : undefined}
+                className={`min-h-[42px] px-3 sm:px-4 py-2 text-sm font-medium inline-flex items-center gap-2 whitespace-nowrap shrink-0 border-b-2 -mb-px transition-colors ${
+                  activeTab === 'themes'
+                    ? 'border-[#1B365D] dark:border-amber-400 text-[#1B365D] dark:text-amber-300'
+                    : 'border-transparent text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-100 hover:border-stone-300 dark:hover:border-stone-700'
+                }`}
+              >
+                <Award className="w-4 h-4 shrink-0" />
+                <span>Palmarès</span>
+              </button>
+            </nav>
+          </div>
+        )}
+
         {activeTab === 'pelemele' && (
           <PeleMeleStoriesView
             publicStories={regulatedPublicStories}
@@ -1450,59 +1535,6 @@ function SalonApp({ introActive }: { introActive: boolean }) {
             onStartDirectChat={handleStartDirectChat}
             onOpenReport={setReportDraft}
           />
-        )}
-
-        {((activeTab === 'recits' && activeSalonId === null && activeCustomSalonId === null) ||
-          activeTab === 'pour-vous') && (
-          <div className="max-w-6xl mx-auto px-4 sm:px-6 pt-5 sm:pt-7">
-            <nav
-              aria-label="Vues principales"
-              className="flex items-center gap-1 sm:gap-2 border-b border-stone-200 dark:border-stone-800 overflow-x-auto"
-            >
-              <button
-                type="button"
-                onClick={() => enterSalon(null)}
-                aria-current={activeTab === 'recits' ? 'page' : undefined}
-                className={`min-h-[42px] px-3 sm:px-4 py-2 text-sm font-medium inline-flex items-center gap-2 whitespace-nowrap border-b-2 -mb-px transition-colors ${
-                  activeTab === 'recits'
-                    ? 'border-[#1B365D] dark:border-amber-400 text-[#1B365D] dark:text-amber-300'
-                    : 'border-transparent text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-100 hover:border-stone-300 dark:hover:border-stone-700'
-                }`}
-              >
-                <Home className="w-4 h-4 shrink-0" />
-                <span>Salons & à la une</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => navigateTo('pour-vous')}
-                aria-current={activeTab === 'pour-vous' ? 'page' : undefined}
-                className={`min-h-[42px] px-3 sm:px-4 py-2 text-sm font-medium inline-flex items-center gap-2 whitespace-nowrap border-b-2 -mb-px transition-colors ${
-                  activeTab === 'pour-vous'
-                    ? 'border-[#1B365D] dark:border-amber-400 text-[#1B365D] dark:text-amber-300'
-                    : 'border-transparent text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-100 hover:border-stone-300 dark:hover:border-stone-700'
-                }`}
-              >
-                <Star
-                  className={`w-4 h-4 shrink-0 ${
-                    activeTab === 'pour-vous' ? 'fill-[#1B365D]/15 dark:fill-amber-400/20' : ''
-                  }`}
-                />
-                <span>Pour vous</span>
-                {user && favoriteThemes.length + favoriteAuthors.length > 0 && (
-                  <span
-                    className={`px-1.5 py-0.5 text-[11px] rounded tabular-nums ${
-                      activeTab === 'pour-vous'
-                        ? 'bg-[#1B365D]/10 dark:bg-amber-950/50 text-[#1B365D] dark:text-amber-300'
-                        : 'bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-400'
-                    }`}
-                  >
-                    {favoriteThemes.length + favoriteAuthors.length}
-                  </span>
-                )}
-              </button>
-            </nav>
-          </div>
         )}
 
         {activeTab === 'pour-vous' && (
@@ -2639,7 +2671,31 @@ function SalonApp({ introActive }: { introActive: boolean }) {
               onClick={() => navigateTo('themes')}
               className="hover:text-stone-900 dark:hover:text-stone-100 transition-colors"
             >
-              Romans &amp; confessions
+              Palmarès
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setProfilesSubTab('directory');
+                navigateTo('membres', null, null);
+              }}
+              className="hover:text-stone-900 dark:hover:text-stone-100 transition-colors"
+            >
+              Profils
+            </button>
+            <button
+              type="button"
+              onClick={() => navigateTo('passerelles')}
+              className="hover:text-stone-900 dark:hover:text-stone-100 transition-colors"
+            >
+              Passerelles
+            </button>
+            <button
+              type="button"
+              onClick={() => navigateTo('carnet')}
+              className="hover:text-stone-900 dark:hover:text-stone-100 transition-colors"
+            >
+              Mon carnet
             </button>
             <button
               type="button"
@@ -2667,28 +2723,23 @@ function SalonApp({ introActive }: { introActive: boolean }) {
           <button
             type="button"
             onClick={() => enterSalon(null)}
-            aria-current={highlightedTab === 'recits' ? 'page' : undefined}
+            aria-current={
+              highlightedTab === 'recits' ||
+              highlightedTab === 'pour-vous' ||
+              highlightedTab === 'themes'
+                ? 'page'
+                : undefined
+            }
             className={`flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium transition-colors ${
-              highlightedTab === 'recits'
+              highlightedTab === 'recits' ||
+              highlightedTab === 'pour-vous' ||
+              highlightedTab === 'themes'
                 ? 'text-[#1B365D] dark:text-amber-300 font-semibold'
                 : 'text-stone-500 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-100'
             }`}
           >
             <Home className="w-4 h-4" />
             <span>Salons</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => navigateTo('pour-vous')}
-            aria-current={highlightedTab === 'pour-vous' ? 'page' : undefined}
-            className={`flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium transition-colors ${
-              highlightedTab === 'pour-vous'
-                ? 'text-[#1B365D] dark:text-amber-300 font-semibold'
-                : 'text-stone-500 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-100'
-            }`}
-          >
-            <Star className="w-4 h-4" />
-            <span>Pour vous</span>
           </button>
           <button
             type="button"
@@ -2705,6 +2756,27 @@ function SalonApp({ introActive }: { introActive: boolean }) {
           </button>
           <button
             type="button"
+            onClick={() => navigateTo('passerelles')}
+            aria-current={highlightedTab === 'passerelles' ? 'page' : undefined}
+            className={`relative flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium transition-colors ${
+              highlightedTab === 'passerelles'
+                ? 'text-[#1B365D] dark:text-amber-300 font-semibold'
+                : 'text-stone-500 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-100'
+            }`}
+          >
+            <span className="relative">
+              <MessageSquareHeart className="w-4 h-4" />
+              {exchanges.length > 0 && (
+                <span
+                  aria-hidden="true"
+                  className="absolute -top-0.5 -right-1 w-2 h-2 rounded-full bg-[#1B365D] dark:bg-amber-400"
+                />
+              )}
+            </span>
+            <span>Passerelles</span>
+          </button>
+          <button
+            type="button"
             onClick={() => {
               setProfilesSubTab('directory');
               navigateTo('membres', null, null);
@@ -2717,7 +2789,7 @@ function SalonApp({ introActive }: { introActive: boolean }) {
             }`}
           >
             <Users className="w-4 h-4" />
-            <span>Membres</span>
+            <span>Profils</span>
           </button>
           <button
             type="button"

@@ -142,6 +142,38 @@
   animation: lisiere-wave-bar 0.95s ease-in-out infinite alternate;
 }
 
+@keyframes lisiere-voice-ring-outer {
+  0%, 100% {
+    transform: scale(0.96);
+    opacity: 0.24;
+  }
+  50% {
+    transform: scale(1.16);
+    opacity: 0.55;
+  }
+}
+
+@keyframes lisiere-voice-ring-inner {
+  0%, 100% {
+    transform: scale(0.98);
+    opacity: 0.42;
+  }
+  50% {
+    transform: scale(1.09);
+    opacity: 0.85;
+  }
+}
+
+.lisiere-voice-ring-outer {
+  animation: lisiere-voice-ring-outer 2.2s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+  will-change: transform, opacity;
+}
+
+.lisiere-voice-ring-inner {
+  animation: lisiere-voice-ring-inner 1.45s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+  will-change: transform, opacity;
+}
+
 .lisiere-wall-board {
   background-color: #262523;
   background-image:

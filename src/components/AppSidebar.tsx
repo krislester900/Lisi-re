@@ -78,18 +78,26 @@ export function AppSidebar({
   onOpenMobileAppGuide,
 }: AppSidebarProps) {
   const [brokenAvatarIds, setBrokenAvatarIds] = useState<Record<string, boolean>>({});
-  const navItems: Array<{
+  const discoveryNavItems: Array<{
+    id: SidebarNavTab;
+    label: string;
+    icon: typeof Home;
+    badge?: number;
+  }> = [
+    { id: 'recits', label: 'Salons', icon: Home },
+    { id: 'pour-vous', label: 'Pour vous', icon: Star },
+    { id: 'pelemele', label: 'Pêle-mêle', icon: Compass },
+    { id: 'themes', label: 'Palmarès', icon: Award },
+  ];
+
+  const personalNavItems: Array<{
     id: SidebarNavTab;
     label: string;
     icon: typeof Home;
     badge?: number;
     tone?: 'danger';
   }> = [
-    { id: 'recits', label: 'Accueil & salons', icon: Home },
-    { id: 'pour-vous', label: 'Pour vous', icon: Star },
-    { id: 'pelemele', label: 'Pêle-mêle', icon: Compass },
-    { id: 'membres', label: 'Autres profils', icon: Users },
-    { id: 'themes', label: 'Romans & confessions', icon: Award },
+    { id: 'membres', label: 'Profils', icon: Users },
     { id: 'passerelles', label: 'Passerelles', icon: MessageSquareHeart, badge: exchangesCount },
     { id: 'carnet', label: 'Mon carnet', icon: BookOpen, badge: warningsCount },
     ...(isModerationAdmin
@@ -107,6 +115,76 @@ export function AppSidebar({
 
   const isHomeSelected =
     activeTab === 'recits' && activeSalonId === null && activeCustomSalonId === null;
+
+  const renderNavButton = (
+    item: {
+      id: SidebarNavTab;
+      label: string;
+      icon: typeof Home;
+      badge?: number;
+      tone?: 'danger';
+    },
+    isCompact: boolean,
+    isMobileDrawer: boolean
+  ) => {
+    const Icon = item.icon;
+    const isActive =
+      item.id === 'recits'
+        ? isHomeSelected
+        : item.id === 'membres'
+          ? (isOtherProfilesActive ?? activeTab === 'membres')
+          : activeTab === item.id;
+
+    return (
+      <button
+        key={item.id}
+        type="button"
+        title={isCompact ? item.label : undefined}
+        aria-current={isActive ? 'page' : undefined}
+        onClick={() => {
+          if (item.id === 'recits') {
+            onEnterSalon(null);
+          } else {
+            onNavigateTab(item.id);
+          }
+          if (isMobileDrawer) onCloseMobile();
+        }}
+        className={`w-full min-h-[38px] px-2.5 py-2 rounded-md text-sm font-medium transition-colors flex items-center ${
+          isCompact ? 'justify-center' : 'justify-between gap-2.5'
+        } ${
+          isActive
+            ? item.tone === 'danger'
+              ? 'bg-red-50 dark:bg-red-950/50 text-red-900 dark:text-red-200 font-semibold'
+              : 'bg-white dark:bg-stone-800 text-[#1E3A8A] dark:text-amber-300 font-semibold shadow-xs border border-stone-200/80 dark:border-stone-700'
+            : 'text-stone-700 dark:text-stone-300 hover:bg-stone-200/60 dark:hover:bg-stone-800/70 hover:text-stone-900 dark:hover:text-stone-100'
+        }`}
+      >
+        <span className="inline-flex items-center gap-2.5 min-w-0">
+          <Icon
+            className={`w-4 h-4 shrink-0 ${
+              item.tone === 'danger'
+                ? 'text-red-700 dark:text-red-400'
+                : isActive
+                  ? 'text-[#1E3A8A] dark:text-amber-300'
+                  : 'text-stone-500 dark:text-stone-400'
+            }`}
+          />
+          {!isCompact && <span className="truncate">{item.label}</span>}
+        </span>
+        {!isCompact && typeof item.badge === 'number' && item.badge > 0 && (
+          <span
+            className={`px-1.5 py-0.5 text-[11px] leading-none rounded tabular-nums ${
+              item.tone === 'danger'
+                ? 'bg-red-700 text-white'
+                : 'bg-stone-200 dark:bg-stone-700 text-stone-700 dark:text-stone-200'
+            }`}
+          >
+            {item.badge}
+          </span>
+        )}
+      </button>
+    );
+  };
 
   const renderSidebarBody = (isMobileDrawer: boolean) => {
     const isCompact = !isMobileDrawer && collapsed;
@@ -134,7 +212,7 @@ export function AppSidebar({
           >
             {!isCompact && (
               <span className="px-2 text-[11px] uppercase tracking-widest text-stone-500 dark:text-stone-400 font-medium">
-                Espaces
+                Lire &amp; découvrir
               </span>
             )}
             <button
@@ -155,67 +233,31 @@ export function AppSidebar({
 
         {/* Scrollable Nav Sections */}
         <div className="flex-1 min-h-0 overflow-y-auto px-2.5 py-2 space-y-5">
-          {/* Primary Destinations */}
-          <nav aria-label={isMobileDrawer ? 'Navigation mobile' : 'Navigation principale'} className="space-y-0.5">
-            {navItems.map((item) => {
-              const Icon = item.icon;
-              const isActive =
-                item.id === 'recits'
-                  ? isHomeSelected
-                  : item.id === 'membres'
-                    ? (isOtherProfilesActive ?? activeTab === 'membres')
-                    : activeTab === item.id;
+          {/* Group 1: Discovery & Reading */}
+          <nav aria-label={isMobileDrawer ? 'Lire et découvrir' : 'Découverte et lecture'} className="space-y-0.5">
+            {isMobileDrawer && (
+              <p className="px-2.5 pb-1 text-[11px] uppercase tracking-widest text-stone-500 dark:text-stone-400 font-medium">
+                Lire &amp; découvrir
+              </p>
+            )}
+            {discoveryNavItems.map((item) =>
+              renderNavButton(item, isCompact, isMobileDrawer)
+            )}
+          </nav>
 
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  title={isCompact ? item.label : undefined}
-                  aria-current={isActive ? 'page' : undefined}
-                  onClick={() => {
-                    if (item.id === 'recits') {
-                      onEnterSalon(null);
-                    } else {
-                      onNavigateTab(item.id);
-                    }
-                    if (isMobileDrawer) onCloseMobile();
-                  }}
-                  className={`w-full min-h-[38px] px-2.5 py-2 rounded-md text-sm font-medium transition-colors flex items-center ${
-                    isCompact ? 'justify-center' : 'justify-between gap-2.5'
-                  } ${
-                    isActive
-                      ? item.tone === 'danger'
-                        ? 'bg-red-50 dark:bg-red-950/50 text-red-900 dark:text-red-200 font-semibold'
-                        : 'bg-white dark:bg-stone-800 text-[#1E3A8A] dark:text-amber-300 font-semibold shadow-xs border border-stone-200/80 dark:border-stone-700'
-                      : 'text-stone-700 dark:text-stone-300 hover:bg-stone-200/60 dark:hover:bg-stone-800/70 hover:text-stone-900 dark:hover:text-stone-100'
-                  }`}
-                >
-                  <span className="inline-flex items-center gap-2.5 min-w-0">
-                    <Icon
-                      className={`w-4 h-4 shrink-0 ${
-                        item.tone === 'danger'
-                          ? 'text-red-700 dark:text-red-400'
-                          : isActive
-                            ? 'text-[#1E3A8A] dark:text-amber-300'
-                            : 'text-stone-500 dark:text-stone-400'
-                      }`}
-                    />
-                    {!isCompact && <span className="truncate">{item.label}</span>}
-                  </span>
-                  {!isCompact && typeof item.badge === 'number' && item.badge > 0 && (
-                    <span
-                      className={`px-1.5 py-0.5 text-[11px] leading-none rounded tabular-nums ${
-                        item.tone === 'danger'
-                          ? 'bg-red-700 text-white'
-                          : 'bg-stone-200 dark:bg-stone-700 text-stone-700 dark:text-stone-200'
-                      }`}
-                    >
-                      {item.badge}
-                    </span>
-                  )}
-                </button>
-              );
-            })}
+          {/* Group 2: Community & Personal Space */}
+          <nav
+            aria-label="Communauté et espace personnel"
+            className="pt-3 border-t border-stone-200/80 dark:border-stone-800 space-y-0.5"
+          >
+            {!isCompact && (
+              <p className="px-2.5 pb-1 text-[11px] uppercase tracking-widest text-stone-500 dark:text-stone-400 font-medium">
+                Communauté &amp; espace
+              </p>
+            )}
+            {personalNavItems.map((item) =>
+              renderNavButton(item, isCompact, isMobileDrawer)
+            )}
           </nav>
 
           {/* The 6 Salons */}
@@ -378,13 +420,30 @@ export function AppSidebar({
                 <Smartphone className="w-4 h-4" />
               </button>
             ) : (
-              <PWAInstallButton
-                variant="sidebar"
-                onOpenMobileGuide={() => {
-                  onOpenMobileAppGuide();
-                  if (isMobileDrawer) onCloseMobile();
-                }}
-              />
+              <div className="space-y-2">
+                <PWAInstallButton
+                  variant="sidebar"
+                  onOpenMobileGuide={() => {
+                    onOpenMobileAppGuide();
+                    if (isMobileDrawer) onCloseMobile();
+                  }}
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    onNavigateTab('confidentialite');
+                    if (isMobileDrawer) onCloseMobile();
+                  }}
+                  aria-current={activeTab === 'confidentialite' ? 'page' : undefined}
+                  className={`w-full px-2 py-1 text-left text-xs rounded transition-colors ${
+                    activeTab === 'confidentialite'
+                      ? 'text-[#1E3A8A] dark:text-amber-300 font-semibold'
+                      : 'text-stone-500 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-100'
+                  }`}
+                >
+                  Confidentialité &amp; sécurité
+                </button>
+              </div>
             )}
           </div>
         )}

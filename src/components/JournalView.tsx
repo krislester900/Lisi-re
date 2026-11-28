@@ -543,7 +543,7 @@ export function JournalView({
   ];
 
   return (
-    <div className="max-w-6xl mx-auto px-6 py-8 sm:py-10 space-y-6">
+    <div className="max-w-6xl mx-auto px-4 sm:px-6 py-6 sm:py-10 space-y-6">
       {/* Compact Header */}
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-5 border-b border-stone-200 dark:border-stone-800">
         <div>
@@ -586,7 +586,8 @@ export function JournalView({
       </div>
 
       {/* Mobile & Tablet Horizontal Navigation */}
-      <nav
+      <div
+        role="tablist"
         aria-label="Sections de mon carnet"
         className="lg:hidden flex items-center gap-1.5 p-1 bg-stone-100 dark:bg-stone-900 rounded-lg overflow-x-auto"
       >
@@ -597,6 +598,8 @@ export function JournalView({
             <button
               key={tab.id}
               type="button"
+              role="tab"
+              aria-selected={active}
               onClick={() => setSubTab(tab.id)}
               className={`min-h-[38px] px-3 py-1.5 text-xs font-medium rounded-md transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
                 active
@@ -620,7 +623,7 @@ export function JournalView({
             </button>
           );
         })}
-      </nav>
+      </div>
 
       {/* Main 2-Column Workspace */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">

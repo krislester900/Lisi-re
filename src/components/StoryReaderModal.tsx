@@ -1,11 +1,11 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
-  Accessibility,
   AlertTriangle,
   ArrowUpRight,
   AudioLines,
   Bookmark,
   BookOpen,
+  CarFront,
   Check,
   Copy,
   Disc3,
@@ -14,6 +14,7 @@ import {
   EyeOff,
   Feather,
   Flag,
+  Headphones,
   Heart,
   Highlighter,
   Lock,
@@ -48,6 +49,7 @@ import { buildEngagementBadgesByUser } from '../lib/memberBadges';
 import { checkNovelPlagiarism } from '../lib/plagiarismCheck';
 import { isModerationAdminEmail } from '../lib/moderationLabels';
 import { MatureContentBadge } from './MatureContentBadge';
+import { AudioListeningScreen } from './AudioListeningScreen';
 import {
   AudioDescriptionContext,
   ReadingAudioDescriptionBar,
@@ -256,6 +258,7 @@ export function StoryReaderModal({
   const storyParagraphsRef = React.useRef<HTMLDivElement | null>(null);
   const [showMusicPanel, setShowMusicPanel] = useState(false);
   const [showAudioDescriptionPanel, setShowAudioDescriptionPanel] = useState(false);
+  const [showAudioScreen, setShowAudioScreen] = useState(false);
   const [paragraphFocusMode, setParagraphFocusMode] = useState(false);
   const [focusedParagraphIdx, setFocusedParagraphIdx] = useState<number | null>(null);
   const audioController = useReadingAudioEngine(Boolean(story));
@@ -317,6 +320,7 @@ export function StoryReaderModal({
     setZenMode(false);
     setShowMusicPanel(false);
     setShowAudioDescriptionPanel(false);
+    setShowAudioScreen(false);
     setFocusedParagraphIdx(null);
     setShowZenAppearance(false);
     setScrollProgress(0);
@@ -1618,7 +1622,7 @@ export function StoryReaderModal({
                     setShowMusicPanel(false);
                     setShowZenAppearance(false);
                   }}
-                  aria-label="Audiodescription et lecture vocale"
+                  aria-label="Lecture audio, voix et audiodescription"
                   aria-expanded={showAudioDescriptionPanel}
                   className={`min-h-[34px] px-2 sm:px-2.5 py-1 rounded-md border text-xs font-medium inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
                     showAudioDescriptionPanel || audioDescController.isPlaying
@@ -1629,7 +1633,7 @@ export function StoryReaderModal({
                   {audioDescController.isPlaying ? (
                     <AudioLines className="w-3.5 h-3.5" />
                   ) : (
-                    <Accessibility className="w-3.5 h-3.5" />
+                    <Headphones className="w-3.5 h-3.5" />
                   )}
                   <span className="hidden md:inline">Audio</span>
                 </button>
@@ -1794,6 +1798,10 @@ export function StoryReaderModal({
                   controller={audioDescController}
                   paragraphFocusMode={paragraphFocusMode}
                   onToggleParagraphFocusMode={() => setParagraphFocusMode((p) => !p)}
+                  onOpenListeningScreen={() => {
+                    setShowAudioDescriptionPanel(false);
+                    setShowAudioScreen(true);
+                  }}
                   zenNight={zenTheme === 'night'}
                   zenSepia={zenTheme === 'sepia'}
                   onClose={() => setShowAudioDescriptionPanel(false)}
@@ -1895,7 +1903,7 @@ export function StoryReaderModal({
                     <button
                       type="button"
                       onClick={() => setShowAudioDescriptionPanel((prev) => !prev)}
-                      aria-label="Audiodescription et lecture vocale pour malvoyants"
+                      aria-label="Lecture audio, voix et audiodescription"
                       aria-expanded={showAudioDescriptionPanel}
                       className={`min-h-[38px] px-2.5 sm:px-3 py-1.5 rounded-md border text-xs font-medium inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
                         showAudioDescriptionPanel || audioDescController.isPlaying
@@ -1906,9 +1914,9 @@ export function StoryReaderModal({
                       {audioDescController.isPlaying ? (
                         <AudioLines className="w-3.5 h-3.5" />
                       ) : (
-                        <Accessibility className="w-3.5 h-3.5" />
+                        <Headphones className="w-3.5 h-3.5" />
                       )}
-                      <span className="hidden md:inline">Audiodescription</span>
+                      <span className="hidden md:inline">Lecture audio</span>
                     </button>
                   )}
 
@@ -2368,7 +2376,7 @@ export function StoryReaderModal({
                     <div className="flex flex-wrap items-center justify-between gap-2.5 bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 rounded-md px-3.5 py-2.5">
                       <div className="flex items-center gap-2 text-xs text-stone-600 dark:text-stone-400">
                         <Maximize2 className="w-3.5 h-3.5 text-[#1B365D] dark:text-amber-300 shrink-0" />
-                        <span>Lire au calme, écouter en audiodescription ou animer le fil</span>
+                        <span>Lire au calme, écouter en voiture ou animer le fil</span>
                       </div>
                       <div className="flex flex-wrap items-center gap-2">
                         <button
@@ -2394,12 +2402,20 @@ export function StoryReaderModal({
                               : 'border-stone-200 dark:border-stone-700 bg-[#FBF9F5] dark:bg-stone-950 text-stone-800 dark:text-stone-200 hover:border-[#1B365D] hover:text-[#1B365D]'
                           }`}
                         >
-                          <Accessibility className="w-3.5 h-3.5" />
+                          <Headphones className="w-3.5 h-3.5" />
                           <span>
                             {audioDescController.isPlaying
-                              ? 'Audiodescription active'
-                              : 'Audiodescription'}
+                              ? 'Lecture audio active'
+                              : 'Lecture audio'}
                           </span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setShowAudioScreen(true)}
+                          className="min-h-[32px] px-2.5 py-1 rounded border border-stone-200 dark:border-stone-700 bg-[#FBF9F5] dark:bg-stone-950 text-xs font-medium text-stone-800 dark:text-stone-200 hover:border-[#1B365D] hover:text-[#1B365D] inline-flex items-center gap-1.5 whitespace-nowrap transition-colors"
+                        >
+                          <CarFront className="w-3.5 h-3.5" />
+                          <span>Écran d’écoute</span>
                         </button>
                         {authorPinnedMusic && !audioController.isPlaying && (
                           <button
@@ -2434,6 +2450,10 @@ export function StoryReaderModal({
                         controller={audioDescController}
                         paragraphFocusMode={paragraphFocusMode}
                         onToggleParagraphFocusMode={() => setParagraphFocusMode((p) => !p)}
+                        onOpenListeningScreen={() => {
+                          setShowAudioDescriptionPanel(false);
+                          setShowAudioScreen(true);
+                        }}
                         onClose={() => setShowAudioDescriptionPanel(false)}
                       />
                     )}
@@ -3936,6 +3956,24 @@ export function StoryReaderModal({
               </div>
             </div>
           </div>
+        )}
+
+        {showAudioScreen && !isReadingBlocked && (
+          <AudioListeningScreen
+            title={story.title}
+            authorLabel={publicAuthorLabel}
+            salonLabel={originSalonLabel}
+            isRoman={isRoman}
+            currentChapterNumber={activeChapterIdx + 1}
+            totalChapters={totalChapters}
+            chapterTitle={activeFollowupChapter?.title}
+            controller={audioDescController}
+            onPrevChapter={() => setActiveChapterIdx((prev) => Math.max(0, prev - 1))}
+            onNextChapter={() =>
+              setActiveChapterIdx((prev) => Math.min(totalChapters - 1, prev + 1))
+            }
+            onClose={() => setShowAudioScreen(false)}
+          />
         )}
       </div>
     </div>

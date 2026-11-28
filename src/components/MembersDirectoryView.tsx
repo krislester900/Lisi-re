@@ -305,7 +305,7 @@ export function MembersDirectoryView({
         <div className="space-y-1.5 max-w-2xl">
           <p className="text-xs uppercase tracking-widest text-stone-500 dark:text-stone-400">
             {subTab === 'directory'
-              ? 'Communauté · Autres membres'
+              ? 'Communauté · Membres'
               : 'Espace personnel · Informations & mur'}
           </p>
           <h1 className="font-display text-3xl sm:text-4xl font-medium text-stone-900 dark:text-stone-100">
@@ -313,14 +313,14 @@ export function MembersDirectoryView({
               ? 'Mon profil'
               : subTab === 'edit-profile'
                 ? 'Modifier mon profil'
-                : 'Autres profils'}
+                : 'Profils'}
           </h1>
           <p className="text-sm text-stone-600 dark:text-stone-400 leading-relaxed">
             {subTab === 'my-profile'
               ? 'Vos informations, votre album photo, votre musique, vos récits et vos repartages.'
               : subTab === 'edit-profile'
                 ? 'Modifiez votre présentation, votre musique et vos réglages de confidentialité.'
-                : 'Découvrez les profils des autres membres, leurs murs et leurs lectures.'}
+                : 'Découvrez les profils des membres, leurs murs et leurs lectures.'}
           </p>
         </div>
 
@@ -341,7 +341,7 @@ export function MembersDirectoryView({
                 className="min-h-[38px] px-3.5 py-1.5 text-xs font-medium rounded-md text-[#1B365D] dark:text-amber-300 hover:underline inline-flex items-center gap-1.5 whitespace-nowrap"
               >
                 <Users className="w-3.5 h-3.5" />
-                <span>Autres profils</span>
+                <span>Tous les profils</span>
               </button>
             </>
           )}
