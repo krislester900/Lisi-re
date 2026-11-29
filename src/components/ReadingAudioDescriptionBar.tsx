@@ -1113,7 +1113,7 @@ export function ReadingAudioDescriptionBar({
         ? 'border-[#2E4266] bg-[#1A2742] text-slate-100 hover:border-amber-300/60'
         : controller.audioFormat === 'audiodescription'
           ? 'border-[#BDD6CA] dark:border-[#24483E] bg-white dark:bg-[#163129] text-[#112621] dark:text-emerald-100 hover:border-[#145344]'
-          : 'border-stone-200 dark:border-stone-700 bg-[#FBF9F5] dark:bg-stone-950 text-stone-800 dark:text-stone-200 hover:border-[#1B365D] dark:hover:border-amber-400';
+          : 'border-stone-200 dark:border-stone-700 bg-[#FBF9F5] dark:bg-stone-950 text-stone-800 dark:text-stone-200 hover:border-[#1B365D] dark:hover:border-sky-400';
 
   const primaryBtnClass = zenNight
     ? 'bg-amber-200 text-stone-950 hover:bg-amber-100 border-amber-200'
@@ -1121,7 +1121,7 @@ export function ReadingAudioDescriptionBar({
       ? 'bg-amber-300 text-stone-950 hover:bg-amber-200 border-amber-300'
       : controller.audioFormat === 'audiodescription'
         ? 'bg-[#145344] dark:bg-emerald-300 text-white dark:text-stone-950 border-[#145344] dark:border-emerald-300 hover:bg-[#0F4236]'
-        : 'bg-[#1B365D] dark:bg-amber-600 text-white hover:bg-[#132744] dark:hover:bg-amber-500 border-[#1B365D] dark:border-amber-600';
+        : 'bg-[#1B365D] dark:bg-sky-700 text-white hover:bg-[#132744] dark:hover:bg-sky-600 border-[#1B365D] dark:border-sky-600';
 
   const activeFormatMeta =
     AUDIO_READING_FORMATS.find((f) => f.id === controller.audioFormat) ??
@@ -1140,7 +1140,7 @@ export function ReadingAudioDescriptionBar({
                 ? 'bg-amber-300/15 text-amber-300'
                 : controller.audioFormat === 'audiodescription'
                   ? 'bg-[#DCEEE5] dark:bg-[#1A3B32] text-[#145344] dark:text-emerald-300'
-                  : 'bg-[#F3F6FA] dark:bg-stone-800 text-[#1B365D] dark:text-amber-300'
+                  : 'bg-[#F3F6FA] dark:bg-stone-800 text-[#1B365D] dark:text-sky-300'
             }`}
           >
             {controller.isSpeakingNow ? (

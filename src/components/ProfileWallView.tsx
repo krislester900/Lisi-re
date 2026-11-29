@@ -932,7 +932,7 @@ export function ProfileWallView({
             onClick={onEditProfile}
             aria-label="Paramètres"
             title="Paramètres & accomplissements"
-            className="absolute top-4 right-4 sm:top-6 sm:right-6 w-10 h-10 rounded-lg border border-stone-200 dark:border-stone-700 bg-[#FBF9F5] dark:bg-stone-900 text-stone-700 dark:text-stone-200 hover:border-[#1B365D] hover:text-[#1B365D] dark:hover:border-amber-400 dark:hover:text-amber-300 flex items-center justify-center transition-colors shadow-xs"
+            className="absolute top-4 right-4 sm:top-6 sm:right-6 w-10 h-10 rounded-lg border border-stone-200 dark:border-stone-700 bg-[#FBF9F5] dark:bg-stone-900 text-stone-700 dark:text-stone-200 hover:border-[#1B365D] hover:text-[#1B365D] dark:hover:border-sky-400 dark:hover:text-sky-300 flex items-center justify-center transition-colors shadow-xs"
           >
             <Settings className="w-4 h-4" />
           </button>
@@ -960,7 +960,7 @@ export function ProfileWallView({
                     className="w-16 h-16 rounded-full object-cover border border-stone-200 dark:border-stone-700 group-hover:brightness-95 transition"
                   />
                 ) : (
-                  <div className="w-16 h-16 rounded-full bg-[#F3F6FA] dark:bg-stone-800 border border-[#CBD6E6] dark:border-stone-700 flex items-center justify-center text-[#1B365D] dark:text-amber-300 font-display text-2xl group-hover:border-[#1B365D] transition-colors">
+                  <div className="w-16 h-16 rounded-full bg-[#F3F6FA] dark:bg-stone-800 border border-[#CBD6E6] dark:border-stone-700 flex items-center justify-center text-[#1B365D] dark:text-sky-300 font-display text-2xl group-hover:border-[#1B365D] transition-colors">
                     {memberProfile.displayName.slice(0, 1).toUpperCase()}
                   </div>
                 )}
@@ -977,7 +977,7 @@ export function ProfileWallView({
                 className="w-16 h-16 rounded-full object-cover border border-stone-200 dark:border-stone-700 shrink-0"
               />
             ) : (
-              <div className="w-16 h-16 rounded-full bg-[#F3F6FA] dark:bg-stone-800 border border-[#CBD6E6] dark:border-stone-700 flex items-center justify-center text-[#1B365D] dark:text-amber-300 font-display text-2xl shrink-0">
+              <div className="w-16 h-16 rounded-full bg-[#F3F6FA] dark:bg-stone-800 border border-[#CBD6E6] dark:border-stone-700 flex items-center justify-center text-[#1B365D] dark:text-sky-300 font-display text-2xl shrink-0">
                 {memberProfile.displayName.slice(0, 1).toUpperCase()}
               </div>
             )}
@@ -1060,7 +1060,7 @@ export function ProfileWallView({
                 </p>
               )}
               {memberProfile.commentsDisabled && (
-                <p className="inline-flex items-center gap-1.5 text-xs text-[#9A3B29] dark:text-amber-300 pt-0.5">
+                <p className="inline-flex items-center gap-1.5 text-xs text-[#9A3B29] dark:text-sky-300 pt-0.5">
                   <MessageSquareOff className="w-3.5 h-3.5 shrink-0" />
                   <span>Commentaires désactivés sur les écrits de ce profil</span>
                 </p>
@@ -1138,7 +1138,7 @@ export function ProfileWallView({
                       onClick={() => void handleToggleFavoriteMember()}
                       className={`min-h-[42px] px-3 py-2 text-xs font-medium rounded-md border inline-flex items-center gap-1.5 whitespace-nowrap transition-colors ${
                         isFavoriteAuthor
-                          ? 'border-[#1B365D] dark:border-amber-400 bg-[#F3F6FA] dark:bg-stone-800 text-[#1B365D] dark:text-amber-300'
+                          ? 'border-[#1B365D] dark:border-sky-400 bg-[#F3F6FA] dark:bg-stone-800 text-[#1B365D] dark:text-sky-300'
                           : 'border-stone-200 dark:border-stone-700 bg-[#FBF9F5] dark:bg-stone-900 text-stone-700 dark:text-stone-200 hover:border-[#1B365D] hover:text-[#1B365D]'
                       } disabled:opacity-50`}
                     >
@@ -1156,7 +1156,7 @@ export function ProfileWallView({
                       }
                       className={`min-h-[42px] px-3 py-2 text-xs font-medium rounded-md border inline-flex items-center gap-1.5 whitespace-nowrap ${
                         isNotInterestedMember
-                          ? 'border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/40 text-amber-900 dark:text-amber-200'
+                          ? 'border-amber-300 dark:border-sky-700 bg-amber-50 dark:bg-sky-950/40 text-amber-900 dark:text-sky-200'
                           : 'border-stone-200 dark:border-stone-700 bg-[#FBF9F5] dark:bg-stone-900 text-stone-700 dark:text-stone-200 hover:border-stone-400'
                       }`}
                     >
@@ -1245,7 +1245,7 @@ export function ProfileWallView({
             className={`px-4 py-2.5 rounded-md border flex flex-wrap items-center justify-between gap-2 text-xs ${
               isBlockedMember
                 ? 'bg-red-50 dark:bg-red-950/40 border-red-200 dark:border-red-800 text-red-950 dark:text-red-200'
-                : 'bg-amber-50 dark:bg-amber-950/40 border-amber-200 dark:border-amber-800 text-amber-950 dark:text-amber-200'
+                : 'bg-amber-50 dark:bg-sky-950/40 border-amber-200 dark:border-sky-800 text-amber-950 dark:text-sky-200'
             }`}
           >
             <span>
@@ -1276,7 +1276,7 @@ export function ProfileWallView({
               value={dmText}
               onChange={(e) => setDmText(e.target.value)}
               placeholder={`Bonjour ${memberProfile.displayName}, j’ai vu ton mur et…`}
-              className="w-full px-3.5 py-2.5 bg-[#FBF9F5] dark:bg-stone-900 border border-stone-200 dark:border-stone-700 rounded-md text-sm text-stone-800 dark:text-stone-100 focus:outline-none focus:border-[#1B365D] dark:focus:border-amber-400"
+              className="w-full px-3.5 py-2.5 bg-[#FBF9F5] dark:bg-stone-900 border border-stone-200 dark:border-stone-700 rounded-md text-sm text-stone-800 dark:text-stone-100 focus:outline-none focus:border-[#1B365D] dark:focus:border-sky-400"
             />
             {dmError && (
               <p role="alert" className="text-xs text-red-700 dark:text-red-400">
@@ -1323,7 +1323,7 @@ export function ProfileWallView({
           <div className="pt-4 border-t border-stone-200 dark:border-stone-800 space-y-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="text-xs font-semibold text-stone-900 dark:text-stone-100 inline-flex items-center gap-1.5">
-                <ShieldCheck className="w-3.5 h-3.5 text-[#1B365D] dark:text-amber-300" />
+                <ShieldCheck className="w-3.5 h-3.5 text-[#1B365D] dark:text-sky-300" />
                 <span>Attribution des badges officiels</span>
               </p>
               {adminBadgeFeedback && (
@@ -1351,13 +1351,13 @@ export function ProfileWallView({
                     onClick={() => void handleToggleMemberBadge(def.id, hasBadge)}
                     className={`min-h-[38px] px-3 py-2 rounded-lg border text-left text-xs flex items-center justify-between gap-2 transition-colors disabled:opacity-50 ${
                       hasBadge
-                        ? 'border-[#1B365D] dark:border-amber-400 bg-[#F3F6FA] dark:bg-stone-800 text-stone-900 dark:text-stone-100 font-medium'
+                        ? 'border-[#1B365D] dark:border-sky-400 bg-[#F3F6FA] dark:bg-stone-800 text-stone-900 dark:text-stone-100 font-medium'
                         : 'border-stone-200 dark:border-stone-700 bg-[#FBF9F5] dark:bg-stone-900 text-stone-700 dark:text-stone-300 hover:border-stone-400'
                     }`}
                   >
                     <span className="truncate">{def.label}</span>
                     <span className="shrink-0 text-[11px]">
-                      {busy ? '…' : hasBadge ? <Check className="w-3.5 h-3.5 text-[#1B365D] dark:text-amber-300" /> : '+'}
+                      {busy ? '…' : hasBadge ? <Check className="w-3.5 h-3.5 text-[#1B365D] dark:text-sky-300" /> : '+'}
                     </span>
                   </button>
                 );
@@ -1877,7 +1877,7 @@ export function ProfileWallView({
                             ? 'bg-[#9A3B29] text-white'
                             : cat.id === 'roman'
                               ? 'bg-[#1B365D] text-white'
-                              : 'bg-stone-900 dark:bg-amber-400 text-white dark:text-stone-950'
+                              : 'bg-stone-900 dark:bg-sky-400 text-white dark:text-stone-950'
                           : 'text-stone-700 dark:text-stone-300 hover:text-stone-950 dark:hover:text-stone-100'
                       }`}
                     >
@@ -1951,7 +1951,7 @@ export function ProfileWallView({
                         {isOwner && !compliance.compliant && (
                           <>
                             <span aria-hidden="true">·</span>
-                            <span className="text-amber-800 dark:text-amber-300 font-medium">
+                            <span className="text-amber-800 dark:text-sky-300 font-medium">
                               À régulariser (masqué aux visiteurs · {compliance.shortReason})
                             </span>
                           </>
@@ -2184,7 +2184,7 @@ export function ProfileWallView({
                     </div>
 
                     {repost.note && (
-                      <p className="text-xs text-stone-700 dark:text-stone-300 italic bg-[#FBF9F5] dark:bg-stone-900 border-l-2 border-[#1B365D] dark:border-amber-400 pl-3 py-1.5 rounded-r">
+                      <p className="text-xs text-stone-700 dark:text-stone-300 italic bg-[#FBF9F5] dark:bg-stone-900 border-l-2 border-[#1B365D] dark:border-sky-400 pl-3 py-1.5 rounded-r">
                         « {repost.note} »
                       </p>
                     )}
@@ -2280,7 +2280,7 @@ export function ProfileWallView({
               footer:
                 'bg-[#F8FAFE] dark:bg-[#0D101A] border-[#CAD4E8] dark:border-[#242D45]',
               rail: 'bg-[#E3E9F5] dark:bg-[#1B2235]',
-              btn: 'bg-[#1B365D] dark:bg-amber-600 hover:bg-[#132744] dark:hover:bg-amber-500',
+              btn: 'bg-[#1B365D] dark:bg-sky-700 hover:bg-[#132744] dark:hover:bg-sky-600',
             };
           }
           if (kind === 'novel') {
@@ -2305,7 +2305,7 @@ export function ProfileWallView({
               header: 'bg-white dark:bg-[#151310] border-[#E7E5E4] dark:border-[#332E26]',
               footer: 'bg-white dark:bg-[#151310] border-[#E7E5E4] dark:border-[#332E26]',
               rail: 'bg-stone-200/70 dark:bg-stone-800',
-              btn: 'bg-[#574A3D] dark:bg-amber-600 hover:bg-[#43392F] dark:hover:bg-amber-500',
+              btn: 'bg-[#574A3D] dark:bg-sky-700 hover:bg-[#43392F] dark:hover:bg-sky-600',
             },
             ink: {
               canvas: 'bg-[#F3F6FA] dark:bg-[#121822] text-stone-900 dark:text-stone-100 border-[#CBD6E6] dark:border-[#24324A]',
@@ -2319,7 +2319,7 @@ export function ProfileWallView({
               header: 'bg-[#FFFDF7] dark:bg-[#18140E] border-[#EAD6B8] dark:border-[#3A3020]',
               footer: 'bg-[#FFFDF7] dark:bg-[#18140E] border-[#EAD6B8] dark:border-[#3A3020]',
               rail: 'bg-[#F3E9D0] dark:bg-[#292217]',
-              btn: 'bg-[#8C4D0E] dark:bg-amber-600 hover:bg-[#703D0A] dark:hover:bg-amber-500',
+              btn: 'bg-[#8C4D0E] dark:bg-sky-700 hover:bg-[#703D0A] dark:hover:bg-sky-600',
             },
             terracotta: {
               canvas: 'bg-[#FDF4F2] dark:bg-[#1E1413] text-stone-900 dark:text-stone-100 border-[#ECC9C1] dark:border-[#3F2522]',
@@ -2689,7 +2689,7 @@ export function ProfileWallView({
                 className="w-28 h-28 rounded-full object-cover ring-4 ring-stone-100 dark:ring-stone-800 border border-stone-200 dark:border-stone-700"
               />
             ) : (
-              <div className="w-28 h-28 rounded-full bg-[#F3F6FA] dark:bg-stone-800 border border-[#CBD6E6] dark:border-stone-700 flex items-center justify-center text-[#1B365D] dark:text-amber-300 font-display text-4xl">
+              <div className="w-28 h-28 rounded-full bg-[#F3F6FA] dark:bg-stone-800 border border-[#CBD6E6] dark:border-stone-700 flex items-center justify-center text-[#1B365D] dark:text-sky-300 font-display text-4xl">
                 {memberProfile.displayName.slice(0, 1).toUpperCase()}
               </div>
             )}

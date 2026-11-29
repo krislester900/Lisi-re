@@ -1,7 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import {
   ArrowRight,
-  Award,
   BookOpen,
   Calendar,
   ChevronDown,
@@ -57,8 +56,10 @@ interface AuthorsSpotlightProps {
 }
 
 interface SpotlightAuthorEntry {
+  entryKey: string;
   authorId: string;
   authorName: string;
+  isAnonymous: boolean;
   avatarUrl?: string;
   bio?: string;
   novelViews: number;
@@ -74,40 +75,46 @@ interface SpotlightAuthorEntry {
   topRatedStory: Story;
 }
 
-function formatFrenchDecimal(value: number): string {
-  return value.toLocaleString('fr-FR', {
-    minimumFractionDigits: value % 1 === 0 ? 0 : 1,
-    maximumFractionDigits: 1,
-  });
-}
-
 function SpotlightAvatar({
   name,
   avatarUrl,
+  isAnonymous = false,
   size = 'md',
-  ringClass = 'border-stone-200',
+  ringClass = 'border-stone-200 dark:border-slate-700',
 }: {
   name: string;
   avatarUrl?: string;
+  isAnonymous?: boolean;
   size?: 'sm' | 'md' | 'lg' | 'xl';
   ringClass?: string;
 }) {
   const [failed, setFailed] = useState(false);
-  const safeAvatarUrl = sanitizeMediaUrl(avatarUrl);
+  const safeAvatarUrl = isAnonymous ? null : sanitizeMediaUrl(avatarUrl);
   const initial = (name.trim()[0] || 'A').toUpperCase();
   const sizeClass =
     size === 'xl'
-      ? 'w-16 h-16 text-xl'
+      ? 'w-16 h-16 sm:w-20 sm:h-20 text-xl sm:text-2xl'
       : size === 'lg'
-        ? 'w-14 h-14 text-lg'
+        ? 'w-12 h-12 sm:w-16 sm:h-16 text-base sm:text-lg'
         : size === 'md'
           ? 'w-10 h-10 text-sm'
           : 'w-8 h-8 text-xs';
 
+  if (isAnonymous) {
+    return (
+      <div
+        className={`${sizeClass} rounded-full border-2 ${ringClass} bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-sky-300 flex items-center justify-center shrink-0 shadow-sm`}
+        aria-hidden="true"
+      >
+        <EyeOff className={size === 'xl' ? 'w-6 h-6 sm:w-7 sm:h-7' : size === 'lg' ? 'w-5 h-5' : 'w-4 h-4'} />
+      </div>
+    );
+  }
+
   if (safeAvatarUrl && !failed) {
     return (
       <div
-        className={`${sizeClass} rounded-full overflow-hidden border-2 ${ringClass} bg-stone-100 dark:bg-stone-800 shrink-0`}
+        className={`${sizeClass} rounded-full overflow-hidden border-2 ${ringClass} bg-stone-100 dark:bg-slate-800 shrink-0 shadow-sm`}
       >
         <img
           src={safeAvatarUrl}
@@ -122,7 +129,7 @@ function SpotlightAvatar({
 
   return (
     <div
-      className={`${sizeClass} rounded-full border-2 ${ringClass} bg-[#F3F6FA] dark:bg-stone-800 text-[#1B365D] dark:text-amber-300 font-display font-medium flex items-center justify-center shrink-0`}
+      className={`${sizeClass} rounded-full border-2 ${ringClass} bg-[#F3F6FA] dark:bg-slate-800 text-[#1B365D] dark:text-sky-300 font-display font-medium flex items-center justify-center shrink-0 shadow-sm`}
       aria-hidden="true"
     >
       {initial}
@@ -197,30 +204,31 @@ export function AuthorsSpotlight({
     [period]
   );
 
-  // Filter signed public stories according to the selected time window and category (all / roman / confession)
+  // Include both signed works AND anonymous confessions/writings filtered by period & category
   const periodStories = useMemo(() => {
-    const signed = stories.filter((story) => {
-      if (story.isAnonymous || !story.authorId) return false;
+    const matchingFormat = stories.filter((story) => {
       const fmt = story.storyFormat === 'roman' ? 'roman' : 'confession';
       if (formatFilter !== 'all' && fmt !== formatFilter) return false;
       return true;
     });
-    if (activePeriodMeta.days === null) return signed;
+    if (activePeriodMeta.days === null) return matchingFormat;
     const cutoffMs = Date.now() - activePeriodMeta.days * 86_400_000;
-    return signed.filter((story) => {
+    return matchingFormat.filter((story) => {
       const activityMs =
         story.updatedAt?.toMillis() ?? story.createdAt?.toMillis() ?? Date.now();
       return activityMs >= cutoffMs;
     });
   }, [stories, activePeriodMeta.days, formatFilter]);
 
-  // Aggregate ONLY signed public stories within the period so anonymous writings stay strictly confidential
+  // Aggregate signed works per author AND keep each anonymous story as an isolated confidential entry
   const rankedAuthors = useMemo<SpotlightAuthorEntry[]>(() => {
-    const byAuthor = new Map<
+    const byKey = new Map<
       string,
       {
+        entryKey: string;
         authorId: string;
         authorName: string;
+        isAnonymous: boolean;
         novelViews: number;
         totalViews: number;
         totalResonances: number;
@@ -237,8 +245,10 @@ export function AuthorsSpotlight({
       const resonances = story.resonanceCount ?? 0;
       const echoes = story.echoCount ?? 0;
       const isNovel = story.storyFormat === 'roman';
+      const isAnon = Boolean(story.isAnonymous) || !story.authorId;
+      const entryKey = isAnon ? `anon:${story.storyId}` : story.authorId;
 
-      const existing = byAuthor.get(story.authorId);
+      const existing = byKey.get(entryKey);
       if (existing) {
         existing.totalViews += views;
         existing.totalResonances += resonances;
@@ -252,9 +262,11 @@ export function AuthorsSpotlight({
         }
         existing.stories.push(story);
       } else {
-        byAuthor.set(story.authorId, {
-          authorId: story.authorId,
-          authorName: story.authorName || 'Auteur',
+        byKey.set(entryKey, {
+          entryKey,
+          authorId: isAnon ? '' : story.authorId,
+          authorName: isAnon ? 'Auteur anonyme' : story.authorName || 'Auteur',
+          isAnonymous: isAnon,
           novelViews: isNovel ? views : 0,
           totalViews: views,
           totalResonances: resonances,
@@ -268,8 +280,8 @@ export function AuthorsSpotlight({
     }
 
     const entries: SpotlightAuthorEntry[] = [];
-    for (const item of byAuthor.values()) {
-      const prof = profileMap.get(item.authorId);
+    for (const item of byKey.values()) {
+      const prof = item.isAnonymous ? undefined : profileMap.get(item.authorId);
       const byRead = item.stories
         .slice()
         .sort(
@@ -287,12 +299,15 @@ export function AuthorsSpotlight({
       const averageResonance = item.totalResonances / item.storyCount;
 
       entries.push({
+        entryKey: item.entryKey,
         authorId: item.authorId,
-        authorName: prof?.displayName || item.authorName,
+        authorName: item.isAnonymous ? 'Auteur anonyme' : prof?.displayName || item.authorName,
+        isAnonymous: item.isAnonymous,
         avatarUrl: prof?.avatarUrl,
-        bio:
-          prof?.bio ||
-          (prof?.favoriteNovel ? `Roman marquant : ${prof.favoriteNovel}` : undefined),
+        bio: item.isAnonymous
+          ? undefined
+          : prof?.bio ||
+            (prof?.favoriteNovel ? `Roman marquant : ${prof.favoriteNovel}` : undefined),
         novelViews: item.novelViews,
         totalViews: item.totalViews,
         totalResonances: item.totalResonances,
@@ -338,7 +353,7 @@ export function AuthorsSpotlight({
       await signInWithGoogle();
       return;
     }
-    if (user.uid === authorId || busyFollowId) return;
+    if (!authorId || user.uid === authorId || busyFollowId) return;
     setBusyFollowId(authorId);
     try {
       const added = await toggleFavoriteAuthor(user.uid, authorId, authorName);
@@ -424,272 +439,145 @@ export function AuthorsSpotlight({
     }
   };
 
-  const renderPodiumCard = (author: SpotlightAuthorEntry, rank: 1 | 2 | 3) => {
+  // Visual 2 | 1 | 3 stepped podium columns matching the sketch with profiles perched at the top
+  const renderPodiumColumn = (entry: SpotlightAuthorEntry, rank: 1 | 2 | 3) => {
     const featuredStory =
-      criteria === 'best-rated' ? author.topRatedStory : author.topReadStory;
+      criteria === 'best-rated' ? entry.topRatedStory : entry.topReadStory;
     const isChampion = rank === 1;
     const isSecond = rank === 2;
-    const isFollowing = favoriteAuthorIds.has(author.authorId);
 
-    const cardOrderClass =
+    const orderClass =
       podiumAuthors.length >= 3
         ? isChampion
-          ? 'order-1 lg:order-2'
+          ? 'order-2'
           : isSecond
-            ? 'order-2 lg:order-1'
-            : 'order-3 lg:order-3'
+            ? 'order-1'
+            : 'order-3'
         : podiumAuthors.length === 2
           ? isChampion
-            ? 'order-1'
-            : 'order-2'
-          : 'max-w-2xl mx-auto w-full';
-
-    const surfaceClass = isChampion
-      ? 'bg-[#FFFDF8] dark:bg-[#1E1A14] border-[#C9A227]/80 dark:border-amber-600/60 shadow-[0_14px_34px_-20px_rgba(122,82,16,0.28)] lg:min-h-[340px]'
-      : isSecond
-        ? 'bg-white dark:bg-[#1A1815] border-stone-300 dark:border-stone-700 shadow-[0_10px_24px_-20px_rgba(28,25,23,0.18)] lg:min-h-[310px]'
-        : 'bg-white dark:bg-[#1A1815] border-[#D9B9AE] dark:border-[#6A382E] shadow-[0_10px_24px_-20px_rgba(154,59,41,0.14)] lg:min-h-[290px]';
-
-    const topStripColor = isChampion
-      ? 'bg-[#7A5210] text-[#FFFDF8]'
-      : isSecond
-        ? 'bg-[#44403C] text-white'
-        : 'bg-[#9A3B29] text-white';
+            ? 'order-2'
+            : 'order-1'
+          : 'order-1';
 
     const avatarRing = isChampion
-      ? 'border-[#C9A227]'
+      ? 'border-[#D4AF37] dark:border-[#E5C158]'
       : isSecond
-        ? 'border-stone-400 dark:border-stone-600'
-        : 'border-[#C97B6B] dark:border-[#9A3B29]';
+        ? 'border-slate-400 dark:border-slate-400'
+        : 'border-[#8D6E63] dark:border-slate-500';
 
-    const plinthStyle = isChampion
-      ? 'h-16 bg-gradient-to-b from-[#F4E7C3] to-[#E8D295] dark:from-[#3D2E14] dark:to-[#2B200E] border-x border-t border-[#C9A227]/70 dark:border-amber-700/60 text-[#5C3D0B] dark:text-amber-200'
+    const medalBadgeClass = isChampion
+      ? 'bg-[#D4AF37] text-stone-950 border-[#FBF9F5] dark:border-[#141A24]'
       : isSecond
-        ? 'h-11 bg-gradient-to-b from-stone-100 to-stone-200/90 dark:from-stone-800 dark:to-stone-900 border-x border-t border-stone-300 dark:border-stone-700 text-stone-700 dark:text-stone-300'
-        : 'h-7 bg-gradient-to-b from-[#F8EBE7] to-[#EED5CE] dark:from-[#3A201B] dark:to-[#2B1713] border-x border-t border-[#D9B9AE] dark:border-[#6A382E] text-[#7A2D1F] dark:text-amber-200';
+        ? 'bg-slate-300 dark:bg-slate-600 text-stone-900 dark:text-white border-[#FBF9F5] dark:border-[#141A24]'
+        : 'bg-[#A1785B] dark:bg-slate-700 text-white border-[#FBF9F5] dark:border-[#141A24]';
 
-    const plinthLabel = isChampion ? '1re marche' : isSecond ? '2e marche' : '3e marche';
+    const pedestalClass = isChampion
+      ? 'min-h-[148px] sm:min-h-[184px] bg-gradient-to-b from-[#FAF3DC] to-[#EDE0B5] dark:from-[#1D2B44] dark:to-[#131C2D] border-t-4 border-t-[#D4AF37] dark:border-t-sky-400 border-x border-b border-[#D8C58A] dark:border-slate-700 text-stone-900 dark:text-slate-100'
+      : isSecond
+        ? 'min-h-[116px] sm:min-h-[144px] bg-gradient-to-b from-stone-100 to-stone-200/90 dark:from-[#1A2231] dark:to-[#121824] border-t-4 border-t-slate-400 dark:border-t-slate-400 border-x border-b border-stone-300 dark:border-slate-700 text-stone-900 dark:text-slate-100'
+        : 'min-h-[92px] sm:min-h-[112px] bg-gradient-to-b from-[#F5ECE7] to-[#E6D6CE] dark:from-[#171E2B] dark:to-[#10151F] border-t-4 border-t-[#A1785B] dark:border-t-slate-600 border-x border-b border-[#D6C1B5] dark:border-slate-800 text-stone-900 dark:text-slate-100';
 
-    const rankTitle =
-      rank === 1
-        ? criteria === 'best-rated'
-          ? 'N° 1 · Mieux noté'
-          : criteria === 'combined'
-            ? 'N° 1 · Palmarès'
-            : 'N° 1 · Plus lu'
-        : rank === 2
-          ? 'N° 2 · Argent'
-          : 'N° 3 · Bronze';
-
-    const showPedestal = podiumAuthors.length >= 2;
+    const handleOpenEntry = () => {
+      if (entry.isAnonymous || !entry.authorId) {
+        onReadStory(featuredStory);
+      } else {
+        onOpenMemberWall(entry.authorId);
+      }
+    };
 
     return (
-      <div key={author.authorId} className={`${cardOrderClass} flex flex-col`}>
-        <article
-          className={`${surfaceClass} border ${
-            showPedestal ? 'rounded-xl lg:rounded-b-none' : 'rounded-xl'
-          } overflow-hidden flex flex-col justify-between flex-1 transition-transform duration-200`}
-        >
-          <div>
-            {/* Architectural Podium Crown / Rank Header */}
-            <div
-              className={`${topStripColor} px-4 py-2 flex items-center justify-between gap-2 text-xs font-medium`}
-            >
-              <span className="inline-flex items-center gap-1.5 tracking-wide whitespace-nowrap">
-                {isChampion ? (
-                  <Crown className="w-3.5 h-3.5 shrink-0" />
-                ) : (
-                  <Award className="w-3.5 h-3.5 shrink-0" />
-                )}
-                <span>{rankTitle}</span>
-              </span>
-              <span className="font-display text-sm tabular-nums">0{rank}</span>
-            </div>
-
-            <div className={isChampion ? 'p-5 sm:p-6 space-y-5' : 'p-5 space-y-4'}>
-              {/* Author Identity Row */}
-              <div className="flex items-start justify-between gap-3">
-                <div className="flex items-center gap-3.5 min-w-0">
-                  <SpotlightAvatar
-                    name={author.authorName}
-                    avatarUrl={author.avatarUrl}
-                    size={isChampion ? 'xl' : 'lg'}
-                    ringClass={avatarRing}
-                  />
-                  <div className="min-w-0">
-                    <button
-                      type="button"
-                      onClick={() => onOpenMemberWall(author.authorId)}
-                      className={`font-display font-medium text-stone-900 dark:text-stone-100 hover:text-[#1B365D] dark:hover:text-amber-300 hover:underline text-left truncate max-w-full block ${
-                        isChampion ? 'text-2xl' : 'text-xl'
-                      }`}
-                    >
-                      {author.authorName}
-                    </button>
-                    <p className="text-xs text-stone-500 dark:text-stone-400 mt-0.5 tabular-nums">
-                      {[
-                        author.novelCount > 0
-                          ? `${author.novelCount} roman${author.novelCount > 1 ? 's' : ''}`
-                          : null,
-                        author.confessionCount > 0
-                          ? `${author.confessionCount} confession${author.confessionCount > 1 ? 's' : ''}`
-                          : null,
-                      ]
-                        .filter(Boolean)
-                        .join(' · ')}
-                      {author.bio ? '' : ` · ${activePeriodMeta.label}`}
-                    </p>
-                  </div>
-                </div>
-
-                {user?.uid !== author.authorId && (
-                  <button
-                    type="button"
-                    disabled={busyFollowId === author.authorId}
-                    onClick={() =>
-                      void handleToggleFollowAuthor(author.authorId, author.authorName)
-                    }
-                    aria-pressed={isFollowing}
-                    className={`min-h-[32px] px-2.5 py-1 rounded-md border text-xs font-medium inline-flex items-center gap-1 transition-colors whitespace-nowrap shrink-0 ${
-                      isFollowing
-                        ? 'border-[#1B365D] dark:border-amber-400 bg-[#F3F6FA] dark:bg-stone-800 text-[#1B365D] dark:text-amber-300'
-                        : 'border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 text-stone-700 dark:text-stone-200 hover:border-[#1B365D] hover:text-[#1B365D]'
-                    }`}
-                  >
-                    <Star className={`w-3.5 h-3.5 ${isFollowing ? 'fill-current' : ''}`} />
-                    <span>{isFollowing ? 'Suivi' : 'Suivre'}</span>
-                  </button>
-                )}
-              </div>
-
-              {author.bio && (
-                <p className="text-xs sm:text-sm text-stone-600 dark:text-stone-400 line-clamp-2 leading-relaxed">
-                  {author.bio}
-                </p>
-              )}
-
-              {/* Metrics Bar */}
-              <div className="grid grid-cols-3 gap-3 py-3 border-y border-stone-200/80 dark:border-stone-800">
-                <div>
-                  <p className="font-display text-lg sm:text-xl font-medium text-stone-900 dark:text-stone-100 tabular-nums">
-                    {author.totalViews}
-                  </p>
-                  <p className="text-[11px] text-stone-500 dark:text-stone-400">Lectures</p>
-                </div>
-                <div>
-                  <p className="font-display text-lg sm:text-xl font-medium text-stone-900 dark:text-stone-100 tabular-nums">
-                    {author.totalResonances}
-                  </p>
-                  <p className="text-[11px] text-stone-500 dark:text-stone-400">Résonances</p>
-                </div>
-                <div>
-                  <p className="font-display text-lg sm:text-xl font-medium text-stone-900 dark:text-stone-100 tabular-nums">
-                    {formatFrenchDecimal(author.averageResonance)}
-                  </p>
-                  <p className="text-[11px] text-stone-500 dark:text-stone-400">Moy. / texte</p>
-                </div>
-              </div>
-
-              {/* Featured Work (unbordered warm inset) */}
-              {featuredStory && (
-                <div className="rounded-md bg-[#F7F4EE] dark:bg-stone-900 p-3.5 flex items-start justify-between gap-3">
-                  <div className="flex items-start gap-2.5 min-w-0">
-                    {featuredStory.storyFormat === 'roman' && (
-                      <NovelCoverArt
-                        coverUrl={featuredStory.coverUrl}
-                        title={featuredStory.title}
-                        genre={featuredStory.novelGenre}
-                        size="xs"
-                        showFallbackWhenMissing={true}
-                      />
-                    )}
-                  <div className="min-w-0 space-y-0.5">
-                    <p className="text-[10px] uppercase tracking-widest flex items-center gap-1.5">
-                      <span
-                        className={`inline-flex items-center gap-1 font-semibold ${
-                          featuredStory.storyFormat === 'roman'
-                            ? 'text-[#1B365D] dark:text-sky-300'
-                            : 'text-[#9A3B29] dark:text-amber-300'
-                        }`}
-                      >
-                        {featuredStory.storyFormat === 'roman' ? (
-                          <BookOpen className="w-3 h-3 shrink-0" />
-                        ) : (
-                          <Feather className="w-3 h-3 shrink-0" />
-                        )}
-                        <span>
-                          {featuredStory.storyFormat === 'roman'
-                            ? featuredStory.novelGenre
-                              ? `Roman · ${NOVEL_GENRE_LABELS[featuredStory.novelGenre]}`
-                              : 'Roman à chapitres'
-                            : `Confession · ${
-                                featuredStory.customSalonName ||
-                                (featuredStory.storyScope === 'pelemele'
-                                  ? 'Pêle-mêle'
-                                  : THEME_MAP[featuredStory.theme]?.shortSalonName || 'Salon')
-                              }`}
-                        </span>
-                      </span>
-                    </p>
-                    <button
-                      type="button"
-                      onClick={() => onReadStory(featuredStory)}
-                      className="font-display text-base font-medium text-stone-900 dark:text-stone-100 hover:text-[#1B365D] dark:hover:text-amber-300 hover:underline text-left block truncate max-w-full"
-                    >
-                      {featuredStory.title}
-                    </button>
-                    <p className="text-[11px] text-stone-600 dark:text-stone-400 tabular-nums">
-                      {featuredStory.viewCount ?? 0} vue
-                      {(featuredStory.viewCount ?? 0) > 1 ? 's' : ''} ·{' '}
-                      {featuredStory.resonanceCount} rés.
-                    </p>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => onReadStory(featuredStory)}
-                  className="min-h-[32px] px-2.5 py-1 text-xs font-medium text-[#1B365D] dark:text-sky-300 bg-white dark:bg-stone-800 border border-[#CBD6E6] dark:border-stone-700 rounded hover:bg-[#F3F6FA] whitespace-nowrap shrink-0 self-center"
-                >
-                  Lire
-                </button>
-              </div>
+      <div key={entry.entryKey} className={`${orderClass} flex flex-col items-center`}>
+        {/* Profile perched right above the podium step (replacing the stick figure in the sketch) */}
+        <div className="flex flex-col items-center text-center px-1 pb-2.5 sm:pb-3 w-full">
+          <button
+            type="button"
+            onClick={handleOpenEntry}
+            aria-label={
+              entry.isAnonymous
+                ? `Lire la confession anonyme classée n°${rank} : ${featuredStory.title}`
+                : `Ouvrir le profil de ${entry.authorName}`
+            }
+            className="group relative inline-flex flex-col items-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1B365D] dark:focus-visible:ring-sky-400 rounded-full"
+          >
+            {isChampion && (
+              <Crown
+                className="w-4 h-4 sm:w-5 sm:h-5 text-[#B5891B] dark:text-[#E5C158] mb-1 transition-transform group-hover:-translate-y-0.5"
+                aria-hidden="true"
+              />
             )}
-          </div>
+            <div className="relative">
+              <SpotlightAvatar
+                name={entry.authorName}
+                avatarUrl={entry.avatarUrl}
+                isAnonymous={entry.isAnonymous}
+                size={isChampion ? 'xl' : 'lg'}
+                ringClass={avatarRing}
+              />
+              <span
+                className={`absolute -bottom-1 -right-1 w-5 h-5 sm:w-6 sm:h-6 rounded-full border-2 flex items-center justify-center text-[10px] sm:text-[11px] font-display font-bold tabular-nums shadow-xs ${medalBadgeClass}`}
+                aria-hidden="true"
+              >
+                {rank}
+              </span>
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={handleOpenEntry}
+            className="mt-2 font-display font-medium text-xs sm:text-sm md:text-base text-stone-900 dark:text-slate-100 hover:text-[#1B365D] dark:hover:text-sky-300 hover:underline truncate max-w-full px-1"
+          >
+            {entry.authorName}
+          </button>
+          <p className="text-[10px] sm:text-[11px] text-stone-500 dark:text-slate-400 truncate max-w-full">
+            {entry.isAnonymous
+              ? featuredStory.storyFormat === 'roman'
+                ? 'Roman anonyme'
+                : 'Confession anonyme'
+              : [
+                  entry.novelCount > 0
+                    ? `${entry.novelCount} roman${entry.novelCount > 1 ? 's' : ''}`
+                    : null,
+                  entry.confessionCount > 0
+                    ? `${entry.confessionCount} conf.`
+                    : null,
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
+          </p>
         </div>
 
-          <div className="px-5 py-3 bg-[#FAF8F4] dark:bg-stone-900/90 border-t border-stone-200/80 dark:border-stone-800 flex items-center justify-between gap-3">
+        {/* Stepped Podium Block (2 | 1 | 3) */}
+        <div
+          className={`w-full rounded-t-xl px-2 sm:px-4 py-3 sm:py-4 flex flex-col items-center justify-between text-center shadow-sm ${pedestalClass}`}
+        >
+          <span
+            className={`font-display font-semibold tabular-nums leading-none ${
+              isChampion
+                ? 'text-3xl sm:text-5xl text-[#7A590C] dark:text-sky-300'
+                : isSecond
+                  ? 'text-2xl sm:text-4xl text-stone-700 dark:text-slate-200'
+                  : 'text-xl sm:text-3xl text-[#6E4D39] dark:text-slate-300'
+            }`}
+          >
+            {rank}
+          </span>
+
+          <div className="space-y-1.5 w-full mt-2">
+            <p className="text-[11px] sm:text-xs font-medium text-stone-700 dark:text-slate-200 tabular-nums leading-tight">
+              {entry.totalViews} vue{entry.totalViews > 1 ? 's' : ''}
+              <span className="hidden sm:inline"> · {entry.totalResonances} rés.</span>
+            </p>
             <button
               type="button"
-              onClick={() => onOpenMemberWall(author.authorId)}
-              className="text-xs font-medium text-[#1B365D] dark:text-sky-300 hover:underline inline-flex items-center gap-1.5 whitespace-nowrap"
+              onClick={() => onReadStory(featuredStory)}
+              className="w-full min-h-[30px] px-2 py-1 rounded-md bg-white/85 dark:bg-slate-900/80 border border-stone-300/80 dark:border-slate-700 text-[11px] font-medium text-[#1B365D] dark:text-sky-300 hover:bg-white dark:hover:bg-slate-800 truncate transition-colors"
+              title={`Lire : ${featuredStory.title}`}
             >
-              <span>Voir son mur littéraire</span>
-              <ArrowRight className="w-3.5 h-3.5" />
+              {featuredStory.title}
             </button>
-            <span className="text-[11px] text-stone-500 dark:text-stone-400 tabular-nums">
-              {author.totalEchoes} comm.
-            </span>
           </div>
-        </article>
-
-        {/* Architectural Stepped Podium Plinth (Desktop 2-3+ steps) */}
-        {showPedestal && (
-          <div
-            aria-hidden="true"
-            className={`hidden lg:flex items-center justify-between px-4 ${plinthStyle}`}
-          >
-            <span className="text-[11px] uppercase tracking-widest font-medium">
-              {plinthLabel}
-            </span>
-            <span
-              className={`font-display font-semibold tabular-nums leading-none ${
-                isChampion ? 'text-2xl' : isSecond ? 'text-xl' : 'text-base'
-              }`}
-            >
-              0{rank}
-            </span>
-          </div>
-        )}
+        </div>
       </div>
     );
   };
@@ -700,14 +588,14 @@ export function AuthorsSpotlight({
       <div className="flex flex-col gap-4">
         <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
           <div>
-            <p className="text-xs uppercase tracking-widest text-stone-500 dark:text-stone-400">
+            <p className="text-xs uppercase tracking-widest text-stone-500 dark:text-slate-400">
               Palmarès des plumes · {activePeriodMeta.caption}
             </p>
-            <h2 className="font-display text-2xl sm:text-3xl font-medium text-stone-900 dark:text-stone-100 mt-1">
-              Auteurs en lumière
+            <h2 className="font-display text-2xl sm:text-3xl font-medium text-stone-900 dark:text-slate-100 mt-1">
+              Podium des plumes &amp; récits
             </h2>
-            <p className="text-xs sm:text-sm text-stone-600 dark:text-stone-400 mt-1">
-              Podium en direct des plumes les plus lues et les mieux notées sur la période choisie, à partir de leurs écrits signés.
+            <p className="text-xs sm:text-sm text-stone-600 dark:text-slate-400 mt-1">
+              Classement en direct incluant romans et confessions (même anonymes) sur la période choisie.
             </p>
           </div>
 
@@ -715,12 +603,12 @@ export function AuthorsSpotlight({
             {/* Format Category Selector (All / Romans / Confessions) */}
             <div
               role="group"
-              aria-label="Catégorie d’œuvres pour le classement des auteurs"
-              className="inline-flex items-center gap-1 p-1 bg-white dark:bg-stone-900 rounded-lg border border-stone-200 dark:border-stone-800"
+              aria-label="Catégorie d’œuvres pour le classement"
+              className="inline-flex items-center gap-1 p-1 bg-white dark:bg-slate-900 rounded-lg border border-stone-200 dark:border-slate-800"
             >
               {(
                 [
-                  { id: 'all', label: 'Toutes catégories' },
+                  { id: 'all', label: 'Toutes' },
                   { id: 'roman', label: 'Romans' },
                   { id: 'confession', label: 'Confessions' },
                 ] as const
@@ -732,12 +620,12 @@ export function AuthorsSpotlight({
                     type="button"
                     aria-pressed={active}
                     onClick={() => setFormatFilter(fmt.id)}
-                    className={`min-h-[32px] px-2.5 py-1 rounded-md text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                    className={`min-h-[34px] px-2.5 py-1 rounded-md text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
                       active
                         ? fmt.id === 'confession'
-                          ? 'bg-[#9A3B29] text-white'
-                          : 'bg-[#1B365D] text-white'
-                        : 'text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-100 hover:bg-stone-50 dark:hover:bg-stone-800'
+                          ? 'bg-[#9A3B29] dark:bg-rose-700 text-white'
+                          : 'bg-[#1B365D] dark:bg-sky-700 text-white'
+                        : 'text-stone-600 dark:text-slate-400 hover:text-stone-900 dark:hover:text-slate-100 hover:bg-stone-50 dark:hover:bg-slate-800'
                     }`}
                   >
                     {fmt.label}
@@ -746,14 +634,14 @@ export function AuthorsSpotlight({
               })}
             </div>
 
-            {/* Period Dropdown Selector (Semaine / Mois / Tout le temps) */}
+            {/* Period Dropdown Selector */}
             <div className="relative flex items-center shrink-0">
-              <Calendar className="w-3.5 h-3.5 text-stone-500 dark:text-stone-400 absolute left-2.5 pointer-events-none" />
+              <Calendar className="w-3.5 h-3.5 text-stone-500 dark:text-slate-400 absolute left-2.5 pointer-events-none" />
               <select
                 aria-label="Période d’activité"
                 value={period}
                 onChange={(e) => setPeriod(e.target.value as SpotlightPeriod)}
-                className="min-h-[40px] pl-8 pr-7 py-1.5 bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-700 rounded-lg text-xs font-medium text-stone-800 dark:text-stone-200 hover:border-stone-400 focus:outline-none focus:border-[#1B365D] cursor-pointer"
+                className="min-h-[40px] pl-8 pr-7 py-1.5 bg-white dark:bg-slate-900 border border-stone-200 dark:border-slate-700 rounded-lg text-xs font-medium text-stone-800 dark:text-slate-200 hover:border-stone-400 focus:outline-none focus:border-[#1B365D] dark:focus:border-sky-400 cursor-pointer"
               >
                 {PERIOD_OPTIONS.map((opt) => (
                   <option key={opt.id} value={opt.id}>
@@ -766,14 +654,14 @@ export function AuthorsSpotlight({
             {/* Ranking Criteria Tabs */}
             <div
               role="tablist"
-              aria-label="Critère de classement des auteurs"
-              className="inline-flex items-center gap-1 p-1 bg-stone-100 dark:bg-stone-900 rounded-lg border border-stone-200 dark:border-stone-800"
+              aria-label="Critère de classement"
+              className="inline-flex items-center gap-1 p-1 bg-stone-100 dark:bg-slate-900 rounded-lg border border-stone-200 dark:border-slate-800"
             >
               {(
                 [
-                  { id: 'most-read', label: 'Les plus lus' },
-                  { id: 'best-rated', label: 'Les mieux notés' },
-                  { id: 'combined', label: 'Palmarès global' },
+                  { id: 'most-read', label: 'Plus lus' },
+                  { id: 'best-rated', label: 'Mieux notés' },
+                  { id: 'combined', label: 'Global' },
                 ] as const
               ).map((tab) => {
                 const active = criteria === tab.id;
@@ -784,10 +672,10 @@ export function AuthorsSpotlight({
                     role="tab"
                     aria-selected={active}
                     onClick={() => setCriteria(tab.id)}
-                    className={`min-h-[32px] px-3 py-1 rounded-md text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                    className={`min-h-[34px] px-3 py-1 rounded-md text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
                       active
-                        ? 'bg-white dark:bg-stone-800 text-[#1B365D] dark:text-amber-300 shadow-xs'
-                        : 'text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-200'
+                        ? 'bg-white dark:bg-slate-800 text-[#1B365D] dark:text-sky-300 shadow-xs'
+                        : 'text-stone-600 dark:text-slate-400 hover:text-stone-900 dark:hover:text-slate-200'
                     }`}
                   >
                     {tab.label}
@@ -799,220 +687,17 @@ export function AuthorsSpotlight({
         </div>
       </div>
 
-      {/* Author Identity Mode Switcher (Anonymat <-> Identité réelle) */}
-      <div className="bg-white dark:bg-[#1A1815] border border-stone-200 dark:border-stone-800 rounded-lg p-4 sm:p-5 space-y-4">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-          <div className="space-y-1 min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
-              <p className="text-sm font-medium text-stone-900 dark:text-stone-100">
-                Votre signature au palmarès : anonymat ou identité réelle
-              </p>
-              {user && myPublicStories.length > 0 && (
-                <span className="text-xs text-stone-500 dark:text-stone-400 tabular-nums">
-                  {mySignedPublicStories.length} signé{mySignedPublicStories.length > 1 ? 's' : ''} ·{' '}
-                  {myAnonymousPublicStories.length} anonyme
-                  {myAnonymousPublicStories.length > 1 ? 's' : ''}
-                </span>
-              )}
-            </div>
-            <p className="text-xs text-stone-600 dark:text-stone-400">
-              {!user
-                ? 'Connectez-vous pour choisir si vos récits apparaissent sous votre identité réelle sur le podium ou restent anonymes.'
-                : myPublicStories.length === 0
-                  ? 'Aucun récit public publié pour le moment. Vous pourrez basculer entre anonymat et identité réelle dès votre première publication.'
-                  : currentAuthorMode === 'anonymous'
-                    ? 'Tous vos textes publics sont actuellement en anonymat : votre nom reste confidentiel et n’apparaît pas sur le podium.'
-                    : currentAuthorMode === 'real'
-                      ? `Vos textes publics sont publiés sous votre identité réelle (${realDisplayName}) et comptent pour le podium.`
-                      : `Une partie de vos textes est signée (${realDisplayName}) et une autre reste anonyme.`}
-            </p>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
-            {!user ? (
-              <button
-                type="button"
-                onClick={() => void signInWithGoogle()}
-                className="min-h-[38px] px-3.5 py-1.5 rounded-md bg-[#1B365D] text-white text-xs font-medium hover:bg-[#132744] whitespace-nowrap shrink-0"
-              >
-                Se connecter pour gérer ma signature
-              </button>
-            ) : myPublicStories.length === 0 ? (
-              <button
-                type="button"
-                onClick={onWriteNovel}
-                className="min-h-[38px] px-3.5 py-1.5 rounded-md border border-[#1B365D] dark:border-stone-700 bg-[#F3F6FA] dark:bg-stone-800 text-[#1B365D] dark:text-sky-300 text-xs font-medium hover:bg-[#E7EEF7] inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
-              >
-                <Feather className="w-3.5 h-3.5" />
-                <span>Publier un roman</span>
-              </button>
-            ) : (
-              <>
-                <div
-                  role="group"
-                  aria-label="Basculer entre identité réelle et anonymat"
-                  className="inline-flex items-center gap-1 p-1 bg-stone-100 dark:bg-stone-900 rounded-lg border border-stone-200 dark:border-stone-800"
-                >
-                  <button
-                    type="button"
-                    disabled={batchBusy || currentAuthorMode === 'real'}
-                    onClick={() => void handleSwitchAllMode(false)}
-                    aria-pressed={currentAuthorMode === 'real'}
-                    className={`min-h-[34px] px-3 py-1.5 rounded-md text-xs font-medium inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
-                      currentAuthorMode === 'real'
-                        ? 'bg-[#1B365D] text-white shadow-xs'
-                        : 'text-stone-700 dark:text-stone-300 hover:bg-white dark:hover:bg-stone-800 hover:text-stone-900 dark:hover:text-stone-100 disabled:opacity-60'
-                    }`}
-                  >
-                    <UserCheck className="w-3.5 h-3.5" />
-                    <span>Identité réelle</span>
-                  </button>
-                  <button
-                    type="button"
-                    disabled={batchBusy || currentAuthorMode === 'anonymous'}
-                    onClick={() => void handleSwitchAllMode(true)}
-                    aria-pressed={currentAuthorMode === 'anonymous'}
-                    className={`min-h-[34px] px-3 py-1.5 rounded-md text-xs font-medium inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
-                      currentAuthorMode === 'anonymous'
-                        ? 'bg-stone-900 dark:bg-amber-400 text-white dark:text-stone-950 shadow-xs'
-                        : 'text-stone-700 dark:text-stone-300 hover:bg-white dark:hover:bg-stone-800 hover:text-stone-900 dark:hover:text-stone-100 disabled:opacity-60'
-                    }`}
-                  >
-                    <EyeOff className="w-3.5 h-3.5" />
-                    <span>Anonymat</span>
-                  </button>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => setShowPerStoryDrawer((prev) => !prev)}
-                  aria-expanded={showPerStoryDrawer}
-                  className="min-h-[38px] px-3 py-1.5 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 text-xs font-medium text-stone-700 dark:text-stone-200 hover:border-stone-400 inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
-                >
-                  <span>Par texte ({myPublicStories.length})</span>
-                  {showPerStoryDrawer ? (
-                    <ChevronUp className="w-3.5 h-3.5" />
-                  ) : (
-                    <ChevronDown className="w-3.5 h-3.5" />
-                  )}
-                </button>
-              </>
-            )}
-          </div>
-        </div>
-
-        {/* Batch Confirmation Banner (when switching >1 stories at once) */}
-        {confirmBatchTarget && (
-          <div className="rounded-md border border-[#CBD6E6] dark:border-stone-700 bg-[#F3F6FA] dark:bg-stone-900 p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
-            <p className="text-stone-800 dark:text-stone-200">
-              {confirmBatchTarget === 'real'
-                ? `Afficher votre identité réelle (${realDisplayName}) sur vos ${myAnonymousPublicStories.length} récits actuellement anonymes ?`
-                : `Basculer vos ${mySignedPublicStories.length} récits signés en « Auteur anonyme » et les retirer du palmarès des auteurs ?`}
-            </p>
-            <div className="flex items-center gap-2 shrink-0">
-              <button
-                type="button"
-                disabled={batchBusy}
-                onClick={() => void handleSwitchAllMode(confirmBatchTarget === 'anonymous')}
-                className="min-h-[32px] px-3 py-1 rounded bg-[#1B365D] text-white font-medium hover:bg-[#132744] disabled:opacity-50 whitespace-nowrap"
-              >
-                {batchBusy ? 'Mise à jour…' : 'Confirmer'}
-              </button>
-              <button
-                type="button"
-                disabled={batchBusy}
-                onClick={() => setConfirmBatchTarget(null)}
-                className="min-h-[32px] px-3 py-1 rounded border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-800 text-stone-700 dark:text-stone-200 hover:border-stone-500 whitespace-nowrap"
-              >
-                Annuler
-              </button>
-            </div>
-          </div>
-        )}
-
-        {identityError && (
-          <p role="alert" className="text-xs text-red-700 dark:text-red-400">
-            {identityError}
-          </p>
-        )}
-
-        {/* Per-Story Anonymity / Identity List */}
-        {user && showPerStoryDrawer && myPublicStories.length > 0 && (
-          <div className="pt-3 border-t border-stone-200 dark:border-stone-800 divide-y divide-stone-100 dark:divide-stone-800">
-            {myPublicStories.map((story) => {
-              const isAnon = Boolean(story.isAnonymous);
-              const busy = identityBusyId === story.storyId;
-              const formatLabel =
-                STORY_FORMAT_LABELS[story.storyFormat ?? 'confession']?.label ?? 'Confession';
-              return (
-                <div
-                  key={story.storyId}
-                  className="py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
-                >
-                  <div className="min-w-0 space-y-0.5">
-                    <button
-                      type="button"
-                      onClick={() => onReadStory(story)}
-                      className="text-sm font-medium text-stone-900 dark:text-stone-100 hover:text-[#1B365D] dark:hover:text-amber-300 hover:underline truncate block max-w-full text-left"
-                    >
-                      {story.title}
-                    </button>
-                    <p className="text-xs text-stone-500 dark:text-stone-400 tabular-nums">
-                      {formatLabel}
-                      {story.storyFormat === 'roman' && story.novelGenre
-                        ? ` · ${NOVEL_GENRE_LABELS[story.novelGenre]}`
-                        : ''}{' '}
-                      · {story.viewCount ?? 0} vue{(story.viewCount ?? 0) > 1 ? 's' : ''} ·{' '}
-                      {story.resonanceCount} résonance{story.resonanceCount > 1 ? 's' : ''} ·{' '}
-                      {formatFrenchDate(story.createdAt?.toDate() ?? null)}
-                    </p>
-                  </div>
-
-                  <div className="flex items-center gap-2 shrink-0">
-                    <span className="text-xs text-stone-600 dark:text-stone-400 inline-flex items-center gap-1 whitespace-nowrap">
-                      {isAnon ? (
-                        <>
-                          <EyeOff className="w-3.5 h-3.5 text-stone-400" />
-                          <span>Anonyme</span>
-                        </>
-                      ) : (
-                        <>
-                          <UserCheck className="w-3.5 h-3.5 text-[#1B365D] dark:text-sky-300" />
-                          <span className="font-medium text-stone-800 dark:text-stone-200">{realDisplayName}</span>
-                        </>
-                      )}
-                    </span>
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() => void handleToggleSingleStoryAnonymity(story)}
-                      className="min-h-[32px] px-2.5 py-1 rounded border border-stone-200 dark:border-stone-700 bg-[#FAF8F4] dark:bg-stone-900 text-xs font-medium text-[#1B365D] dark:text-sky-300 hover:border-[#1B365D] disabled:opacity-50 whitespace-nowrap"
-                    >
-                      {busy
-                        ? 'En cours…'
-                        : isAnon
-                          ? 'Afficher mon identité'
-                          : 'Passer en anonyme'}
-                    </button>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </div>
-
-      {/* Main Podium & Runners-up */}
+      {/* Main Stepped Podium & Details */}
       {!storiesLoaded ? (
-        <div className="bg-white dark:bg-[#1A1815] border border-stone-200 dark:border-stone-800 rounded-lg p-8 text-sm text-stone-500 dark:text-stone-400">
-          Chargement des auteurs en lumière…
+        <div className="bg-white dark:bg-slate-900 border border-stone-200 dark:border-slate-800 rounded-lg p-8 text-sm text-stone-500 dark:text-slate-400">
+          Chargement du palmarès…
         </div>
       ) : podiumAuthors.length === 0 ? (
-        <div className="bg-white dark:bg-[#1A1815] border border-stone-200 dark:border-stone-800 rounded-lg p-8 text-center space-y-3">
-          <p className="font-display text-xl text-stone-900 dark:text-stone-100">
+        <div className="bg-white dark:bg-slate-900 border border-stone-200 dark:border-slate-800 rounded-lg p-8 text-center space-y-3">
+          <p className="font-display text-xl text-stone-900 dark:text-slate-100">
             {period === 'all' && formatFilter === 'all'
-              ? 'Aucun auteur signé n’apparaît encore sur le podium'
-              : `Aucun auteur signé trouvé pour « ${
+              ? 'Aucun récit n’apparaît encore sur le podium'
+              : `Aucun récit trouvé pour « ${
                   formatFilter === 'roman'
                     ? 'Romans'
                     : formatFilter === 'confession'
@@ -1020,10 +705,8 @@ export function AuthorsSpotlight({
                       : 'Toutes catégories'
                 } » (${activePeriodMeta.label.toLowerCase()})`}
           </p>
-          <p className="text-sm text-stone-600 dark:text-stone-400 max-w-lg mx-auto">
-            {period === 'all' && formatFilter === 'all'
-              ? 'Publiez un texte ou basculez l’un de vos écrits anonymes vers votre identité réelle ci-dessus pour entrer sur le podium.'
-              : 'Essayez une période plus large, affichez toutes les catégories ou publiez un nouveau texte.'}
+          <p className="text-sm text-stone-600 dark:text-slate-400 max-w-lg mx-auto">
+            Essayez une période plus large, affichez toutes les catégories ou publiez un nouveau texte.
           </p>
           {(period !== 'all' || formatFilter !== 'all') && (
             <div className="flex flex-wrap items-center justify-center gap-2">
@@ -1031,7 +714,7 @@ export function AuthorsSpotlight({
                 <button
                   type="button"
                   onClick={() => setFormatFilter('all')}
-                  className="min-h-[36px] px-4 py-1.5 text-xs font-medium text-[#1B365D] dark:text-sky-300 bg-[#F3F6FA] dark:bg-stone-800 border border-[#CBD6E6] dark:border-stone-700 rounded-md hover:border-[#1B365D]"
+                  className="min-h-[36px] px-4 py-1.5 text-xs font-medium text-[#1B365D] dark:text-sky-300 bg-[#F3F6FA] dark:bg-slate-800 border border-[#CBD6E6] dark:border-slate-700 rounded-md hover:border-[#1B365D]"
                 >
                   Toutes catégories
                 </button>
@@ -1040,7 +723,7 @@ export function AuthorsSpotlight({
                 <button
                   type="button"
                   onClick={() => setPeriod('all')}
-                  className="min-h-[36px] px-4 py-1.5 text-xs font-medium text-[#1B365D] dark:text-sky-300 bg-[#F3F6FA] dark:bg-stone-800 border border-[#CBD6E6] dark:border-stone-700 rounded-md hover:border-[#1B365D]"
+                  className="min-h-[36px] px-4 py-1.5 text-xs font-medium text-[#1B365D] dark:text-sky-300 bg-[#F3F6FA] dark:bg-slate-800 border border-[#CBD6E6] dark:border-slate-700 rounded-md hover:border-[#1B365D]"
                 >
                   Afficher tout le temps
                 </button>
@@ -1049,127 +732,252 @@ export function AuthorsSpotlight({
           )}
         </div>
       ) : (
-        <div className="space-y-4">
-          {podiumAuthors.length >= 2 && (
+        <div className="space-y-6">
+          {/* Classic 2 | 1 | 3 Stepped Visual Podium with Profiles at Top */}
+          <div className="bg-white dark:bg-[#141922] border border-stone-200 dark:border-slate-800 rounded-2xl p-4 sm:p-6 space-y-5">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
-              <p className="text-xs uppercase tracking-widest text-stone-500 dark:text-stone-400">
-                Podium · Top {podiumAuthors.length} des plumes ·{' '}
+              <p className="text-xs uppercase tracking-widest text-stone-500 dark:text-slate-400">
+                Podium · Top {podiumAuthors.length} ·{' '}
                 {criteria === 'best-rated'
-                  ? 'Les mieux notées'
+                  ? 'Les mieux notés'
                   : criteria === 'combined'
                     ? 'Palmarès global'
-                    : 'Les plus lues'}
+                    : 'Les plus lus'}
               </p>
-              <span className="text-xs text-stone-500 dark:text-stone-400 tabular-nums">
-                {activePeriodMeta.label} · {rankedAuthors.length} plume
-                {rankedAuthors.length > 1 ? 's' : ''} classée{rankedAuthors.length > 1 ? 's' : ''}
+              <span className="text-xs text-stone-500 dark:text-slate-400 tabular-nums">
+                {activePeriodMeta.label} · {rankedAuthors.length} classé
+                {rankedAuthors.length > 1 ? 's' : ''}
               </span>
             </div>
-          )}
 
-          {/* Stepped Podium Grid (#2 Left, #1 Center Elevated, #3 Right) */}
-          <div
-            className={
-              podiumAuthors.length >= 3
-                ? 'grid grid-cols-1 lg:grid-cols-3 gap-5 lg:gap-4 items-stretch lg:items-end lg:border-b-2 lg:border-stone-300/90 dark:lg:border-stone-700'
-                : podiumAuthors.length === 2
-                  ? 'grid grid-cols-1 lg:grid-cols-2 gap-5 lg:gap-4 items-stretch lg:items-end max-w-4xl mx-auto lg:border-b-2 lg:border-stone-300/90 dark:lg:border-stone-700'
-                  : 'grid grid-cols-1 gap-5'
-            }
-          >
-            {podiumAuthors.map((author, idx) =>
-              renderPodiumCard(author, (idx + 1) as 1 | 2 | 3)
-            )}
+            <div
+              className={
+                podiumAuthors.length >= 3
+                  ? 'grid grid-cols-3 items-end gap-2 sm:gap-4 max-w-3xl mx-auto pt-2 border-b-2 border-stone-300 dark:border-slate-700'
+                  : podiumAuthors.length === 2
+                    ? 'grid grid-cols-2 items-end gap-3 sm:gap-5 max-w-xl mx-auto pt-2 border-b-2 border-stone-300 dark:border-slate-700'
+                    : 'max-w-xs mx-auto pt-2 border-b-2 border-stone-300 dark:border-slate-700'
+              }
+            >
+              {podiumAuthors.map((entry, idx) =>
+                renderPodiumColumn(entry, (idx + 1) as 1 | 2 | 3)
+              )}
+            </div>
+
+            {/* Compact Featured Story Cards for the Podium #1, #2, #3 */}
+            <div
+              className={
+                podiumAuthors.length >= 3
+                  ? 'grid grid-cols-1 md:grid-cols-3 gap-3'
+                  : podiumAuthors.length === 2
+                    ? 'grid grid-cols-1 md:grid-cols-2 gap-3 max-w-3xl mx-auto'
+                    : 'max-w-md mx-auto'
+              }
+            >
+              {podiumAuthors.map((entry, idx) => {
+                const rank = idx + 1;
+                const featuredStory =
+                  criteria === 'best-rated' ? entry.topRatedStory : entry.topReadStory;
+                const isFollowing = !entry.isAnonymous && favoriteAuthorIds.has(entry.authorId);
+
+                return (
+                  <article
+                    key={`detail-${entry.entryKey}`}
+                    className="rounded-xl bg-[#FAF8F4] dark:bg-slate-900/90 border border-stone-200/80 dark:border-slate-800 p-3.5 flex flex-col justify-between gap-3"
+                  >
+                    <div className="flex items-start gap-2.5 min-w-0">
+                      {featuredStory.storyFormat === 'roman' && (
+                        <NovelCoverArt
+                          coverUrl={featuredStory.coverUrl}
+                          title={featuredStory.title}
+                          genre={featuredStory.novelGenre}
+                          size="xs"
+                          showFallbackWhenMissing={true}
+                        />
+                      )}
+                      <div className="min-w-0 flex-1 space-y-1">
+                        <div className="flex items-center justify-between gap-2 text-[11px]">
+                          <span
+                            className={`font-semibold inline-flex items-center gap-1 ${
+                              featuredStory.storyFormat === 'roman'
+                                ? 'text-[#1B365D] dark:text-sky-300'
+                                : 'text-[#9A3B29] dark:text-rose-300'
+                            }`}
+                          >
+                            {featuredStory.storyFormat === 'roman' ? (
+                              <BookOpen className="w-3 h-3 shrink-0" />
+                            ) : (
+                              <Feather className="w-3 h-3 shrink-0" />
+                            )}
+                            <span>
+                              N°{rank} ·{' '}
+                              {featuredStory.storyFormat === 'roman'
+                                ? featuredStory.novelGenre
+                                  ? NOVEL_GENRE_LABELS[featuredStory.novelGenre]
+                                  : 'Roman'
+                                : THEME_MAP[featuredStory.theme]?.shortSalonName || 'Confession'}
+                            </span>
+                          </span>
+                          <span className="text-stone-500 dark:text-slate-400 tabular-nums shrink-0">
+                            {entry.totalResonances} rés.
+                          </span>
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={() => onReadStory(featuredStory)}
+                          className="font-display text-base font-medium text-stone-900 dark:text-slate-100 hover:text-[#1B365D] dark:hover:text-sky-300 hover:underline text-left block truncate max-w-full"
+                        >
+                          {featuredStory.title}
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-2 pt-2 border-t border-stone-200/70 dark:border-slate-800">
+                      {entry.isAnonymous ? (
+                        <span className="text-[11px] text-stone-500 dark:text-slate-400 inline-flex items-center gap-1">
+                          <EyeOff className="w-3 h-3" />
+                          <span>Identité protégée</span>
+                        </span>
+                      ) : (
+                        <div className="flex items-center gap-2 min-w-0">
+                          <button
+                            type="button"
+                            onClick={() => onOpenMemberWall(entry.authorId)}
+                            className="text-xs font-medium text-[#1B365D] dark:text-sky-300 hover:underline truncate"
+                          >
+                            Mur littéraire
+                          </button>
+                          {user?.uid !== entry.authorId && (
+                            <button
+                              type="button"
+                              disabled={busyFollowId === entry.authorId}
+                              onClick={() =>
+                                void handleToggleFollowAuthor(entry.authorId, entry.authorName)
+                              }
+                              aria-pressed={isFollowing}
+                              className={`min-h-[28px] px-2 py-0.5 rounded border text-[11px] font-medium inline-flex items-center gap-1 transition-colors whitespace-nowrap shrink-0 ${
+                                isFollowing
+                                  ? 'border-[#1B365D] dark:border-sky-400 bg-[#F3F6FA] dark:bg-slate-800 text-[#1B365D] dark:text-sky-300'
+                                  : 'border-stone-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-stone-700 dark:text-slate-200 hover:border-[#1B365D]'
+                              }`}
+                            >
+                              <Star className={`w-3 h-3 ${isFollowing ? 'fill-current' : ''}`} />
+                              <span>{isFollowing ? 'Suivi' : 'Suivre'}</span>
+                            </button>
+                          )}
+                        </div>
+                      )}
+
+                      <button
+                        type="button"
+                        onClick={() => onReadStory(featuredStory)}
+                        className="min-h-[30px] px-2.5 py-1 rounded bg-[#1B365D] dark:bg-sky-700 text-white text-xs font-medium hover:bg-[#132744] dark:hover:bg-sky-600 inline-flex items-center gap-1 whitespace-nowrap shrink-0"
+                      >
+                        <span>Lire</span>
+                        <ArrowRight className="w-3 h-3" />
+                      </button>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
           </div>
 
           {/* Ranks #4+ */}
           {remainingAuthors.length > 0 && (
-            <div className="bg-white dark:bg-[#1A1815] border border-stone-200 dark:border-stone-800 rounded-lg p-5 sm:p-6 space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-200 dark:border-stone-800 pb-3">
-                <h3 className="font-display text-lg font-medium text-stone-900 dark:text-stone-100">
+            <div className="bg-white dark:bg-slate-900 border border-stone-200 dark:border-slate-800 rounded-lg p-5 sm:p-6 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-200 dark:border-slate-800 pb-3">
+                <h3 className="font-display text-lg font-medium text-stone-900 dark:text-slate-100">
                   Au pied du podium · {activePeriodMeta.label}
                 </h3>
-                <span className="text-xs text-stone-500 dark:text-stone-400 tabular-nums">
-                  Rangs 04 à {rankedAuthors.length < 10 ? `0${rankedAuthors.length}` : rankedAuthors.length > 10 ? '10' : rankedAuthors.length}
+                <span className="text-xs text-stone-500 dark:text-slate-400 tabular-nums">
+                  Rangs 04 à{' '}
+                  {rankedAuthors.length < 10
+                    ? `0${rankedAuthors.length}`
+                    : rankedAuthors.length > 10
+                      ? '10'
+                      : rankedAuthors.length}
                 </span>
               </div>
 
-              <ol className="divide-y divide-stone-200 dark:divide-stone-800">
-                {remainingAuthors.map((author, idx) => {
+              <ol className="divide-y divide-stone-200 dark:divide-slate-800">
+                {remainingAuthors.map((entry, idx) => {
                   const rank = idx + 4;
                   const rankLabel = rank < 10 ? `0${rank}` : `${rank}`;
                   const featuredStory =
-                    criteria === 'best-rated' ? author.topRatedStory : author.topReadStory;
+                    criteria === 'best-rated' ? entry.topRatedStory : entry.topReadStory;
                   return (
                     <li
-                      key={author.authorId}
+                      key={entry.entryKey}
                       className="py-3.5 first:pt-1 last:pb-1 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
                     >
                       <div className="flex items-center gap-3 min-w-0">
-                        <span className="font-display text-base font-medium text-stone-400 dark:text-stone-500 tabular-nums w-6 shrink-0">
+                        <span className="font-display text-base font-medium text-stone-400 dark:text-slate-500 tabular-nums w-6 shrink-0">
                           {rankLabel}
                         </span>
                         <SpotlightAvatar
-                          name={author.authorName}
-                          avatarUrl={author.avatarUrl}
+                          name={entry.authorName}
+                          avatarUrl={entry.avatarUrl}
+                          isAnonymous={entry.isAnonymous}
                           size="sm"
                         />
                         <div className="min-w-0">
-                          <button
-                            type="button"
-                            onClick={() => onOpenMemberWall(author.authorId)}
-                            className="text-sm font-medium text-stone-900 dark:text-stone-100 hover:text-[#1B365D] dark:hover:text-amber-300 hover:underline truncate block max-w-full text-left"
-                          >
-                            {author.authorName}
-                          </button>
-                          <p className="text-xs text-stone-500 dark:text-stone-400 tabular-nums">
+                          {entry.isAnonymous ? (
+                            <span className="text-sm font-medium text-stone-900 dark:text-slate-100 inline-flex items-center gap-1.5">
+                              <span>Auteur anonyme</span>
+                            </span>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => onOpenMemberWall(entry.authorId)}
+                              className="text-sm font-medium text-stone-900 dark:text-slate-100 hover:text-[#1B365D] dark:hover:text-sky-300 hover:underline truncate block max-w-full text-left"
+                            >
+                              {entry.authorName}
+                            </button>
+                          )}
+                          <p className="text-xs text-stone-500 dark:text-slate-400 tabular-nums">
                             {[
-                              author.novelCount > 0
-                                ? `${author.novelCount} roman${author.novelCount > 1 ? 's' : ''}`
+                              entry.novelCount > 0
+                                ? `${entry.novelCount} roman${entry.novelCount > 1 ? 's' : ''}`
                                 : null,
-                              author.confessionCount > 0
-                                ? `${author.confessionCount} confession${author.confessionCount > 1 ? 's' : ''}`
+                              entry.confessionCount > 0
+                                ? `${entry.confessionCount} confession${entry.confessionCount > 1 ? 's' : ''}`
                                 : null,
                             ]
                               .filter(Boolean)
                               .join(' · ')}{' '}
-                            · {author.totalViews} lecture{author.totalViews > 1 ? 's' : ''} ·{' '}
-                            <span className="inline-flex items-center gap-0.5 text-stone-700 dark:text-stone-300 font-medium">
+                            · {entry.totalViews} vue{entry.totalViews > 1 ? 's' : ''} ·{' '}
+                            <span className="inline-flex items-center gap-0.5 text-stone-700 dark:text-slate-300 font-medium">
                               <Heart className="w-3 h-3 text-stone-400 inline" />{' '}
-                              {author.totalResonances}
-                            </span>{' '}
-                            ({formatFrenchDecimal(author.averageResonance)}/texte)
+                              {entry.totalResonances}
+                            </span>
                           </p>
                         </div>
                       </div>
 
                       <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
-                        {user?.uid !== author.authorId && (
+                        {!entry.isAnonymous && user?.uid !== entry.authorId && (
                           <button
                             type="button"
-                            disabled={busyFollowId === author.authorId}
+                            disabled={busyFollowId === entry.authorId}
                             onClick={() =>
-                              void handleToggleFollowAuthor(author.authorId, author.authorName)
+                              void handleToggleFollowAuthor(entry.authorId, entry.authorName)
                             }
-                            aria-label={
-                              favoriteAuthorIds.has(author.authorId)
-                                ? `Ne plus suivre ${author.authorName}`
-                                : `Suivre ${author.authorName}`
-                            }
-                            aria-pressed={favoriteAuthorIds.has(author.authorId)}
+                            aria-pressed={favoriteAuthorIds.has(entry.authorId)}
                             className={`min-h-[32px] px-2.5 py-1 inline-flex items-center gap-1 rounded border text-xs transition-colors whitespace-nowrap ${
-                              favoriteAuthorIds.has(author.authorId)
-                                ? 'border-[#1B365D] dark:border-amber-400 bg-[#F3F6FA] dark:bg-stone-800 text-[#1B365D] dark:text-amber-300'
-                                : 'border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 text-stone-600 dark:text-stone-300 hover:border-[#1B365D] hover:text-[#1B365D]'
+                              favoriteAuthorIds.has(entry.authorId)
+                                ? 'border-[#1B365D] dark:border-sky-400 bg-[#F3F6FA] dark:bg-slate-800 text-[#1B365D] dark:text-sky-300'
+                                : 'border-stone-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-stone-600 dark:text-slate-300 hover:border-[#1B365D] hover:text-[#1B365D]'
                             }`}
                           >
                             <Star
                               className={`w-3.5 h-3.5 ${
-                                favoriteAuthorIds.has(author.authorId) ? 'fill-current' : ''
+                                favoriteAuthorIds.has(entry.authorId) ? 'fill-current' : ''
                               }`}
                             />
                             <span>
-                              {favoriteAuthorIds.has(author.authorId) ? 'Suivi' : 'Suivre'}
+                              {favoriteAuthorIds.has(entry.authorId) ? 'Suivi' : 'Suivre'}
                             </span>
                           </button>
                         )}
@@ -1177,13 +985,13 @@ export function AuthorsSpotlight({
                           <button
                             type="button"
                             onClick={() => onReadStory(featuredStory)}
-                            className="min-h-[32px] px-3 py-1 rounded border border-[#CBD6E6] dark:border-stone-700 bg-[#F3F6FA] dark:bg-stone-800 text-xs font-medium text-[#1B365D] dark:text-sky-300 hover:bg-[#E7EEF7] inline-flex items-center gap-1.5 whitespace-nowrap"
+                            className="min-h-[32px] px-3 py-1 rounded border border-[#CBD6E6] dark:border-slate-700 bg-[#F3F6FA] dark:bg-slate-800 text-xs font-medium text-[#1B365D] dark:text-sky-300 hover:bg-[#E7EEF7] inline-flex items-center gap-1.5 whitespace-nowrap"
                           >
                             <span
                               className={
                                 featuredStory.storyFormat === 'roman'
                                   ? 'text-[#1B365D] dark:text-sky-300 font-semibold'
-                                  : 'text-[#9A3B29] dark:text-amber-300 font-semibold'
+                                  : 'text-[#9A3B29] dark:text-rose-300 font-semibold'
                               }
                             >
                               {featuredStory.storyFormat === 'roman' ? 'Roman' : 'Confession'}
@@ -1199,12 +1007,213 @@ export function AuthorsSpotlight({
               </ol>
             </div>
           )}
-
-          <p className="text-[11px] text-stone-500 dark:text-stone-400">
-            Les écrits marqués « Anonyme » restent strictement exclus du podium des auteurs tant qu’ils ne sont pas basculés vers l’identité réelle.
-          </p>
         </div>
       )}
+
+      {/* Author Identity Mode Switcher (Anonymat <-> Identité réelle) */}
+      <div className="bg-white dark:bg-slate-900 border border-stone-200 dark:border-slate-800 rounded-lg p-4 sm:p-5 space-y-4">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div className="space-y-1 min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <p className="text-sm font-medium text-stone-900 dark:text-slate-100">
+                Votre signature : anonymat ou identité réelle
+              </p>
+              {user && myPublicStories.length > 0 && (
+                <span className="text-xs text-stone-500 dark:text-slate-400 tabular-nums">
+                  {mySignedPublicStories.length} signé{mySignedPublicStories.length > 1 ? 's' : ''} ·{' '}
+                  {myAnonymousPublicStories.length} anonyme
+                  {myAnonymousPublicStories.length > 1 ? 's' : ''}
+                </span>
+              )}
+            </div>
+            <p className="text-xs text-stone-600 dark:text-slate-400">
+              {!user
+                ? 'Connectez-vous pour gérer la signature de vos récits ; les confessions anonymes participent au classement tout en protégeant votre identité.'
+                : myPublicStories.length === 0
+                  ? 'Aucun récit public publié pour le moment.'
+                  : currentAuthorMode === 'anonymous'
+                    ? 'Vos textes sont en anonymat : ils participent au classement sans révéler votre profil.'
+                    : currentAuthorMode === 'real'
+                      ? `Vos textes sont signés (${realDisplayName}).`
+                      : `Une partie de vos textes est signée (${realDisplayName}) et une autre reste anonyme.`}
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {!user ? (
+              <button
+                type="button"
+                onClick={() => void signInWithGoogle()}
+                className="min-h-[38px] px-3.5 py-1.5 rounded-md bg-[#1B365D] dark:bg-sky-700 text-white text-xs font-medium hover:bg-[#132744] dark:hover:bg-sky-600 whitespace-nowrap shrink-0"
+              >
+                Se connecter
+              </button>
+            ) : myPublicStories.length === 0 ? (
+              <button
+                type="button"
+                onClick={onWriteNovel}
+                className="min-h-[38px] px-3.5 py-1.5 rounded-md border border-[#1B365D] dark:border-slate-700 bg-[#F3F6FA] dark:bg-slate-800 text-[#1B365D] dark:text-sky-300 text-xs font-medium hover:bg-[#E7EEF7] inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
+              >
+                <Feather className="w-3.5 h-3.5" />
+                <span>Publier un roman</span>
+              </button>
+            ) : (
+              <>
+                <div
+                  role="group"
+                  aria-label="Basculer entre identité réelle et anonymat"
+                  className="inline-flex items-center gap-1 p-1 bg-stone-100 dark:bg-slate-950 rounded-lg border border-stone-200 dark:border-slate-800"
+                >
+                  <button
+                    type="button"
+                    disabled={batchBusy || currentAuthorMode === 'real'}
+                    onClick={() => void handleSwitchAllMode(false)}
+                    aria-pressed={currentAuthorMode === 'real'}
+                    className={`min-h-[34px] px-3 py-1.5 rounded-md text-xs font-medium inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
+                      currentAuthorMode === 'real'
+                        ? 'bg-[#1B365D] dark:bg-sky-700 text-white shadow-xs'
+                        : 'text-stone-700 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-800 hover:text-stone-900 dark:hover:text-slate-100 disabled:opacity-60'
+                    }`}
+                  >
+                    <UserCheck className="w-3.5 h-3.5" />
+                    <span>Identité réelle</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={batchBusy || currentAuthorMode === 'anonymous'}
+                    onClick={() => void handleSwitchAllMode(true)}
+                    aria-pressed={currentAuthorMode === 'anonymous'}
+                    className={`min-h-[34px] px-3 py-1.5 rounded-md text-xs font-medium inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
+                      currentAuthorMode === 'anonymous'
+                        ? 'bg-stone-900 dark:bg-sky-400 text-white dark:text-slate-950 shadow-xs'
+                        : 'text-stone-700 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-800 hover:text-stone-900 dark:hover:text-slate-100 disabled:opacity-60'
+                    }`}
+                  >
+                    <EyeOff className="w-3.5 h-3.5" />
+                    <span>Anonymat</span>
+                  </button>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setShowPerStoryDrawer((prev) => !prev)}
+                  aria-expanded={showPerStoryDrawer}
+                  className="min-h-[38px] px-3 py-1.5 rounded-md border border-stone-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-medium text-stone-700 dark:text-slate-200 hover:border-stone-400 inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                >
+                  <span>Par texte ({myPublicStories.length})</span>
+                  {showPerStoryDrawer ? (
+                    <ChevronUp className="w-3.5 h-3.5" />
+                  ) : (
+                    <ChevronDown className="w-3.5 h-3.5" />
+                  )}
+                </button>
+              </>
+            )}
+          </div>
+        </div>
+
+        {/* Batch Confirmation Banner */}
+        {confirmBatchTarget && (
+          <div className="rounded-md border border-[#CBD6E6] dark:border-slate-700 bg-[#F3F6FA] dark:bg-slate-800 p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+            <p className="text-stone-800 dark:text-slate-200">
+              {confirmBatchTarget === 'real'
+                ? `Afficher votre identité réelle (${realDisplayName}) sur vos ${myAnonymousPublicStories.length} récits actuellement anonymes ?`
+                : `Basculer vos ${mySignedPublicStories.length} récits signés en « Auteur anonyme » ?`}
+            </p>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                disabled={batchBusy}
+                onClick={() => void handleSwitchAllMode(confirmBatchTarget === 'anonymous')}
+                className="min-h-[32px] px-3 py-1 rounded bg-[#1B365D] dark:bg-sky-700 text-white font-medium hover:bg-[#132744] dark:hover:bg-sky-600 disabled:opacity-50 whitespace-nowrap"
+              >
+                {batchBusy ? 'Mise à jour…' : 'Confirmer'}
+              </button>
+              <button
+                type="button"
+                disabled={batchBusy}
+                onClick={() => setConfirmBatchTarget(null)}
+                className="min-h-[32px] px-3 py-1 rounded border border-stone-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-stone-700 dark:text-slate-200 hover:border-stone-500 whitespace-nowrap"
+              >
+                Annuler
+              </button>
+            </div>
+          </div>
+        )}
+
+        {identityError && (
+          <p role="alert" className="text-xs text-red-700 dark:text-red-400">
+            {identityError}
+          </p>
+        )}
+
+        {/* Per-Story Anonymity / Identity List */}
+        {user && showPerStoryDrawer && myPublicStories.length > 0 && (
+          <div className="pt-3 border-t border-stone-200 dark:border-slate-800 divide-y divide-stone-100 dark:divide-slate-800">
+            {myPublicStories.map((story) => {
+              const isAnon = Boolean(story.isAnonymous);
+              const busy = identityBusyId === story.storyId;
+              const formatLabel =
+                STORY_FORMAT_LABELS[story.storyFormat ?? 'confession']?.label ?? 'Confession';
+              return (
+                <div
+                  key={story.storyId}
+                  className="py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
+                >
+                  <div className="min-w-0 space-y-0.5">
+                    <button
+                      type="button"
+                      onClick={() => onReadStory(story)}
+                      className="text-sm font-medium text-stone-900 dark:text-slate-100 hover:text-[#1B365D] dark:hover:text-sky-300 hover:underline truncate block max-w-full text-left"
+                    >
+                      {story.title}
+                    </button>
+                    <p className="text-xs text-stone-500 dark:text-slate-400 tabular-nums">
+                      {formatLabel}
+                      {story.storyFormat === 'roman' && story.novelGenre
+                        ? ` · ${NOVEL_GENRE_LABELS[story.novelGenre]}`
+                        : ''}{' '}
+                      · {story.viewCount ?? 0} vue{(story.viewCount ?? 0) > 1 ? 's' : ''} ·{' '}
+                      {story.resonanceCount} rés. ·{' '}
+                      {formatFrenchDate(story.createdAt?.toDate() ?? null)}
+                    </p>
+                  </div>
+
+                  <div className="flex items-center gap-2 shrink-0">
+                    <span className="text-xs text-stone-600 dark:text-slate-400 inline-flex items-center gap-1 whitespace-nowrap">
+                      {isAnon ? (
+                        <>
+                          <EyeOff className="w-3.5 h-3.5 text-stone-400" />
+                          <span>Anonyme</span>
+                        </>
+                      ) : (
+                        <>
+                          <UserCheck className="w-3.5 h-3.5 text-[#1B365D] dark:text-sky-300" />
+                          <span className="font-medium text-stone-800 dark:text-slate-200">
+                            {realDisplayName}
+                          </span>
+                        </>
+                      )}
+                    </span>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => void handleToggleSingleStoryAnonymity(story)}
+                      className="min-h-[32px] px-2.5 py-1 rounded border border-stone-200 dark:border-slate-700 bg-[#FAF8F4] dark:bg-slate-800 text-xs font-medium text-[#1B365D] dark:text-sky-300 hover:border-[#1B365D] disabled:opacity-50 whitespace-nowrap"
+                    >
+                      {busy
+                        ? 'En cours…'
+                        : isAnon
+                          ? 'Afficher mon identité'
+                          : 'Passer en anonyme'}
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
     </section>
   );
 }

@@ -1204,14 +1204,14 @@ export function StoryReaderModal({
 
   const zenSurfaceClass =
     zenTheme === 'night'
-      ? 'bg-[#171614] text-[#EAE4D9]'
+      ? 'bg-[#111722] text-[#E6ECF5]'
       : zenTheme === 'sepia'
         ? 'bg-[#F4ECD8] text-[#2F261D]'
         : 'bg-[#FBF9F5] text-stone-900';
 
   const zenBodyTextClass =
     zenTheme === 'night'
-      ? 'text-[#E3DDD0]'
+      ? 'text-[#DDE5F0]'
       : zenTheme === 'sepia'
         ? 'text-[#3B3024]'
         : 'text-stone-800';
@@ -1228,14 +1228,14 @@ export function StoryReaderModal({
 
   const zenControlBarClass =
     zenTheme === 'night'
-      ? 'border-[#2D2A26] bg-[#1D1B19]/95 text-[#EAE4D9]'
+      ? 'border-[#253042] bg-[#161E2B]/95 text-[#E6ECF5]'
       : zenTheme === 'sepia'
         ? 'border-[#DFD2B7] bg-[#EFE4CC]/95 text-[#2F261D]'
         : 'border-stone-200 bg-[#FBF9F5]/95 text-stone-800';
 
   const zenPopoverClass =
     zenTheme === 'night'
-      ? 'bg-[#23201D] border-[#3A3530] text-[#EAE4D9]'
+      ? 'bg-[#1A2332] border-[#2E3C52] text-[#E6ECF5]'
       : zenTheme === 'sepia'
         ? 'bg-[#F8F1E1] border-[#DFD2B7] text-[#2F261D]'
         : 'bg-white border-stone-200 text-stone-900';
@@ -1254,12 +1254,12 @@ export function StoryReaderModal({
 
   const markHighlightClass =
     zenMode && zenTheme === 'night'
-      ? 'bg-amber-300/25 text-[#FFF7E6] border-b border-amber-300/60 rounded-[2px] px-0.5 cursor-pointer hover:bg-amber-300/40 transition-colors'
+      ? 'bg-sky-400/25 text-[#F0F7FF] border-b border-sky-300/60 rounded-[2px] px-0.5 cursor-pointer hover:bg-sky-400/40 transition-colors'
       : zenMode && zenTheme === 'sepia'
         ? 'bg-[#D9B66A]/45 text-[#2F261D] rounded-[2px] px-0.5 cursor-pointer hover:bg-[#D9B66A]/65 transition-colors'
         : zenMode && zenTheme === 'paper'
           ? 'bg-amber-200/75 text-stone-900 rounded-[2px] px-0.5 cursor-pointer hover:bg-amber-300/75 transition-colors'
-          : 'bg-amber-200/75 dark:bg-amber-400/25 text-stone-900 dark:text-amber-100 rounded-[2px] px-0.5 cursor-pointer hover:bg-amber-300/75 dark:hover:bg-amber-400/40 transition-colors';
+          : 'bg-amber-200/75 dark:bg-sky-400/25 text-stone-900 dark:text-sky-100 rounded-[2px] px-0.5 cursor-pointer hover:bg-amber-300/75 dark:hover:bg-sky-400/40 transition-colors';
 
   const findQuoteSpanInParagraph = (
     paragraphText: string,
@@ -1480,7 +1480,7 @@ export function StoryReaderModal({
           <div
             style={{ width: `${scrollProgress}%` }}
             className={`h-full transition-[width] duration-150 ease-out motion-reduce:transition-none ${
-              zenMode && zenTheme === 'night' ? 'bg-amber-300/90' : 'bg-[#1B365D] dark:bg-amber-400'
+              zenMode && zenTheme === 'night' ? 'bg-sky-300/90' : 'bg-[#1B365D] dark:bg-sky-400'
             }`}
           />
         </div>
@@ -1526,7 +1526,7 @@ export function StoryReaderModal({
                   className={`min-h-[34px] px-2 sm:px-2.5 py-1 rounded-md border text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
                     showZenAppearance
                       ? zenTheme === 'night'
-                        ? 'border-amber-200 bg-amber-200 text-stone-950'
+                        ? 'border-sky-200 bg-sky-200 text-slate-950'
                         : 'border-[#1B365D] bg-[#1B365D] text-white'
                       : 'border-current/25 hover:border-current/50'
                   }`}
@@ -1545,7 +1545,7 @@ export function StoryReaderModal({
                     }
                     className={`min-h-[34px] px-2 sm:px-2.5 py-1 rounded-md border text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
                       zenTheme === 'night'
-                        ? 'border-amber-200/40 bg-amber-200/15 text-amber-100'
+                        ? 'border-sky-300/40 bg-sky-300/15 text-sky-100'
                         : 'border-[#1B365D]/30 bg-[#1B365D]/10 text-[#1B365D]'
                     }`}
                   >
@@ -1674,7 +1674,7 @@ export function StoryReaderModal({
                       className={`min-h-[34px] px-3 py-1 rounded border text-xs font-display transition-colors ${
                         zenFontFamily === 'serif'
                           ? zenTheme === 'night'
-                            ? 'bg-amber-200 text-stone-950 border-amber-200'
+                            ? 'bg-sky-200 text-slate-950 border-sky-200'
                             : 'bg-[#1B365D] text-white border-[#1B365D]'
                           : 'border-current/20 opacity-80 hover:opacity-100'
                       }`}
@@ -1687,7 +1687,7 @@ export function StoryReaderModal({
                       className={`min-h-[34px] px-3 py-1 rounded border text-xs font-sans transition-colors ${
                         zenFontFamily === 'sans'
                           ? zenTheme === 'night'
-                            ? 'bg-amber-200 text-stone-950 border-amber-200'
+                            ? 'bg-sky-200 text-slate-950 border-sky-200'
                             : 'bg-[#1B365D] text-white border-[#1B365D]'
                           : 'border-current/20 opacity-80 hover:opacity-100'
                       }`}
@@ -1716,7 +1716,7 @@ export function StoryReaderModal({
                         className={`min-h-[34px] px-2 py-1 rounded border text-xs font-medium transition-colors ${
                           zenFontSize === sz.id
                             ? zenTheme === 'night'
-                              ? 'bg-amber-200 text-stone-950 border-amber-200'
+                              ? 'bg-sky-200 text-slate-950 border-sky-200'
                               : 'bg-[#1B365D] text-white border-[#1B365D]'
                             : 'border-current/20 opacity-80 hover:opacity-100'
                         }`}
@@ -1747,7 +1747,7 @@ export function StoryReaderModal({
                         className={`min-h-[34px] px-2 py-1 rounded border text-xs font-medium transition-colors ${
                           zenTheme === opt.id
                             ? zenTheme === 'night'
-                              ? 'bg-amber-200 text-stone-950 border-amber-200'
+                              ? 'bg-sky-200 text-slate-950 border-sky-200'
                               : 'bg-[#1B365D] text-white border-[#1B365D]'
                             : 'border-current/20 opacity-80 hover:opacity-100'
                         }`}
@@ -1829,18 +1829,18 @@ export function StoryReaderModal({
                         onOpenPeleMele();
                       }}
                       title="Histoire libre publiée hors salon — Voir tout Pêle-mêle"
-                      className="group relative inline-flex items-center gap-1 px-2.5 py-1 rounded border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 text-[#1B365D] dark:text-amber-300 text-[11px] font-medium hover:border-stone-400 transition max-w-full cursor-pointer"
+                      className="group relative inline-flex items-center gap-1 px-2.5 py-1 rounded border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 text-[#1B365D] dark:text-sky-300 text-[11px] font-medium hover:border-stone-400 transition max-w-full cursor-pointer"
                     >
                       <span className="truncate">{originSalonLabel}</span>
                       <ArrowUpRight className="w-3 h-3 shrink-0 opacity-75" />
                     </button>
                   ) : (
-                    <span className="inline-flex items-center px-2.5 py-1 rounded border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 text-[#1B365D] dark:text-amber-300 text-[11px] font-medium truncate max-w-full">
+                    <span className="inline-flex items-center px-2.5 py-1 rounded border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 text-[#1B365D] dark:text-sky-300 text-[11px] font-medium truncate max-w-full">
                       {originSalonLabel}
                     </span>
                   )}
                   {(story.customSalonVisibility === 'private' || story.visibility === 'private') && (
-                    <span className="hidden sm:inline text-[11px] text-[#1E3A8A] dark:text-amber-300 font-medium whitespace-nowrap shrink-0">
+                    <span className="hidden sm:inline text-[11px] text-[#1E3A8A] dark:text-sky-300 font-medium whitespace-nowrap shrink-0">
                       {story.customSalonVisibility === 'private' ? 'Salon privé' : 'Brouillon'}
                     </span>
                   )}
@@ -1905,7 +1905,7 @@ export function StoryReaderModal({
                       onClick={() => setZenMode(true)}
                       aria-label="Activer le Mode lecture zen"
                       aria-pressed={false}
-                      className="min-h-[38px] px-2.5 sm:px-3 py-1.5 rounded-md border border-[#1B365D]/35 dark:border-amber-400/40 bg-[#F3F6FA] dark:bg-stone-800 text-xs font-medium text-[#1B365D] dark:text-amber-300 hover:bg-[#1B365D] hover:text-white dark:hover:bg-amber-600 dark:hover:text-white inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
+                      className="min-h-[38px] px-2.5 sm:px-3 py-1.5 rounded-md border border-[#1B365D]/35 dark:border-sky-400/40 bg-[#F3F6FA] dark:bg-stone-800 text-xs font-medium text-[#1B365D] dark:text-sky-300 hover:bg-[#1B365D] hover:text-white dark:hover:bg-sky-600 dark:hover:text-white inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
                     >
                       <Maximize2 className="w-3.5 h-3.5" />
                       <span>Zen</span>
@@ -2066,7 +2066,7 @@ export function StoryReaderModal({
                               setClaimError(null);
                               setConfirmClaimAnon(true);
                             }}
-                            className="px-2.5 py-0.5 rounded border border-[#CBD6E6] dark:border-stone-700 bg-[#F3F6FA] dark:bg-stone-800 text-[#1B365D] dark:text-amber-300 text-xs font-medium hover:bg-[#E7EEF7] inline-flex items-center gap-1 whitespace-nowrap"
+                            className="px-2.5 py-0.5 rounded border border-[#CBD6E6] dark:border-stone-700 bg-[#F3F6FA] dark:bg-stone-800 text-[#1B365D] dark:text-sky-300 text-xs font-medium hover:bg-[#E7EEF7] inline-flex items-center gap-1 whitespace-nowrap"
                           >
                             <UserCheck className="w-3 h-3" />
                             <span>Revendiquer cet écrit</span>
@@ -2081,7 +2081,7 @@ export function StoryReaderModal({
                             onClose();
                             onOpenMemberWall(story.authorId);
                           }}
-                          className="font-medium text-stone-900 dark:text-stone-100 hover:text-[#1B365D] dark:hover:text-amber-300 hover:underline inline-flex items-center gap-1.5"
+                          className="font-medium text-stone-900 dark:text-stone-100 hover:text-[#1B365D] dark:hover:text-sky-300 hover:underline inline-flex items-center gap-1.5"
                         >
                           <UserIcon className="w-3.5 h-3.5 text-stone-500 dark:text-stone-400" />
                           <span>{story.authorName}</span>
@@ -2128,7 +2128,7 @@ export function StoryReaderModal({
                             }
                             className={`px-2 py-0.5 rounded border text-[11px] font-medium inline-flex items-center gap-1 transition-colors ${
                               favoriteAuthors.some((a) => a.authorId === story.authorId)
-                                ? 'border-[#1B365D] dark:border-amber-400 bg-[#F3F6FA] dark:bg-stone-800 text-[#1B365D] dark:text-amber-300'
+                                ? 'border-[#1B365D] dark:border-sky-400 bg-[#F3F6FA] dark:bg-stone-800 text-[#1B365D] dark:text-sky-300'
                                 : 'border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 text-stone-600 dark:text-stone-300 hover:border-[#1B365D] hover:text-[#1B365D]'
                             } disabled:opacity-50`}
                           >
@@ -2187,7 +2187,7 @@ export function StoryReaderModal({
                       <button
                         type="button"
                         onClick={() => setShowChapterForm((prev) => !prev)}
-                        className="min-h-[34px] px-3 py-1 text-xs font-medium text-white bg-[#1B365D] dark:bg-amber-600 rounded-md hover:bg-[#132744] dark:hover:bg-amber-500 inline-flex items-center gap-1.5 whitespace-nowrap"
+                        className="min-h-[34px] px-3 py-1 text-xs font-medium text-white bg-[#1B365D] dark:bg-sky-700 rounded-md hover:bg-[#132744] dark:hover:bg-sky-600 inline-flex items-center gap-1.5 whitespace-nowrap"
                       >
                         <Plus className="w-3.5 h-3.5" />
                         <span>Publier le chapitre {totalChapters + 1}</span>
@@ -2221,7 +2221,7 @@ export function StoryReaderModal({
                         type="button"
                         disabled={claimBusy}
                         onClick={() => void handleClaimAnonymousInReader()}
-                        className="min-h-[34px] px-3 py-1 rounded bg-[#1B365D] dark:bg-amber-600 text-white font-medium hover:bg-[#132744] disabled:opacity-50 whitespace-nowrap"
+                        className="min-h-[34px] px-3 py-1 rounded bg-[#1B365D] dark:bg-sky-700 text-white font-medium hover:bg-[#132744] disabled:opacity-50 whitespace-nowrap"
                       >
                         {claimBusy ? 'Publication…' : 'Confirmer'}
                       </button>
@@ -2250,7 +2250,7 @@ export function StoryReaderModal({
                         aria-pressed={paragraphFocusMode}
                         className={`min-h-[34px] px-2.5 py-1 rounded-md border text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap transition-colors ${
                           paragraphFocusMode
-                            ? 'border-[#1B365D] dark:border-amber-400 bg-[#F3F6FA] dark:bg-stone-800 text-[#1B365D] dark:text-amber-300'
+                            ? 'border-[#1B365D] dark:border-sky-400 bg-[#F3F6FA] dark:bg-stone-800 text-[#1B365D] dark:text-sky-300'
                             : 'border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 text-stone-700 dark:text-stone-300 hover:border-[#1B365D]'
                         }`}
                       >
@@ -2270,7 +2270,7 @@ export function StoryReaderModal({
                         aria-expanded={showAudioDescriptionPanel}
                         className={`min-h-[34px] px-2.5 py-1 rounded-md border text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap transition-colors ${
                           showAudioDescriptionPanel || audioDescController.isPlaying
-                            ? 'border-[#1B365D] dark:border-amber-500 bg-[#1B365D] dark:bg-amber-600 text-white'
+                            ? 'border-[#1B365D] dark:border-sky-500 bg-[#1B365D] dark:bg-sky-700 text-white'
                             : 'border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 text-stone-800 dark:text-stone-200 hover:border-[#1B365D] hover:text-[#1B365D]'
                         }`}
                       >
@@ -2337,7 +2337,7 @@ export function StoryReaderModal({
                     <button
                       type="button"
                       onClick={() => setShowStoryQuotesDrawer((prev) => !prev)}
-                      className="font-medium text-[#1B365D] dark:text-amber-300 hover:underline inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 tabular-nums"
+                      className="font-medium text-[#1B365D] dark:text-sky-300 hover:underline inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 tabular-nums"
                     >
                       <Quote className="w-3.5 h-3.5" />
                       <span>
@@ -2396,14 +2396,14 @@ export function StoryReaderModal({
             )}
 
             {!zenMode && isAuthor && !formatCompliance.compliant && (
-              <div className="mb-6 bg-amber-50/90 dark:bg-amber-950/35 border border-amber-300 dark:border-amber-800/70 rounded-lg p-4 sm:p-5 space-y-3">
-                <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-amber-950 dark:text-amber-200">
-                  <AlertTriangle className="w-4 h-4 text-amber-700 dark:text-amber-400 shrink-0" />
+              <div className="mb-6 bg-amber-50/90 dark:bg-sky-950/35 border border-amber-300 dark:border-sky-800/70 rounded-lg p-4 sm:p-5 space-y-3">
+                <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-amber-950 dark:text-sky-200">
+                  <AlertTriangle className="w-4 h-4 text-amber-700 dark:text-sky-400 shrink-0" />
                   <span>
                     Régulation rétroactive : {formatCompliance.shortReason}
                   </span>
                 </div>
-                <p className="text-xs sm:text-sm text-amber-950 dark:text-amber-100 leading-relaxed">
+                <p className="text-xs sm:text-sm text-amber-950 dark:text-sky-100 leading-relaxed">
                   {story.visibility === 'public'
                     ? `Ce récit publié avant l’entrée en vigueur des nouveaux seuils est actuellement masqué des salons publics. ${formatCompliance.detailReason}`
                     : formatCompliance.detailReason}
@@ -2418,7 +2418,7 @@ export function StoryReaderModal({
                     <button
                       type="button"
                       onClick={() => onEditStory(story)}
-                      className="min-h-[36px] px-3.5 py-1.5 rounded-md bg-[#1B365D] dark:bg-amber-600 text-white text-xs font-medium hover:bg-[#132744] dark:hover:bg-amber-500 inline-flex items-center gap-1.5 whitespace-nowrap"
+                      className="min-h-[36px] px-3.5 py-1.5 rounded-md bg-[#1B365D] dark:bg-sky-700 text-white text-xs font-medium hover:bg-[#132744] dark:hover:bg-sky-600 inline-flex items-center gap-1.5 whitespace-nowrap"
                     >
                       <Edit3 className="w-3.5 h-3.5" />
                       <span>Compléter pour republier</span>
@@ -2445,7 +2445,7 @@ export function StoryReaderModal({
                           setPrivatizeBusy(false);
                         }
                       }}
-                      className="min-h-[36px] px-3.5 py-1.5 rounded-md border border-amber-300 dark:border-amber-700 bg-white dark:bg-stone-900 text-amber-950 dark:text-amber-200 text-xs font-medium hover:border-amber-500 inline-flex items-center gap-1.5 disabled:opacity-60 whitespace-nowrap"
+                      className="min-h-[36px] px-3.5 py-1.5 rounded-md border border-amber-300 dark:border-sky-700 bg-white dark:bg-stone-900 text-amber-950 dark:text-sky-200 text-xs font-medium hover:border-amber-500 inline-flex items-center gap-1.5 disabled:opacity-60 whitespace-nowrap"
                     >
                       <Lock className="w-3.5 h-3.5" />
                       <span>
@@ -2458,9 +2458,9 @@ export function StoryReaderModal({
             )}
 
             {isBlockedByRetroactiveRule ? (
-              <div className="my-4 bg-white dark:bg-stone-900 border border-amber-300 dark:border-amber-800/70 rounded-lg p-6 sm:p-8 space-y-4">
+              <div className="my-4 bg-white dark:bg-stone-900 border border-amber-300 dark:border-sky-800/70 rounded-lg p-6 sm:p-8 space-y-4">
                 <div className="flex flex-wrap items-center gap-2.5">
-                  <ShieldAlert className="w-5 h-5 text-amber-700 dark:text-amber-400 shrink-0" />
+                  <ShieldAlert className="w-5 h-5 text-amber-700 dark:text-sky-400 shrink-0" />
                   <h2 className="font-display text-xl font-medium text-stone-900 dark:text-stone-100">
                     Publication suspendue par régulation rétroactive
                   </h2>
@@ -2479,9 +2479,9 @@ export function StoryReaderModal({
                 </div>
               </div>
             ) : ageBlockReason !== null ? (
-              <div className="my-4 bg-white dark:bg-stone-900 border border-amber-300 dark:border-amber-800/70 rounded-lg p-6 sm:p-8 space-y-4">
+              <div className="my-4 bg-white dark:bg-stone-900 border border-amber-300 dark:border-sky-800/70 rounded-lg p-6 sm:p-8 space-y-4">
                 <div className="flex flex-wrap items-center gap-2.5">
-                  <ShieldAlert className="w-5 h-5 text-amber-700 dark:text-amber-400 shrink-0" />
+                  <ShieldAlert className="w-5 h-5 text-amber-700 dark:text-sky-400 shrink-0" />
                   <h2 className="font-display text-xl font-medium text-stone-900 dark:text-stone-100">
                     Contenu protégé par limite d’âge
                   </h2>
@@ -2493,7 +2493,7 @@ export function StoryReaderModal({
                     <button
                       type="button"
                       onClick={() => void signInWithGoogle()}
-                      className="min-h-[40px] px-4 py-2 text-xs font-medium text-white bg-[#1B365D] dark:bg-amber-600 rounded-md hover:bg-[#132744]"
+                      className="min-h-[40px] px-4 py-2 text-xs font-medium text-white bg-[#1B365D] dark:bg-sky-700 rounded-md hover:bg-[#132744]"
                     >
                       Se connecter avec Google
                     </button>
@@ -2505,7 +2505,7 @@ export function StoryReaderModal({
                           onClose();
                           onOpenAgeSettings();
                         }}
-                        className="min-h-[40px] px-4 py-2 text-xs font-medium text-white bg-[#1B365D] dark:bg-amber-600 rounded-md hover:bg-[#132744]"
+                        className="min-h-[40px] px-4 py-2 text-xs font-medium text-white bg-[#1B365D] dark:bg-sky-700 rounded-md hover:bg-[#132744]"
                       >
                         Renseigner ou modifier mon âge
                       </button>
@@ -2521,9 +2521,9 @@ export function StoryReaderModal({
                 </div>
               </div>
             ) : needsMatureGate ? (
-              <div className="my-4 bg-white dark:bg-stone-900 border border-amber-300 dark:border-amber-800/70 rounded-lg p-6 sm:p-8 space-y-4">
+              <div className="my-4 bg-white dark:bg-stone-900 border border-amber-300 dark:border-sky-800/70 rounded-lg p-6 sm:p-8 space-y-4">
                 <div className="flex flex-wrap items-center gap-2.5">
-                  <ShieldAlert className="w-5 h-5 text-amber-700 dark:text-amber-400 shrink-0" />
+                  <ShieldAlert className="w-5 h-5 text-amber-700 dark:text-sky-400 shrink-0" />
                   <h2 className="font-display text-xl font-medium text-stone-900 dark:text-stone-100">
                     Avertissement · Contenu mature
                   </h2>
@@ -2533,7 +2533,7 @@ export function StoryReaderModal({
                   Même si ce récit est adapté à votre tranche d’âge, il aborde des thèmes sensibles ou matures. Prenez connaissance de cet avertissement avant de poursuivre la lecture.
                 </p>
                 {story.matureReason && (
-                  <p className="text-xs text-amber-950 dark:text-amber-200 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 rounded-md px-3.5 py-2.5">
+                  <p className="text-xs text-amber-950 dark:text-sky-200 bg-amber-50 dark:bg-sky-950/40 border border-amber-200 dark:border-sky-800 rounded-md px-3.5 py-2.5">
                     Précision : {story.matureReason}
                   </p>
                 )}
@@ -2541,7 +2541,7 @@ export function StoryReaderModal({
                   <button
                     type="button"
                     onClick={() => setMatureAcknowledged(true)}
-                    className="min-h-[40px] px-4 py-2 text-xs font-medium text-white bg-[#1B365D] dark:bg-amber-600 rounded-md hover:bg-[#132744]"
+                    className="min-h-[40px] px-4 py-2 text-xs font-medium text-white bg-[#1B365D] dark:bg-sky-700 rounded-md hover:bg-[#132744]"
                   >
                     J’ai compris — Afficher le récit
                   </button>
@@ -2557,8 +2557,8 @@ export function StoryReaderModal({
             ) : (
               <>
                 {!zenMode && storyIsMature && (
-                  <div className="mb-6 px-3.5 py-2.5 rounded-md border border-amber-200 dark:border-amber-800/70 bg-amber-50/75 dark:bg-amber-950/35 text-xs text-amber-950 dark:text-amber-200 flex flex-wrap items-center gap-2">
-                    <ShieldAlert className="w-4 h-4 text-amber-700 dark:text-amber-400 shrink-0" />
+                  <div className="mb-6 px-3.5 py-2.5 rounded-md border border-amber-200 dark:border-sky-800/70 bg-amber-50/75 dark:bg-sky-950/35 text-xs text-amber-950 dark:text-sky-200 flex flex-wrap items-center gap-2">
+                    <ShieldAlert className="w-4 h-4 text-amber-700 dark:text-sky-400 shrink-0" />
                     <span className="font-semibold">Contenu mature</span>
                     {story.matureReason && (
                       <span>· {story.matureReason}</span>
@@ -2585,7 +2585,7 @@ export function StoryReaderModal({
                     onClick={() => setActiveChapterIdx(0)}
                     className={`min-h-[34px] px-3 py-1 text-xs font-medium rounded border transition-colors ${
                       activeChapterIdx === 0
-                        ? 'bg-[#1B365D] dark:bg-amber-600 text-white border-[#1B365D] dark:border-amber-600'
+                        ? 'bg-[#1B365D] dark:bg-sky-700 text-white border-[#1B365D] dark:border-sky-600'
                         : 'bg-[#FBF9F5] dark:bg-stone-800 text-stone-700 dark:text-stone-300 border-stone-200 dark:border-stone-700 hover:border-stone-400'
                     }`}
                   >
@@ -2601,7 +2601,7 @@ export function StoryReaderModal({
                         onClick={() => setActiveChapterIdx(chapIdx)}
                         className={`min-h-[34px] px-3 py-1 text-xs font-medium rounded border transition-colors ${
                           active
-                            ? 'bg-[#1B365D] dark:bg-amber-600 text-white border-[#1B365D] dark:border-amber-600'
+                            ? 'bg-[#1B365D] dark:bg-sky-700 text-white border-[#1B365D] dark:border-sky-600'
                             : 'bg-[#FBF9F5] dark:bg-stone-800 text-stone-700 dark:text-stone-300 border-stone-200 dark:border-stone-700 hover:border-stone-400'
                         }`}
                       >
@@ -2634,7 +2634,7 @@ export function StoryReaderModal({
                     value={chapterTitle}
                     onChange={(e) => setChapterTitle(e.target.value)}
                     placeholder="Ex. La gare du matin…"
-                    className="w-full px-3.5 py-2 bg-[#FBF9F5] dark:bg-stone-950 border border-stone-200 dark:border-stone-700 rounded-md text-sm text-stone-900 dark:text-stone-100 focus:outline-none focus:border-[#1B365D] dark:focus:border-amber-400"
+                    className="w-full px-3.5 py-2 bg-[#FBF9F5] dark:bg-stone-950 border border-stone-200 dark:border-stone-700 rounded-md text-sm text-stone-900 dark:text-stone-100 focus:outline-none focus:border-[#1B365D] dark:focus:border-sky-400"
                   />
                 </div>
                 <div>
@@ -2649,13 +2649,13 @@ export function StoryReaderModal({
                     value={chapterContent}
                     onChange={(e) => setChapterContent(e.target.value)}
                     placeholder="Poursuivez votre histoire (minimum 2 pages / 3 000 caractères)…"
-                    className="w-full px-3.5 py-2.5 bg-[#FBF9F5] dark:bg-stone-950 border border-stone-200 dark:border-stone-700 rounded-md text-sm leading-relaxed text-stone-800 dark:text-stone-100 focus:outline-none focus:border-[#1B365D] dark:focus:border-amber-400"
+                    className="w-full px-3.5 py-2.5 bg-[#FBF9F5] dark:bg-stone-950 border border-stone-200 dark:border-stone-700 rounded-md text-sm leading-relaxed text-stone-800 dark:text-stone-100 focus:outline-none focus:border-[#1B365D] dark:focus:border-sky-400"
                   />
                   <div
                     className={`mt-1.5 px-3 py-1.5 rounded border text-[11px] flex flex-wrap items-center justify-between gap-2 ${
                       inlineChapterLengthEval.ok
                         ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800 text-emerald-900 dark:text-emerald-200'
-                        : 'bg-amber-50/70 dark:bg-amber-950/40 border-amber-200 dark:border-amber-800 text-amber-900 dark:text-amber-200'
+                        : 'bg-amber-50/70 dark:bg-sky-950/40 border-amber-200 dark:border-sky-800 text-amber-900 dark:text-sky-200'
                     }`}
                   >
                     <span>
@@ -2681,7 +2681,7 @@ export function StoryReaderModal({
                     value={chapterNote}
                     onChange={(e) => setChapterNote(e.target.value)}
                     placeholder="Ex. Prochain chapitre dimanche prochain !"
-                    className="w-full px-3.5 py-2 bg-[#FBF9F5] dark:bg-stone-950 border border-stone-200 dark:border-stone-700 rounded-md text-xs text-stone-800 dark:text-stone-100 focus:outline-none focus:border-[#1B365D] dark:focus:border-amber-400"
+                    className="w-full px-3.5 py-2 bg-[#FBF9F5] dark:bg-stone-950 border border-stone-200 dark:border-stone-700 rounded-md text-xs text-stone-800 dark:text-stone-100 focus:outline-none focus:border-[#1B365D] dark:focus:border-sky-400"
                   />
                 </div>
                 <label className="flex items-center gap-2 text-xs text-stone-700 dark:text-stone-300">
@@ -2703,7 +2703,7 @@ export function StoryReaderModal({
                       className={`rounded-md border px-3 py-2 text-xs flex items-start gap-2 ${
                         chapterPlagiarismCheck.isSuspicious
                           ? 'bg-red-50 dark:bg-red-950/40 border-red-200 dark:border-red-900 text-red-900 dark:text-red-200'
-                          : 'bg-amber-50 dark:bg-amber-950/40 border-amber-200 dark:border-amber-800 text-amber-900 dark:text-amber-200'
+                          : 'bg-amber-50 dark:bg-sky-950/40 border-amber-200 dark:border-sky-800 text-amber-900 dark:text-sky-200'
                       }`}
                     >
                       <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
@@ -2763,7 +2763,7 @@ export function StoryReaderModal({
                 <p
                   className={`text-xs uppercase tracking-widest ${
                     zenMode && zenTheme === 'night'
-                      ? 'text-amber-200/80'
+                      ? 'text-sky-200/80'
                       : 'text-[#1B365D] dark:text-[#93B4E2]'
                   }`}
                 >
@@ -2785,9 +2785,9 @@ export function StoryReaderModal({
             activeFollowupChapterEval &&
             !activeFollowupChapterEval.ok &&
             !isAuthor ? (
-              <div className="my-4 bg-white dark:bg-stone-900 border border-amber-300 dark:border-amber-800/70 rounded-lg p-6 space-y-3">
-                <div className="flex items-center gap-2 text-xs font-semibold text-amber-950 dark:text-amber-200">
-                  <ShieldAlert className="w-4 h-4 text-amber-700 dark:text-amber-400 shrink-0" />
+              <div className="my-4 bg-white dark:bg-stone-900 border border-amber-300 dark:border-sky-800/70 rounded-lg p-6 space-y-3">
+                <div className="flex items-center gap-2 text-xs font-semibold text-amber-950 dark:text-sky-200">
+                  <ShieldAlert className="w-4 h-4 text-amber-700 dark:text-sky-400 shrink-0" />
                   <span>
                     Chapitre {activeFollowupChapter.chapterNumber} suspendu par régulation rétroactive
                   </span>
@@ -2802,7 +2802,7 @@ export function StoryReaderModal({
                   activeFollowupChapterEval &&
                   !activeFollowupChapterEval.ok &&
                   isAuthor && (
-                    <div className="mb-5 px-3.5 py-2.5 rounded-md border border-amber-300 dark:border-amber-800/70 bg-amber-50 dark:bg-amber-950/40 text-xs text-amber-950 dark:text-amber-200">
+                    <div className="mb-5 px-3.5 py-2.5 rounded-md border border-amber-300 dark:border-sky-800/70 bg-amber-50 dark:bg-sky-950/40 text-xs text-amber-950 dark:text-sky-200">
                       Attention (auteur) : ce chapitre {activeFollowupChapter.chapterNumber} fait moins de 2 pages ({activeFollowupChapterEval.estimatedPages.toFixed(1).replace('.', ',')} p.) et est masqué aux visiteurs sous l’effet de la régulation rétroactive.
                     </div>
                   )}
@@ -2828,10 +2828,10 @@ export function StoryReaderModal({
                     const isDimmed = activeIdx !== null && activeIdx !== idx;
                     const highlightStyle =
                       zenMode && zenTheme === 'night'
-                        ? 'border-l-2 border-amber-300 bg-amber-200/10 pl-3.5 py-1.5 rounded-r-md'
+                        ? 'border-l-2 border-sky-300 bg-sky-300/10 pl-3.5 py-1.5 rounded-r-md'
                         : zenMode && zenTheme === 'sepia'
                           ? 'border-l-2 border-[#8C4D0E] bg-[#EADAB8]/60 pl-3.5 py-1.5 rounded-r-md'
-                          : 'border-l-2 border-[#1B365D] dark:border-amber-400 bg-[#F3F6FA]/85 dark:bg-stone-900/90 pl-3.5 py-1.5 rounded-r-md';
+                          : 'border-l-2 border-[#1B365D] dark:border-sky-400 bg-[#F3F6FA]/85 dark:bg-stone-900/90 pl-3.5 py-1.5 rounded-r-md';
 
                     return (
                       <p
@@ -2880,16 +2880,16 @@ export function StoryReaderModal({
               <div
                 className={`mt-8 pt-4 border-t flex items-center justify-between gap-3 text-xs ${
                   zenMode && zenTheme === 'night'
-                    ? 'border-stone-800 text-stone-400'
-                    : 'border-stone-200 dark:border-stone-800 text-stone-500 dark:text-stone-400'
+                    ? 'border-slate-800 text-slate-400'
+                    : 'border-stone-200 dark:border-slate-800 text-stone-500 dark:text-slate-400'
                 }`}
               >
                 <span className="inline-flex items-center gap-1.5 font-medium">
                   <Feather
                     className={`w-3.5 h-3.5 shrink-0 ${
                       zenMode && zenTheme === 'night'
-                        ? 'text-amber-300/90'
-                        : 'text-[#9A3B29] dark:text-[#E59887]'
+                        ? 'text-sky-300/90'
+                        : 'text-[#9A3B29] dark:text-rose-300'
                     }`}
                   />
                   <span>Confession · Texte complet en un seul souffle</span>
@@ -2902,8 +2902,8 @@ export function StoryReaderModal({
               <div
                 className={`mt-8 pt-5 border-t flex items-center justify-between gap-4 ${
                   zenMode && zenTheme === 'night'
-                    ? 'border-stone-800'
-                    : 'border-stone-200 dark:border-stone-800'
+                    ? 'border-slate-800'
+                    : 'border-stone-200 dark:border-slate-800'
                 }`}
               >
                 <button
@@ -2915,7 +2915,7 @@ export function StoryReaderModal({
                   }}
                   className={`min-h-[38px] px-3.5 py-1.5 text-xs font-medium rounded-md border disabled:opacity-40 ${
                     zenMode && zenTheme === 'night'
-                      ? 'bg-[#23211E] text-[#EAE4D9] border-stone-700 hover:border-stone-500'
+                      ? 'bg-[#1A2332] text-[#E6ECF5] border-slate-700 hover:border-slate-500'
                       : 'bg-white dark:bg-stone-900 text-stone-700 dark:text-stone-200 border-stone-200 dark:border-stone-700 hover:border-stone-400 dark:hover:border-stone-500'
                   }`}
                 >
@@ -2933,7 +2933,7 @@ export function StoryReaderModal({
                   }}
                   className={`min-h-[38px] px-3.5 py-1.5 text-xs font-medium rounded-md disabled:opacity-40 ${
                     zenMode && zenTheme === 'night'
-                      ? 'bg-amber-200 text-stone-950 hover:bg-amber-100'
+                      ? 'bg-sky-200 text-slate-950 hover:bg-sky-100'
                       : 'bg-[#1B365D] dark:bg-[#2C4F82] text-white hover:bg-[#132744] dark:hover:bg-[#3A639E]'
                   }`}
                 >
@@ -2967,7 +2967,7 @@ export function StoryReaderModal({
                     onClose();
                     onOpenMemberWall(story.authorId);
                   }}
-                  className="min-h-[38px] px-3.5 py-1.5 text-xs font-medium text-[#1B365D] dark:text-amber-300 border border-[#CBD6E6] dark:border-stone-700 bg-[#F3F6FA] dark:bg-stone-800 rounded-md hover:bg-[#E7EEF7] dark:hover:bg-stone-700 whitespace-nowrap shrink-0 self-start sm:self-center"
+                  className="min-h-[38px] px-3.5 py-1.5 text-xs font-medium text-[#1B365D] dark:text-sky-300 border border-[#CBD6E6] dark:border-stone-700 bg-[#F3F6FA] dark:bg-stone-800 rounded-md hover:bg-[#E7EEF7] dark:hover:bg-stone-700 whitespace-nowrap shrink-0 self-start sm:self-center"
                 >
                   Voir son mur
                 </button>
@@ -2984,7 +2984,7 @@ export function StoryReaderModal({
                     disabled={resonateBusy || story.visibility !== 'public'}
                     className={`min-h-[40px] px-4 py-2 text-sm font-medium rounded-md border inline-flex items-center gap-2 transition-colors whitespace-nowrap shrink-0 ${
                       hasResonated
-                        ? 'bg-[#1E3A8A] dark:bg-amber-600 text-white border-[#1E3A8A] dark:border-amber-600'
+                        ? 'bg-[#1E3A8A] dark:bg-sky-700 text-white border-[#1E3A8A] dark:border-sky-600'
                         : 'bg-white dark:bg-stone-900 text-stone-800 dark:text-stone-200 border-stone-300 dark:border-stone-700 hover:border-stone-500'
                     }`}
                   >
@@ -2999,7 +2999,7 @@ export function StoryReaderModal({
                     aria-pressed={isBookmarked}
                     className={`min-h-[40px] px-3.5 py-2 text-sm font-medium rounded-md border inline-flex items-center gap-2 transition-colors whitespace-nowrap shrink-0 ${
                       isBookmarked
-                        ? 'bg-[#F3F6FA] dark:bg-stone-800 text-[#1B365D] dark:text-amber-300 border-[#1B365D] dark:border-amber-400'
+                        ? 'bg-[#F3F6FA] dark:bg-stone-800 text-[#1B365D] dark:text-sky-300 border-[#1B365D] dark:border-sky-400'
                         : 'bg-white dark:bg-stone-900 text-stone-800 dark:text-stone-200 border-stone-300 dark:border-stone-700 hover:border-stone-500'
                     }`}
                   >
@@ -3013,7 +3013,7 @@ export function StoryReaderModal({
                     aria-pressed={isReposted}
                     className={`min-h-[40px] px-3.5 py-2 text-sm font-medium rounded-md border inline-flex items-center gap-2 transition-colors whitespace-nowrap shrink-0 ${
                       isReposted
-                        ? 'bg-[#F3F6FA] dark:bg-stone-800 text-[#1B365D] dark:text-amber-300 border-[#1B365D] dark:border-amber-400'
+                        ? 'bg-[#F3F6FA] dark:bg-stone-800 text-[#1B365D] dark:text-sky-300 border-[#1B365D] dark:border-sky-400'
                         : 'bg-white dark:bg-stone-900 text-stone-800 dark:text-stone-200 border-stone-300 dark:border-stone-700 hover:border-stone-500'
                     }`}
                   >
@@ -3028,7 +3028,7 @@ export function StoryReaderModal({
                         if (onShareStory) onShareStory(story);
                         else setShowSharePanel(true);
                       }}
-                      className="min-h-[40px] px-3.5 py-2 text-sm font-medium rounded-md border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900 text-stone-800 dark:text-stone-200 hover:border-[#1B365D] dark:hover:border-amber-400 hover:text-[#1B365D] inline-flex items-center gap-2 transition-colors whitespace-nowrap shrink-0"
+                      className="min-h-[40px] px-3.5 py-2 text-sm font-medium rounded-md border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900 text-stone-800 dark:text-stone-200 hover:border-[#1B365D] dark:hover:border-sky-400 hover:text-[#1B365D] inline-flex items-center gap-2 transition-colors whitespace-nowrap shrink-0"
                     >
                       <Share2 className="w-4 h-4" />
                       <span>Partager</span>
@@ -3043,7 +3043,7 @@ export function StoryReaderModal({
                           onClose();
                           onOpenExchange(existingExchange.exchangeId);
                         }}
-                        className="min-h-[40px] px-4 py-2 text-sm font-medium rounded-md border border-[#1E3A8A] dark:border-amber-400 text-[#1E3A8A] dark:text-amber-300 bg-white dark:bg-stone-900 hover:bg-[#1E3A8A]/5 inline-flex items-center gap-2 transition-colors whitespace-nowrap shrink-0"
+                        className="min-h-[40px] px-4 py-2 text-sm font-medium rounded-md border border-[#1E3A8A] dark:border-sky-400 text-[#1E3A8A] dark:text-sky-300 bg-white dark:bg-stone-900 hover:bg-[#1E3A8A]/5 inline-flex items-center gap-2 transition-colors whitespace-nowrap shrink-0"
                       >
                         <MessageCircle className="w-4 h-4" />
                         <span>Poursuivre en privé</span>
@@ -3152,7 +3152,7 @@ export function StoryReaderModal({
                         href={target.href}
                         target={target.isExternal ? '_blank' : undefined}
                         rel={target.isExternal ? 'noopener noreferrer' : undefined}
-                        className="min-h-[32px] px-2.5 py-1 rounded-md border border-stone-200 dark:border-stone-700 bg-[#FBF9F5] dark:bg-stone-950 hover:border-[#1B365D] dark:hover:border-amber-400 text-xs font-medium text-stone-700 dark:text-stone-200 inline-flex items-center gap-1 transition-colors"
+                        className="min-h-[32px] px-2.5 py-1 rounded-md border border-stone-200 dark:border-stone-700 bg-[#FBF9F5] dark:bg-stone-950 hover:border-[#1B365D] dark:hover:border-sky-400 text-xs font-medium text-stone-700 dark:text-stone-200 inline-flex items-center gap-1 transition-colors"
                       >
                         <span>{target.label}</span>
                         <ArrowUpRight className="w-3 h-3 text-stone-400" />
@@ -3167,7 +3167,7 @@ export function StoryReaderModal({
               <div className="mt-5 p-3.5 bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 rounded-md space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-stone-600 dark:text-stone-400">
                   <span className="inline-flex items-center gap-1.5 text-stone-700 dark:text-stone-300">
-                    <ShieldCheck className="w-4 h-4 text-[#1B365D] dark:text-amber-300 shrink-0" />
+                    <ShieldCheck className="w-4 h-4 text-[#1B365D] dark:text-sky-300 shrink-0" />
                     <span>
                       {story.plagiarismAttested
                         ? 'Œuvre originale certifiée · Charte anti-plagiat des romans'
@@ -3228,7 +3228,7 @@ export function StoryReaderModal({
                           onChange={(e) =>
                             setReportReason(e.target.value as PlagiarismReportReason)
                           }
-                          className="w-full min-h-[36px] px-2.5 py-1 bg-[#FBF9F5] dark:bg-stone-950 border border-stone-200 dark:border-stone-700 rounded text-xs text-stone-900 dark:text-stone-100 focus:outline-none focus:border-[#1B365D] dark:focus:border-amber-400"
+                          className="w-full min-h-[36px] px-2.5 py-1 bg-[#FBF9F5] dark:bg-stone-950 border border-stone-200 dark:border-stone-700 rounded text-xs text-stone-900 dark:text-stone-100 focus:outline-none focus:border-[#1B365D] dark:focus:border-sky-400"
                         >
                           <option value="oeuvre-publiee">
                             Copie d’une œuvre publiée ailleurs
@@ -3254,7 +3254,7 @@ export function StoryReaderModal({
                           value={reportRefUrl}
                           onChange={(e) => setReportRefUrl(e.target.value)}
                           placeholder="Titre du livre, auteur ou URL…"
-                          className="w-full min-h-[36px] px-2.5 py-1 bg-[#FBF9F5] dark:bg-stone-950 border border-stone-200 dark:border-stone-700 rounded text-xs text-stone-900 dark:text-stone-100 focus:outline-none focus:border-[#1B365D] dark:focus:border-amber-400"
+                          className="w-full min-h-[36px] px-2.5 py-1 bg-[#FBF9F5] dark:bg-stone-950 border border-stone-200 dark:border-stone-700 rounded text-xs text-stone-900 dark:text-stone-100 focus:outline-none focus:border-[#1B365D] dark:focus:border-sky-400"
                         />
                       </div>
                     </div>
@@ -3274,7 +3274,7 @@ export function StoryReaderModal({
                         value={reportDetails}
                         onChange={(e) => setReportDetails(e.target.value)}
                         placeholder="Indiquez quel passage ou ouvrage semble copié…"
-                        className="w-full px-3 py-2 bg-[#FBF9F5] dark:bg-stone-950 border border-stone-200 dark:border-stone-700 rounded text-xs text-stone-800 dark:text-stone-100 focus:outline-none focus:border-[#1B365D] dark:focus:border-amber-400"
+                        className="w-full px-3 py-2 bg-[#FBF9F5] dark:bg-stone-950 border border-stone-200 dark:border-stone-700 rounded text-xs text-stone-800 dark:text-stone-100 focus:outline-none focus:border-[#1B365D] dark:focus:border-sky-400"
                       />
                     </div>
 
@@ -3330,7 +3330,7 @@ export function StoryReaderModal({
                   value={bridgeMessage}
                   onChange={(e) => setBridgeMessage(e.target.value)}
                   placeholder={`Bonjour ${story.authorName}, votre texte m’a particulièrement touché parce que…`}
-                  className="w-full px-3.5 py-2.5 bg-[#FBF9F5] dark:bg-stone-950 border border-stone-200 dark:border-stone-700 rounded-md text-sm text-stone-800 dark:text-stone-100 focus:outline-none focus:border-[#1E3A8A] dark:focus:border-amber-400"
+                  className="w-full px-3.5 py-2.5 bg-[#FBF9F5] dark:bg-stone-950 border border-stone-200 dark:border-stone-700 rounded-md text-sm text-stone-800 dark:text-stone-100 focus:outline-none focus:border-[#1E3A8A] dark:focus:border-sky-400"
                 />
                 {bridgeError && (
                   <p role="alert" className="text-xs text-red-700 dark:text-red-400">
@@ -3348,7 +3348,7 @@ export function StoryReaderModal({
                   <button
                     type="submit"
                     disabled={bridgeBusy}
-                    className="min-h-[40px] px-4 py-2 text-xs font-medium text-white bg-[#1E3A8A] dark:bg-amber-600 rounded-md hover:bg-[#172D6B] dark:hover:bg-amber-500 disabled:opacity-60 whitespace-nowrap"
+                    className="min-h-[40px] px-4 py-2 text-xs font-medium text-white bg-[#1E3A8A] dark:bg-sky-700 rounded-md hover:bg-[#172D6B] dark:hover:bg-sky-600 disabled:opacity-60 whitespace-nowrap"
                   >
                     {bridgeBusy ? 'Ouverture…' : 'Envoyer en privé'}
                   </button>
@@ -3390,7 +3390,7 @@ export function StoryReaderModal({
                       }}
                       className={`min-h-[34px] px-3 py-1.5 rounded-md border text-xs font-medium inline-flex items-center gap-1.5 transition-colors disabled:opacity-60 ${
                         effectiveCommentsDisabled
-                          ? 'border-[#9A3B29]/45 bg-[#FDF3F1] dark:bg-amber-950/40 text-[#9A3B29] dark:text-amber-300'
+                          ? 'border-[#9A3B29]/45 bg-[#FDF3F1] dark:bg-sky-950/40 text-[#9A3B29] dark:text-sky-300'
                           : 'border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 text-stone-700 dark:text-stone-300 hover:border-[#1B365D]'
                       }`}
                     >
@@ -3425,7 +3425,7 @@ export function StoryReaderModal({
                                 onClose();
                                 onOpenMemberWall(echo.authorId);
                               }}
-                              className="font-semibold text-stone-900 dark:text-stone-100 hover:text-[#1B365D] dark:hover:text-amber-300 hover:underline"
+                              className="font-semibold text-stone-900 dark:text-stone-100 hover:text-[#1B365D] dark:hover:text-sky-300 hover:underline"
                             >
                               {echo.authorName}
                             </button>
@@ -3488,7 +3488,7 @@ export function StoryReaderModal({
                 {effectiveCommentsDisabled ? (
                   <div className="bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 rounded-md p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div className="flex items-start gap-2.5">
-                      <MessageSquareOff className="w-4 h-4 text-[#9A3B29] dark:text-amber-300 shrink-0 mt-0.5" />
+                      <MessageSquareOff className="w-4 h-4 text-[#9A3B29] dark:text-sky-300 shrink-0 mt-0.5" />
                       <div className="space-y-1">
                         <p className="text-xs font-semibold text-stone-900 dark:text-stone-100">
                           Commentaires désactivés par l’auteur
@@ -3538,7 +3538,7 @@ export function StoryReaderModal({
                           value={echoText}
                           onChange={(e) => setEchoText(e.target.value)}
                           placeholder="Écrivez votre commentaire sous cette histoire…"
-                          className="w-full px-3.5 py-2.5 bg-[#FBF9F5] dark:bg-stone-950 border border-stone-200 dark:border-stone-700 rounded-md text-sm text-stone-800 dark:text-stone-100 focus:outline-none focus:border-[#1E3A8A] dark:focus:border-amber-400"
+                          className="w-full px-3.5 py-2.5 bg-[#FBF9F5] dark:bg-stone-950 border border-stone-200 dark:border-stone-700 rounded-md text-sm text-stone-800 dark:text-stone-100 focus:outline-none focus:border-[#1E3A8A] dark:focus:border-sky-400"
                         />
                         {echoError && (
                           <p role="alert" className="text-xs text-red-700 dark:text-red-400">
@@ -3552,7 +3552,7 @@ export function StoryReaderModal({
                           <button
                             type="submit"
                             disabled={echoBusy}
-                            className="min-h-[40px] px-4 py-2 text-xs font-medium text-white bg-[#1E3A8A] dark:bg-amber-600 rounded-md hover:bg-[#172D6B] dark:hover:bg-amber-500 disabled:opacity-60 whitespace-nowrap shrink-0"
+                            className="min-h-[40px] px-4 py-2 text-xs font-medium text-white bg-[#1E3A8A] dark:bg-sky-700 rounded-md hover:bg-[#172D6B] dark:hover:bg-sky-600 disabled:opacity-60 whitespace-nowrap shrink-0"
                           >
                             {echoBusy ? 'Vérification…' : 'Publier le commentaire'}
                           </button>
@@ -3566,7 +3566,7 @@ export function StoryReaderModal({
                         <button
                           type="button"
                           onClick={signInWithGoogle}
-                          className="min-h-[40px] px-4 py-2 text-xs font-medium text-white bg-[#1E3A8A] dark:bg-amber-600 rounded-md hover:bg-[#172D6B] whitespace-nowrap shrink-0"
+                          className="min-h-[40px] px-4 py-2 text-xs font-medium text-white bg-[#1E3A8A] dark:bg-sky-700 rounded-md hover:bg-[#172D6B] whitespace-nowrap shrink-0"
                         >
                           Se connecter
                         </button>
@@ -3594,7 +3594,7 @@ export function StoryReaderModal({
                       : 'bg-stone-900 dark:bg-stone-800 border-stone-800 dark:border-stone-700 text-[#FBF9F5]'
                   }`}
                 >
-                  {quoteFeedback.kind === 'success' && <Check className="w-3.5 h-3.5 text-amber-300 shrink-0" />}
+                  {quoteFeedback.kind === 'success' && <Check className="w-3.5 h-3.5 text-sky-300 shrink-0" />}
                   <span>{quoteFeedback.message}</span>
                 </div>
               )}
@@ -3604,7 +3604,7 @@ export function StoryReaderModal({
                   onMouseDown={(e) => e.preventDefault()}
                   className={`rounded-lg border shadow-xl px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-3 ${
                     zenMode && zenTheme === 'night'
-                      ? 'bg-[#26231F] border-amber-300/35 text-[#F5F0E6]'
+                      ? 'bg-[#1A2332] border-sky-300/35 text-[#E6ECF5]'
                       : 'bg-white dark:bg-stone-900 border-stone-300 dark:border-stone-700 text-stone-900 dark:text-stone-100'
                   }`}
                 >
@@ -3636,7 +3636,7 @@ export function StoryReaderModal({
                         onClick={() => void handleSaveHighlight()}
                         className="min-h-[36px] px-3.5 py-1.5 rounded-md text-xs font-medium bg-[#1B365D] dark:bg-[#2C4F82] text-white hover:bg-[#132744] dark:hover:bg-[#3A639E] disabled:opacity-60 inline-flex items-center gap-1.5 whitespace-nowrap"
                       >
-                        <Highlighter className="w-3.5 h-3.5 text-amber-300" />
+                        <Highlighter className="w-3.5 h-3.5 text-sky-300" />
                         <span>
                           {quoteBusy ? 'Enregistrement…' : 'Surligner · Citations favorites'}
                         </span>
@@ -3661,7 +3661,7 @@ export function StoryReaderModal({
                 <div
                   className={`rounded-lg border shadow-xl px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-3 ${
                     zenMode && zenTheme === 'night'
-                      ? 'bg-[#26231F] border-amber-300/35 text-[#F5F0E6]'
+                      ? 'bg-[#1A2332] border-sky-300/35 text-[#E6ECF5]'
                       : 'bg-white dark:bg-stone-900 border-stone-300 dark:border-stone-700 text-stone-900 dark:text-stone-100'
                   }`}
                 >
@@ -3780,7 +3780,7 @@ export function StoryReaderModal({
                     <button
                       type="button"
                       onClick={() => void handleCopyDirectLink()}
-                      className="min-h-[40px] px-3.5 py-2 rounded-xl bg-[#1B365D] dark:bg-amber-600 text-white text-xs font-medium hover:bg-[#132744] dark:hover:bg-amber-500 inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                      className="min-h-[40px] px-3.5 py-2 rounded-xl bg-[#1B365D] dark:bg-sky-700 text-white text-xs font-medium hover:bg-[#132744] dark:hover:bg-sky-600 inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
                     >
                       {shareLinkCopied ? (
                         <>
@@ -3801,7 +3801,7 @@ export function StoryReaderModal({
                   <button
                     type="button"
                     onClick={() => void handleNativeShare()}
-                    className="w-full min-h-[42px] px-4 py-2 rounded-xl border border-[#1B365D] dark:border-amber-400 bg-[#F3F6FA] dark:bg-stone-800 text-[#1B365D] dark:text-amber-300 text-xs font-medium hover:bg-[#E7EEF7] dark:hover:bg-stone-700 inline-flex items-center justify-center gap-2"
+                    className="w-full min-h-[42px] px-4 py-2 rounded-xl border border-[#1B365D] dark:border-sky-400 bg-[#F3F6FA] dark:bg-stone-800 text-[#1B365D] dark:text-sky-300 text-xs font-medium hover:bg-[#E7EEF7] dark:hover:bg-stone-700 inline-flex items-center justify-center gap-2"
                   >
                     <Share2 className="w-4 h-4" />
                     <span>Partager via les applications de l’appareil…</span>

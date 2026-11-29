@@ -365,7 +365,7 @@ export function SalonThreadsPanel({
       {botFeedback && (
         <p
           role="status"
-          className="text-xs text-amber-900 dark:text-amber-200 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 rounded-md px-3.5 py-2.5"
+          className="text-xs text-amber-900 dark:text-sky-200 bg-amber-50 dark:bg-sky-950/40 border border-amber-200 dark:border-sky-800 rounded-md px-3.5 py-2.5"
         >
           {botFeedback}
         </p>
@@ -595,15 +595,15 @@ export function SalonThreadsPanel({
           {shouldShowMatureWarning(activeThread) && (
             <div
               role="note"
-              className="rounded-md border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/40 px-4 py-3 text-xs text-amber-950 dark:text-amber-200 flex items-start gap-2.5"
+              className="rounded-md border border-amber-300 dark:border-sky-700 bg-amber-50 dark:bg-sky-950/40 px-4 py-3 text-xs text-amber-950 dark:text-sky-200 flex items-start gap-2.5"
             >
-              <ShieldAlert className="w-4 h-4 text-amber-700 dark:text-amber-400 shrink-0 mt-0.5" />
+              <ShieldAlert className="w-4 h-4 text-amber-700 dark:text-sky-400 shrink-0 mt-0.5" />
               <div className="space-y-0.5">
                 <p className="font-semibold">
                   Contenu mature — Même si ce fil est adapté à votre âge, il aborde des thèmes sensibles.
                 </p>
                 {activeThread.matureReason && (
-                  <p className="text-amber-900 dark:text-amber-300">Motif signalé : {activeThread.matureReason}</p>
+                  <p className="text-amber-900 dark:text-sky-300">Motif signalé : {activeThread.matureReason}</p>
                 )}
               </div>
             </div>
@@ -614,7 +614,7 @@ export function SalonThreadsPanel({
               <button
                 type="button"
                 onClick={() => onOpenMemberWall(activeThread.authorId)}
-                className="font-semibold text-stone-900 dark:text-stone-100 hover:text-[#1B365D] dark:hover:text-amber-300 hover:underline"
+                className="font-semibold text-stone-900 dark:text-stone-100 hover:text-[#1B365D] dark:hover:text-sky-300 hover:underline"
               >
                 {activeThread.authorName}
               </button>
@@ -673,7 +673,7 @@ export function SalonThreadsPanel({
                           <button
                             type="button"
                             onClick={() => onOpenMemberWall(reply.authorId)}
-                            className="font-semibold text-stone-900 dark:text-stone-100 hover:text-[#1B365D] dark:hover:text-amber-300 hover:underline"
+                            className="font-semibold text-stone-900 dark:text-stone-100 hover:text-[#1B365D] dark:hover:text-sky-300 hover:underline"
                           >
                             {reply.authorName}
                           </button>
@@ -817,7 +817,7 @@ export function SalonThreadsPanel({
                   <button
                     type="button"
                     onClick={() => onOpenMemberWall(thread.authorId)}
-                    className="font-medium text-stone-800 dark:text-stone-200 hover:text-[#1B365D] dark:hover:text-amber-300 hover:underline"
+                    className="font-medium text-stone-800 dark:text-stone-200 hover:text-[#1B365D] dark:hover:text-sky-300 hover:underline"
                   >
                     {thread.authorName}
                   </button>
@@ -849,7 +849,7 @@ export function SalonThreadsPanel({
                 onClick={() => setSelectedThreadId(thread.threadId)}
                 className="text-left block w-full group"
               >
-                <h3 className="font-display text-lg sm:text-xl font-medium text-stone-900 dark:text-stone-100 group-hover:text-[#1B365D] dark:group-hover:text-amber-300 transition-colors">
+                <h3 className="font-display text-lg sm:text-xl font-medium text-stone-900 dark:text-stone-100 group-hover:text-[#1B365D] dark:group-hover:text-sky-300 transition-colors">
                   {thread.title}
                 </h3>
                 {thread.body && (

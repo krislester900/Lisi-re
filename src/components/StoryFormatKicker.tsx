@@ -32,7 +32,7 @@ export function StoryFormatKicker({
     >
       <span
         className={`inline-flex items-center gap-1 font-semibold ${
-          isRoman ? 'text-[#1B365D] dark:text-sky-300' : 'text-[#9A3B29] dark:text-amber-300'
+          isRoman ? 'text-[#1B365D] dark:text-sky-300' : 'text-[#9A3B29] dark:text-rose-300'
         }`}
       >
         {isRoman ? (

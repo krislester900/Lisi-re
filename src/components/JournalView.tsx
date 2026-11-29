@@ -825,17 +825,17 @@ export function JournalView({
               )}
 
               {nonCompliantPublicStories.length > 0 && (
-                <div className="bg-amber-50/90 dark:bg-amber-950/35 border border-amber-300 dark:border-amber-800/70 rounded-lg p-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
+                <div className="bg-amber-50/90 dark:bg-sky-950/35 border border-amber-300 dark:border-sky-800/70 rounded-lg p-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
                   <div className="space-y-1">
-                    <p className="text-xs font-semibold text-amber-950 dark:text-amber-200 inline-flex items-center gap-1.5">
-                      <AlertTriangle className="w-4 h-4 text-amber-700 dark:text-amber-400 shrink-0" />
+                    <p className="text-xs font-semibold text-amber-950 dark:text-sky-200 inline-flex items-center gap-1.5">
+                      <AlertTriangle className="w-4 h-4 text-amber-700 dark:text-sky-400 shrink-0" />
                       <span>
                         Régulation rétroactive : {nonCompliantPublicStories.length} récit
                         {nonCompliantPublicStories.length > 1 ? 's' : ''} public
                         {nonCompliantPublicStories.length > 1 ? 's' : ''} sous le seuil minimal
                       </span>
                     </p>
-                    <p className="text-xs text-amber-900 dark:text-amber-200/90 leading-relaxed">
+                    <p className="text-xs text-amber-900 dark:text-sky-200/90 leading-relaxed">
                       Les confessions de 3 lignes ou moins et les romans de moins de 2 pages publiés avant la mise à jour sont automatiquement masqués des salons. Complétez-les pour qu’ils redeviennent visibles, ou passez-les en brouillons privés.
                     </p>
                   </div>
@@ -844,7 +844,7 @@ export function JournalView({
                       <button
                         type="button"
                         onClick={() => setStoryFilter('non-compliant')}
-                        className="min-h-[34px] px-3 py-1 rounded-md border border-amber-300 dark:border-amber-700 bg-white dark:bg-stone-900 text-xs font-medium text-amber-950 dark:text-amber-200 hover:border-amber-500 whitespace-nowrap"
+                        className="min-h-[34px] px-3 py-1 rounded-md border border-amber-300 dark:border-sky-700 bg-white dark:bg-stone-900 text-xs font-medium text-amber-950 dark:text-sky-200 hover:border-amber-500 whitespace-nowrap"
                       >
                         Afficher ({nonCompliantCount})
                       </button>
@@ -870,7 +870,7 @@ export function JournalView({
                           setBatchPrivatizeBusy(false);
                         }
                       }}
-                      className="min-h-[34px] px-3 py-1 rounded-md bg-amber-900 dark:bg-amber-700 text-white text-xs font-medium hover:bg-amber-950 dark:hover:bg-amber-600 disabled:opacity-60 whitespace-nowrap"
+                      className="min-h-[34px] px-3 py-1 rounded-md bg-amber-900 dark:bg-sky-700 text-white text-xs font-medium hover:bg-amber-950 dark:hover:bg-sky-600 disabled:opacity-60 whitespace-nowrap"
                     >
                       {batchPrivatizeBusy
                         ? 'En cours…'
@@ -999,8 +999,8 @@ export function JournalView({
                               compact
                             />
                             {!compliance.compliant && (
-                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/50 text-[11px] font-medium text-amber-950 dark:text-amber-200">
-                                <AlertTriangle className="w-3 h-3 text-amber-700 dark:text-amber-400" />
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-amber-300 dark:border-sky-800 bg-amber-50 dark:bg-sky-950/50 text-[11px] font-medium text-amber-950 dark:text-sky-200">
+                                <AlertTriangle className="w-3 h-3 text-amber-700 dark:text-sky-400" />
                                 <span>À régulariser</span>
                               </span>
                             )}
@@ -1008,7 +1008,7 @@ export function JournalView({
                         </div>
 
                         {!compliance.compliant && (
-                          <div className="rounded-md border border-amber-200 dark:border-amber-800/70 bg-amber-50/75 dark:bg-amber-950/35 px-3 py-2 text-xs text-amber-950 dark:text-amber-200">
+                          <div className="rounded-md border border-amber-200 dark:border-sky-800/70 bg-amber-50/75 dark:bg-sky-950/35 px-3 py-2 text-xs text-amber-950 dark:text-sky-200">
                             <span className="font-medium">
                               {story.visibility === 'public'
                                 ? 'Suspendu des salons publics : '
@@ -1089,7 +1089,7 @@ export function JournalView({
                               onClick={() => onEditStory(story)}
                               className={`min-h-[36px] px-3 py-1.5 text-xs font-medium rounded-md inline-flex items-center gap-1.5 whitespace-nowrap ${
                                 !compliance.compliant
-                                  ? 'text-amber-950 dark:text-amber-200 bg-amber-100 dark:bg-amber-950/50 border border-amber-300 dark:border-amber-700 hover:bg-amber-200 dark:hover:bg-amber-900/60'
+                                  ? 'text-amber-950 dark:text-sky-200 bg-amber-100 dark:bg-sky-950/50 border border-amber-300 dark:border-sky-700 hover:bg-amber-200 dark:hover:bg-sky-900/60'
                                   : 'text-stone-800 dark:text-stone-200 bg-[#FBF9F5] dark:bg-stone-950 border border-stone-200 dark:border-stone-700 hover:border-stone-400 dark:hover:border-stone-500'
                               }`}
                             >
@@ -1353,7 +1353,7 @@ export function JournalView({
 
               {quotes.length === 0 ? (
                 <div className="bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 rounded-lg p-8 sm:p-10 text-center space-y-2">
-                  <Highlighter className="w-6 h-6 text-amber-700/80 dark:text-amber-400/80 mx-auto" />
+                  <Highlighter className="w-6 h-6 text-amber-700/80 dark:text-sky-400/80 mx-auto" />
                   <p className="font-display text-xl text-stone-900 dark:text-stone-100">
                     Aucune citation favorite pour le moment
                   </p>

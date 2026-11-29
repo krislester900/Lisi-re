@@ -372,14 +372,14 @@ export function MusicCatalogPicker({
       {authNotice && (
         <div
           role="alert"
-          className="rounded-md border border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/50 px-3 py-2 text-xs text-amber-950 dark:text-amber-200 flex items-start justify-between gap-2"
+          className="rounded-md border border-amber-300 dark:border-sky-800 bg-amber-50 dark:bg-sky-950/50 px-3 py-2 text-xs text-amber-950 dark:text-sky-200 flex items-start justify-between gap-2"
         >
           <span>{authNotice}</span>
           <button
             type="button"
             onClick={() => setAuthNotice(null)}
             aria-label="Fermer l’avis"
-            className="text-amber-800 dark:text-amber-300 hover:text-amber-950 dark:hover:text-amber-100 shrink-0"
+            className="text-amber-800 dark:text-sky-300 hover:text-amber-950 dark:hover:text-sky-100 shrink-0"
           >
             <X className="w-3.5 h-3.5" />
           </button>

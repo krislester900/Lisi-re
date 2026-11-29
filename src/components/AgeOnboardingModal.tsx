@@ -87,7 +87,7 @@ export function AgeOnboardingModal({ isOpen, onDismiss, onSaved }: AgeOnboarding
 
         <div className="bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 rounded-xl p-3.5 space-y-2 text-xs text-stone-600 dark:text-stone-300">
           <div className="flex items-start gap-2">
-            <ShieldAlert className="w-4 h-4 text-amber-700 dark:text-amber-400 shrink-0 mt-0.5" />
+            <ShieldAlert className="w-4 h-4 text-amber-700 dark:text-rose-400 shrink-0 mt-0.5" />
             <span>
               Même lorsque votre âge autorise la lecture, un avertissement <strong>« Contenu mature »</strong> s’affichera systématiquement avant d’ouvrir un texte sensible.
             </span>

@@ -43,9 +43,9 @@ export function OfflineIndicator() {
     <div
       role="status"
       aria-live="polite"
-      className="fixed bottom-20 lg:bottom-4 left-4 z-50 flex items-center gap-2 rounded-md border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/90 px-3 py-2 text-xs font-medium text-amber-950 dark:text-amber-100 shadow-md"
+      className="fixed bottom-20 lg:bottom-4 left-4 z-50 flex items-center gap-2 rounded-md border border-amber-300 dark:border-sky-700 bg-amber-50 dark:bg-sky-950/90 px-3 py-2 text-xs font-medium text-amber-950 dark:text-sky-100 shadow-md"
     >
-      <WifiOff className="w-3.5 h-3.5 text-amber-700 dark:text-amber-400 shrink-0" />
+      <WifiOff className="w-3.5 h-3.5 text-amber-700 dark:text-sky-400 shrink-0" />
       <span>Hors ligne — Mode lecture en cache actif</span>
     </div>
   );
@@ -79,7 +79,7 @@ export function PWAInstallButton({
       <button
         type="button"
         onClick={() => void handleClick()}
-        className="hover:text-stone-900 dark:hover:text-stone-100 transition-colors inline-flex items-center gap-1.5 font-medium text-[#1B365D] dark:text-amber-300"
+        className="hover:text-stone-900 dark:hover:text-stone-100 transition-colors inline-flex items-center gap-1.5 font-medium text-[#1B365D] dark:text-sky-300"
       >
         <Smartphone className="w-3.5 h-3.5" />
         <span>
@@ -98,7 +98,7 @@ export function PWAInstallButton({
       <button
         type="button"
         onClick={() => void handleClick()}
-        className="w-full min-h-[36px] px-2.5 py-2 rounded-md border border-[#CBD6E6] dark:border-stone-700 bg-white dark:bg-stone-900 text-xs font-medium text-[#1B365D] dark:text-amber-300 hover:border-[#1B365D] dark:hover:border-amber-400 transition-colors flex items-center justify-between gap-2"
+        className="w-full min-h-[36px] px-2.5 py-2 rounded-md border border-[#CBD6E6] dark:border-stone-700 bg-white dark:bg-stone-900 text-xs font-medium text-[#1B365D] dark:text-sky-300 hover:border-[#1B365D] dark:hover:border-sky-400 transition-colors flex items-center justify-between gap-2"
       >
         <span className="inline-flex items-center gap-2 min-w-0">
           <Smartphone className="w-3.5 h-3.5 shrink-0" />
@@ -127,7 +127,7 @@ export function PWAInstallButton({
             : 'Ouvrir les liens vers la version mobile'
       }
       title="Version mobile & téléchargement APK Android"
-      className="min-h-[38px] px-2.5 sm:px-3 py-1.5 text-xs font-medium text-[#1B365D] dark:text-amber-300 bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-700 rounded-md hover:border-[#1B365D] dark:hover:border-amber-400 transition-colors whitespace-nowrap shrink-0 inline-flex items-center gap-1.5"
+      className="min-h-[38px] px-2.5 sm:px-3 py-1.5 text-xs font-medium text-[#1B365D] dark:text-sky-300 bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-700 rounded-md hover:border-[#1B365D] dark:hover:border-sky-400 transition-colors whitespace-nowrap shrink-0 inline-flex items-center gap-1.5"
     >
       {isInstallable && !isInIframe ? (
         <Download className="w-3.5 h-3.5 shrink-0" />
@@ -398,7 +398,7 @@ Vos retours et premières histoires sont les bienvenus !
           <div className="p-4 rounded-lg bg-white dark:bg-stone-900 border border-[#CBD6E6] dark:border-stone-700 space-y-3">
             <div className="flex items-start justify-between gap-2">
               <div className="flex items-start gap-2.5 min-w-0">
-                <FolderGit2 className="w-4 h-4 text-[#1B365D] dark:text-amber-300 shrink-0 mt-0.5" />
+                <FolderGit2 className="w-4 h-4 text-[#1B365D] dark:text-sky-300 shrink-0 mt-0.5" />
                 <div className="min-w-0">
                   <p className="text-sm font-semibold text-stone-900 dark:text-stone-100">
                     Application Android (.APK) via GitHub
@@ -413,7 +413,7 @@ Vos retours et premières histoires sont les bienvenus !
                 <button
                   type="button"
                   onClick={() => setShowAdminConfig((prev) => !prev)}
-                  className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md border border-stone-200 dark:border-stone-700 bg-[#FBF9F5] dark:bg-stone-950 text-[11px] font-medium text-stone-700 dark:text-stone-300 hover:border-[#1B365D] dark:hover:border-amber-400"
+                  className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md border border-stone-200 dark:border-stone-700 bg-[#FBF9F5] dark:bg-stone-950 text-[11px] font-medium text-stone-700 dark:text-stone-300 hover:border-[#1B365D] dark:hover:border-sky-400"
                 >
                   <Settings2 className="w-3.5 h-3.5" />
                   <span>{hasValidRepoUrl ? 'Modifier' : 'Configurer'}</span>
@@ -427,7 +427,7 @@ Vos retours et premières histoires sont les bienvenus !
                   href={releasesPageUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="w-full min-h-[42px] px-4 py-2 rounded-md bg-[#1B365D] dark:bg-amber-600 text-white text-sm font-medium hover:bg-[#132744] dark:hover:bg-amber-500 inline-flex items-center justify-center gap-2 transition-colors"
+                  className="w-full min-h-[42px] px-4 py-2 rounded-md bg-[#1B365D] dark:bg-sky-700 text-white text-sm font-medium hover:bg-[#132744] dark:hover:bg-sky-600 inline-flex items-center justify-center gap-2 transition-colors"
                 >
                   <Download className="w-4 h-4 shrink-0" />
                   <span>Télécharger l’APK / AAB (GitHub Releases)</span>
@@ -438,7 +438,7 @@ Vos retours et premières histoires sont les bienvenus !
                     href={directApkUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="min-h-[38px] px-3 py-1.5 rounded-md border border-stone-200 dark:border-stone-700 bg-[#FBF9F5] dark:bg-stone-950 hover:border-[#1B365D] dark:hover:border-amber-400 text-xs font-medium text-stone-800 dark:text-stone-200 inline-flex items-center justify-center gap-1.5 transition-colors"
+                    className="min-h-[38px] px-3 py-1.5 rounded-md border border-stone-200 dark:border-stone-700 bg-[#FBF9F5] dark:bg-stone-950 hover:border-[#1B365D] dark:hover:border-sky-400 text-xs font-medium text-stone-800 dark:text-stone-200 inline-flex items-center justify-center gap-1.5 transition-colors"
                   >
                     <ExternalLink className="w-3.5 h-3.5 shrink-0" />
                     <span>Lien direct APK</span>
@@ -447,7 +447,7 @@ Vos retours et premières histoires sont les bienvenus !
                     href={actionsPageUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="min-h-[38px] px-3 py-1.5 rounded-md border border-stone-200 dark:border-stone-700 bg-[#FBF9F5] dark:bg-stone-950 hover:border-[#1B365D] dark:hover:border-amber-400 text-xs font-medium text-stone-800 dark:text-stone-200 inline-flex items-center justify-center gap-1.5 transition-colors"
+                    className="min-h-[38px] px-3 py-1.5 rounded-md border border-stone-200 dark:border-stone-700 bg-[#FBF9F5] dark:bg-stone-950 hover:border-[#1B365D] dark:hover:border-sky-400 text-xs font-medium text-stone-800 dark:text-stone-200 inline-flex items-center justify-center gap-1.5 transition-colors"
                   >
                     <Workflow className="w-3.5 h-3.5 shrink-0" />
                     <span>Artifacts GitHub Actions</span>
@@ -504,12 +504,12 @@ Vos retours et premières histoires sont les bienvenus !
                     onChange={(e) => setRepoInput(e.target.value)}
                     placeholder="https://github.com/votre-compte/lisiere"
                     required
-                    className="flex-1 min-h-[38px] px-3 py-1.5 rounded-md border border-stone-300 dark:border-stone-700 bg-[#FBF9F5] dark:bg-stone-950 text-xs font-mono text-stone-900 dark:text-stone-100 focus:outline-none focus:ring-2 focus:ring-[#1B365D]/30 dark:focus:ring-amber-400/30"
+                    className="flex-1 min-h-[38px] px-3 py-1.5 rounded-md border border-stone-300 dark:border-stone-700 bg-[#FBF9F5] dark:bg-stone-950 text-xs font-mono text-stone-900 dark:text-stone-100 focus:outline-none focus:ring-2 focus:ring-[#1B365D]/30 dark:focus:ring-sky-400/30"
                   />
                   <button
                     type="submit"
                     disabled={savingRepo}
-                    className="min-h-[38px] px-3.5 py-1.5 rounded-md bg-[#1B365D] dark:bg-amber-600 text-white text-xs font-medium hover:bg-[#132744] dark:hover:bg-amber-500 disabled:opacity-60 inline-flex items-center justify-center gap-1.5 shrink-0"
+                    className="min-h-[38px] px-3.5 py-1.5 rounded-md bg-[#1B365D] dark:bg-sky-700 text-white text-xs font-medium hover:bg-[#132744] dark:hover:bg-sky-600 disabled:opacity-60 inline-flex items-center justify-center gap-1.5 shrink-0"
                   >
                     {savingRepo ? (
                       <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -553,7 +553,7 @@ Vos retours et premières histoires sont les bienvenus !
           {isAdmin && (
             <div className="p-4 rounded-lg bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 space-y-3">
               <div className="flex items-start gap-2.5">
-                <Film className="w-4 h-4 text-[#1B365D] dark:text-amber-300 shrink-0 mt-0.5" />
+                <Film className="w-4 h-4 text-[#1B365D] dark:text-sky-300 shrink-0 mt-0.5" />
                 <div className="min-w-0">
                   <p className="text-sm font-semibold text-stone-900 dark:text-stone-100">
                     Kit de publication LinkedIn (admin)
@@ -568,7 +568,7 @@ Vos retours et premières histoires sont les bienvenus !
                 <a
                   href="/promo/lisiere_linkedin_promo.mp4"
                   download="lisiere-linkedin-promo.mp4"
-                  className="min-h-[38px] px-3 py-1.5 rounded-md bg-[#1B365D] dark:bg-amber-600 text-white hover:bg-[#132744] dark:hover:bg-amber-500 text-xs font-medium inline-flex items-center justify-center gap-1.5 transition-colors"
+                  className="min-h-[38px] px-3 py-1.5 rounded-md bg-[#1B365D] dark:bg-sky-700 text-white hover:bg-[#132744] dark:hover:bg-sky-600 text-xs font-medium inline-flex items-center justify-center gap-1.5 transition-colors"
                 >
                   <Download className="w-3.5 h-3.5 shrink-0" />
                   <span>Télécharger la vidéo (.mp4)</span>
@@ -576,7 +576,7 @@ Vos retours et premières histoires sont les bienvenus !
                 <button
                   type="button"
                   onClick={() => void handleCopyLinkedInPost()}
-                  className="min-h-[38px] px-3 py-1.5 rounded-md border border-stone-200 dark:border-stone-700 bg-[#FBF9F5] dark:bg-stone-950 hover:border-[#1B365D] dark:hover:border-amber-400 text-xs font-medium text-stone-800 dark:text-stone-200 inline-flex items-center justify-center gap-1.5"
+                  className="min-h-[38px] px-3 py-1.5 rounded-md border border-stone-200 dark:border-stone-700 bg-[#FBF9F5] dark:bg-stone-950 hover:border-[#1B365D] dark:hover:border-sky-400 text-xs font-medium text-stone-800 dark:text-stone-200 inline-flex items-center justify-center gap-1.5"
                 >
                   {linkedInCopied ? (
                     <>
@@ -596,7 +596,7 @@ Vos retours et premières histoires sont les bienvenus !
                 type="button"
                 disabled={linkedInSharing}
                 onClick={() => void handleShareLinkedInKit()}
-                className="w-full min-h-[38px] px-3 py-1.5 rounded-md border border-[#CBD6E6] dark:border-stone-700 bg-[#F3F6FA] dark:bg-stone-950 hover:border-[#1B365D] dark:hover:border-amber-400 text-xs font-medium text-[#1B365D] dark:text-amber-300 inline-flex items-center justify-center gap-1.5 disabled:opacity-60"
+                className="w-full min-h-[38px] px-3 py-1.5 rounded-md border border-[#CBD6E6] dark:border-stone-700 bg-[#F3F6FA] dark:bg-stone-950 hover:border-[#1B365D] dark:hover:border-sky-400 text-xs font-medium text-[#1B365D] dark:text-sky-300 inline-flex items-center justify-center gap-1.5 disabled:opacity-60"
               >
                 {linkedInSharing ? (
                   <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
@@ -622,10 +622,10 @@ Vos retours et premières histoires sont les bienvenus !
               </span>
             </div>
           ) : isInIframe ? (
-            <div className="p-4 rounded-lg bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 space-y-3">
+            <div className="p-4 rounded-lg bg-amber-50 dark:bg-sky-950/40 border border-amber-200 dark:border-sky-800 space-y-3">
               <div className="flex items-start gap-2.5">
-                <AlertCircle className="w-4 h-4 text-amber-700 dark:text-amber-400 shrink-0 mt-0.5" />
-                <div className="space-y-1 text-xs text-amber-950 dark:text-amber-100 leading-relaxed">
+                <AlertCircle className="w-4 h-4 text-amber-700 dark:text-sky-400 shrink-0 mt-0.5" />
+                <div className="space-y-1 text-xs text-amber-950 dark:text-sky-100 leading-relaxed">
                   <p className="font-semibold">
                     Installation rapide sur iPhone / navigateur (hors aperçu) :
                   </p>
@@ -638,7 +638,7 @@ Vos retours et premières histoires sont les bienvenus !
                 href={mobileUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="w-full min-h-[42px] px-4 py-2 rounded-md border border-[#1B365D] dark:border-amber-500 text-[#1B365D] dark:text-amber-300 bg-white dark:bg-stone-900 text-sm font-medium hover:bg-[#F3F6FA] dark:hover:bg-stone-800 inline-flex items-center justify-center gap-2 transition-colors"
+                className="w-full min-h-[42px] px-4 py-2 rounded-md border border-[#1B365D] dark:border-sky-500 text-[#1B365D] dark:text-sky-300 bg-white dark:bg-stone-900 text-sm font-medium hover:bg-[#F3F6FA] dark:hover:bg-stone-800 inline-flex items-center justify-center gap-2 transition-colors"
               >
                 <ExternalLink className="w-4 h-4" />
                 <span>Ouvrir la version web mobile</span>
@@ -652,7 +652,7 @@ Vos retours et premières histoires sont les bienvenus !
               <button
                 type="button"
                 onClick={() => void install()}
-                className="w-full min-h-[42px] px-4 py-2 rounded-md border border-[#1B365D] dark:border-amber-500 text-[#1B365D] dark:text-amber-300 bg-white dark:bg-stone-950 text-sm font-medium hover:bg-[#F3F6FA] dark:hover:bg-stone-800 inline-flex items-center justify-center gap-2 transition-colors"
+                className="w-full min-h-[42px] px-4 py-2 rounded-md border border-[#1B365D] dark:border-sky-500 text-[#1B365D] dark:text-sky-300 bg-white dark:bg-stone-950 text-sm font-medium hover:bg-[#F3F6FA] dark:hover:bg-stone-800 inline-flex items-center justify-center gap-2 transition-colors"
               >
                 <Download className="w-4 h-4" />
                 <span>Installer sur l’écran d’accueil (PWA)</span>
@@ -675,7 +675,7 @@ Vos retours et premières histoires sont les bienvenus !
                 rel="noopener noreferrer"
                 title="Ouvrir le lien mobile"
                 aria-label="Ouvrir le lien mobile dans un nouvel onglet"
-                className="p-1.5 rounded text-[#1B365D] dark:text-amber-300 hover:bg-stone-200/60 dark:hover:bg-stone-800 shrink-0"
+                className="p-1.5 rounded text-[#1B365D] dark:text-sky-300 hover:bg-stone-200/60 dark:hover:bg-stone-800 shrink-0"
               >
                 <ExternalLink className="w-3.5 h-3.5" />
               </a>
@@ -684,7 +684,7 @@ Vos retours et premières histoires sont les bienvenus !
               <button
                 type="button"
                 onClick={() => void handleCopyLink()}
-                className="min-h-[38px] px-3 py-1.5 rounded-md border border-stone-200 dark:border-stone-700 bg-[#FBF9F5] dark:bg-stone-950 hover:border-[#1B365D] dark:hover:border-amber-400 text-xs font-medium text-stone-800 dark:text-stone-200 inline-flex items-center justify-center gap-1.5"
+                className="min-h-[38px] px-3 py-1.5 rounded-md border border-stone-200 dark:border-stone-700 bg-[#FBF9F5] dark:bg-stone-950 hover:border-[#1B365D] dark:hover:border-sky-400 text-xs font-medium text-stone-800 dark:text-stone-200 inline-flex items-center justify-center gap-1.5"
               >
                 {copied ? (
                   <>
@@ -717,7 +717,7 @@ Vos retours et premières histoires sont les bienvenus !
             <div
               className={`p-3.5 rounded-lg border bg-white dark:bg-stone-900 space-y-1.5 ${
                 isIOS
-                  ? 'border-[#1B365D] dark:border-amber-400 ring-1 ring-[#1B365D]/20 dark:ring-amber-400/20'
+                  ? 'border-[#1B365D] dark:border-sky-400 ring-1 ring-[#1B365D]/20 dark:ring-sky-400/20'
                   : 'border-stone-200 dark:border-stone-800'
               }`}
             >
@@ -734,7 +734,7 @@ Vos retours et premières histoires sont les bienvenus !
             <div
               className={`p-3.5 rounded-lg border bg-white dark:bg-stone-900 space-y-1.5 ${
                 isAndroid
-                  ? 'border-[#1B365D] dark:border-amber-400 ring-1 ring-[#1B365D]/20 dark:ring-amber-400/20'
+                  ? 'border-[#1B365D] dark:border-sky-400 ring-1 ring-[#1B365D]/20 dark:ring-sky-400/20'
                   : 'border-stone-200 dark:border-stone-800'
               }`}
             >
@@ -755,10 +755,10 @@ Vos retours et premières histoires sont les bienvenus !
               type="button"
               onClick={() => setShowDiagnostics((prev) => !prev)}
               aria-expanded={showDiagnostics}
-              className="w-full min-h-[38px] px-3 py-2 rounded-md border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 hover:border-[#1B365D] dark:hover:border-amber-400 text-xs font-medium text-stone-700 dark:text-stone-300 flex items-center justify-between gap-2 transition-colors"
+              className="w-full min-h-[38px] px-3 py-2 rounded-md border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 hover:border-[#1B365D] dark:hover:border-sky-400 text-xs font-medium text-stone-700 dark:text-stone-300 flex items-center justify-between gap-2 transition-colors"
             >
               <span className="inline-flex items-center gap-2 min-w-0">
-                <ShieldCheck className="w-4 h-4 text-[#1B365D] dark:text-amber-300 shrink-0" />
+                <ShieldCheck className="w-4 h-4 text-[#1B365D] dark:text-sky-300 shrink-0" />
                 <span className="truncate">
                   Diagnostic connexion Google &amp; redirection OAuth (PWA)
                 </span>

@@ -304,7 +304,7 @@ export function CustomSalonRoomView({
         <button
           type="button"
           onClick={onBackToSalons}
-          className="min-h-[40px] px-4 py-2 text-sm font-medium text-white bg-[#1B365D] dark:bg-amber-600 rounded-md hover:bg-[#132744]"
+          className="min-h-[40px] px-4 py-2 text-sm font-medium text-white bg-[#1B365D] dark:bg-sky-700 rounded-md hover:bg-[#132744]"
         >
           Retour aux salons
         </button>
@@ -773,7 +773,7 @@ export function CustomSalonRoomView({
           ) : memberRecord?.status === 'pending' ? (
             <div className="bg-[#FBF9F5] dark:bg-stone-800/60 border border-stone-200 dark:border-stone-700 rounded-md p-5 space-y-4">
               <div className="flex items-center gap-2 text-sm font-medium text-stone-900 dark:text-stone-100">
-                <Clock className="w-4 h-4 text-amber-700 dark:text-amber-400" />
+                <Clock className="w-4 h-4 text-amber-700 dark:text-sky-400" />
                 <span>Votre demande d’admission est en attente de validation</span>
               </div>
               {memberRecord.requestNote && (
@@ -793,7 +793,7 @@ export function CustomSalonRoomView({
           ) : (
             <form onSubmit={handleJoinOrRequest} className="space-y-4">
               {memberRecord?.status === 'rejected' && (
-                <p className="text-xs text-amber-800 dark:text-amber-200 bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800 rounded-md px-3.5 py-2.5">
+                <p className="text-xs text-amber-800 dark:text-sky-200 bg-amber-50 dark:bg-sky-950/50 border border-amber-200 dark:border-sky-800 rounded-md px-3.5 py-2.5">
                   Votre précédente demande n’avait pas été retenue. Vous pouvez préciser votre démarche et soumettre une nouvelle demande.
                 </p>
               )}
@@ -811,7 +811,7 @@ export function CustomSalonRoomView({
                   value={requestNote}
                   onChange={(e) => setRequestNote(e.target.value)}
                   placeholder="Expliquez brièvement pourquoi ce salon vous parle ou répondez aux règles d’admission ci-dessus…"
-                  className="w-full px-3.5 py-2.5 bg-[#FBF9F5] dark:bg-stone-950 border border-stone-200 dark:border-stone-700 rounded-md text-sm text-stone-800 dark:text-stone-100 placeholder:text-stone-400 focus:outline-none focus:border-[#1E3A8A] dark:focus:border-amber-400"
+                  className="w-full px-3.5 py-2.5 bg-[#FBF9F5] dark:bg-stone-950 border border-stone-200 dark:border-stone-700 rounded-md text-sm text-stone-800 dark:text-stone-100 placeholder:text-stone-400 focus:outline-none focus:border-[#1E3A8A] dark:focus:border-sky-400"
                 />
               </div>
               <button
@@ -890,7 +890,7 @@ export function CustomSalonRoomView({
           {roomSection === 'stories' && (
             <section className="space-y-6">
               {hiddenByAgeCount > 0 && (
-                <div className="bg-amber-50/80 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/70 rounded-md px-4 py-2.5 text-xs text-amber-950 dark:text-amber-200">
+                <div className="bg-amber-50/80 dark:bg-sky-950/40 border border-amber-200 dark:border-sky-800/70 rounded-md px-4 py-2.5 text-xs text-amber-950 dark:text-sky-200">
                   {hiddenByAgeCount} récit{hiddenByAgeCount > 1 ? 's' : ''} classé{hiddenByAgeCount > 1 ? 's' : ''} pour un public plus âgé ou mature {hiddenByAgeCount > 1 ? 'sont masqués' : 'est masqué'} selon votre profil d’âge{viewerAge === null ? ' (renseignez votre âge dans Profils pour adapter le filtre)' : ''}.
                 </div>
               )}
@@ -1039,7 +1039,7 @@ export function CustomSalonRoomView({
                               aria-label="Enregistrer pour lire plus tard"
                               className={`min-h-[32px] min-w-[32px] inline-flex items-center justify-center rounded border transition-colors ${
                                 bookmarkedStoryIds?.has(story.storyId)
-                                  ? 'border-[#1B365D] dark:border-amber-400 bg-[#F3F6FA] dark:bg-stone-800 text-[#1B365D] dark:text-amber-300'
+                                  ? 'border-[#1B365D] dark:border-sky-400 bg-[#F3F6FA] dark:bg-stone-800 text-[#1B365D] dark:text-sky-300'
                                   : 'border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-800 text-stone-500 dark:text-stone-300 hover:border-stone-400 hover:text-stone-800 dark:hover:text-stone-100'
                               }`}
                             >
@@ -1062,7 +1062,7 @@ export function CustomSalonRoomView({
                               aria-label="Repartager"
                               className={`min-h-[32px] min-w-[32px] inline-flex items-center justify-center rounded border transition-colors ${
                                 repostedStoryIds?.has(story.storyId)
-                                  ? 'border-[#1B365D] dark:border-amber-400 bg-[#F3F6FA] dark:bg-stone-800 text-[#1B365D] dark:text-amber-300'
+                                  ? 'border-[#1B365D] dark:border-sky-400 bg-[#F3F6FA] dark:bg-stone-800 text-[#1B365D] dark:text-sky-300'
                                   : 'border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-800 text-stone-500 dark:text-stone-300 hover:border-stone-400 hover:text-stone-800 dark:hover:text-stone-100'
                               }`}
                             >
@@ -1077,7 +1077,7 @@ export function CustomSalonRoomView({
                                 onClick={() => onShareStory(story)}
                                 title="Partager ce récit"
                                 aria-label={`Partager ${story.title}`}
-                                className="min-h-[32px] min-w-[32px] inline-flex items-center justify-center rounded border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-800 text-stone-500 dark:text-stone-300 hover:border-[#1B365D] hover:text-[#1B365D] dark:hover:text-amber-300 transition-colors"
+                                className="min-h-[32px] min-w-[32px] inline-flex items-center justify-center rounded border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-800 text-stone-500 dark:text-stone-300 hover:border-[#1B365D] hover:text-[#1B365D] dark:hover:text-sky-300 transition-colors"
                               >
                                 <Share2 className="w-3.5 h-3.5" />
                               </button>
@@ -1265,7 +1265,7 @@ export function CustomSalonRoomView({
                         value={chatInput}
                         onChange={(e) => setChatInput(e.target.value)}
                         placeholder={`Écrire dans ${salon.name}…`}
-                        className="flex-1 px-3.5 py-2 bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-700 rounded-md text-sm text-stone-800 dark:text-stone-100 placeholder:text-stone-400 focus:outline-none focus:border-[#1E3A8A] dark:focus:border-amber-400"
+                        className="flex-1 px-3.5 py-2 bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-700 rounded-md text-sm text-stone-800 dark:text-stone-100 placeholder:text-stone-400 focus:outline-none focus:border-[#1E3A8A] dark:focus:border-sky-400"
                       />
                       <button
                         type="submit"

@@ -288,7 +288,7 @@ export function SalonChatPanel({
               }
             }}
             placeholder={`Écrire dans ${salon.shortSalonName}… (Entrée pour envoyer)`}
-            className="flex-1 px-3.5 py-2.5 bg-[#FBF9F5] dark:bg-stone-950 border border-stone-200 dark:border-stone-700 rounded-md text-sm text-stone-800 dark:text-stone-100 focus:outline-none focus:border-[#1B365D] dark:focus:border-amber-400 resize-none"
+            className="flex-1 px-3.5 py-2.5 bg-[#FBF9F5] dark:bg-stone-950 border border-stone-200 dark:border-stone-700 rounded-md text-sm text-stone-800 dark:text-stone-100 focus:outline-none focus:border-[#1B365D] dark:focus:border-sky-400 resize-none"
           />
           <button
             type="submit"
@@ -302,7 +302,7 @@ export function SalonChatPanel({
         </div>
         <div className="flex items-center justify-between gap-2 text-[11px] text-stone-500 dark:text-stone-400">
           <span className="inline-flex items-center gap-1.5">
-            <ShieldCheck className="w-3.5 h-3.5 text-[#1B365D] dark:text-amber-300 shrink-0" />
+            <ShieldCheck className="w-3.5 h-3.5 text-[#1B365D] dark:text-sky-300 shrink-0" />
             <span>Échanges régulés : aucun propos haineux, insultant ni spam.</span>
           </span>
         </div>

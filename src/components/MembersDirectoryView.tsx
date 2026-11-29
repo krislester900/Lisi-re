@@ -292,7 +292,7 @@ export function MembersDirectoryView({
           <button
             type="button"
             onClick={signInWithGoogle}
-            className="min-h-[44px] px-5 py-2.5 text-sm font-medium text-white bg-[#1B365D] dark:bg-amber-600 rounded-md hover:bg-[#132744] dark:hover:bg-amber-500 transition-colors whitespace-nowrap"
+            className="min-h-[44px] px-5 py-2.5 text-sm font-medium text-white bg-[#1B365D] dark:bg-sky-700 rounded-md hover:bg-[#132744] dark:hover:bg-sky-600 transition-colors whitespace-nowrap"
           >
             Se connecter avec Google
           </button>
@@ -360,7 +360,7 @@ export function MembersDirectoryView({
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Chercher un nom, badge, musique, livre…"
                   aria-label="Rechercher un profil"
-                  className="w-full min-h-[40px] pl-9 pr-3 py-1.5 bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-700 rounded-md text-sm text-stone-800 dark:text-stone-100 placeholder:text-stone-400 focus:outline-none focus:border-[#1B365D] dark:focus:border-amber-400"
+                  className="w-full min-h-[40px] pl-9 pr-3 py-1.5 bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-700 rounded-md text-sm text-stone-800 dark:text-stone-100 placeholder:text-stone-400 focus:outline-none focus:border-[#1B365D] dark:focus:border-sky-400"
                 />
               </div>
             </div>
@@ -372,7 +372,7 @@ export function MembersDirectoryView({
                   onClick={() => setBadgeFilter('all')}
                   className={`min-h-[32px] px-2.5 py-1 rounded-md border text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
                     badgeFilter === 'all'
-                      ? 'bg-[#1B365D] dark:bg-amber-600 text-white border-[#1B365D] dark:border-amber-600'
+                      ? 'bg-[#1B365D] dark:bg-sky-700 text-white border-[#1B365D] dark:border-sky-600'
                       : 'bg-white dark:bg-stone-900 text-stone-700 dark:text-stone-300 border-stone-200 dark:border-stone-700 hover:border-stone-400'
                   }`}
                 >
@@ -388,7 +388,7 @@ export function MembersDirectoryView({
                       aria-pressed={active}
                       className={`min-h-[32px] px-2 py-1 rounded-md border transition-colors inline-flex items-center gap-1 shrink-0 ${
                         active
-                          ? 'border-[#1B365D] dark:border-amber-400 bg-[#F3F6FA] dark:bg-stone-800 ring-1 ring-[#1B365D]/30 dark:ring-amber-400/30'
+                          ? 'border-[#1B365D] dark:border-sky-400 bg-[#F3F6FA] dark:bg-stone-800 ring-1 ring-[#1B365D]/30 dark:ring-sky-400/30'
                           : 'border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 hover:border-stone-400'
                       }`}
                     >
@@ -499,7 +499,7 @@ export function MembersDirectoryView({
                         <div className="space-y-1.5 pt-2 border-t border-stone-100 dark:border-stone-800 text-xs text-stone-700 dark:text-stone-300">
                           {member.favoriteTrackTitle && (
                             <p className="flex items-center gap-1.5 truncate">
-                              <Music2 className="w-3.5 h-3.5 text-[#1B365D] dark:text-amber-300 shrink-0" />
+                              <Music2 className="w-3.5 h-3.5 text-[#1B365D] dark:text-sky-300 shrink-0" />
                               <span className="truncate">
                                 {member.favoriteTrackTitle}
                                 {member.favoriteTrackArtist
@@ -510,7 +510,7 @@ export function MembersDirectoryView({
                           )}
                           {member.favoriteNovel && (
                             <p className="flex items-center gap-1.5 truncate">
-                              <BookOpen className="w-3.5 h-3.5 text-[#8C4D0E] dark:text-amber-400 shrink-0" />
+                              <BookOpen className="w-3.5 h-3.5 text-[#8C4D0E] dark:text-sky-400 shrink-0" />
                               <span className="truncate">{member.favoriteNovel}</span>
                             </p>
                           )}
@@ -524,7 +524,7 @@ export function MembersDirectoryView({
                         onClick={() =>
                           isMe ? setSubTab('my-profile') : onSelectMember(member.userId)
                         }
-                        className="min-h-[38px] text-xs font-medium text-[#1B365D] dark:text-amber-300 hover:underline inline-flex items-center gap-1.5 whitespace-nowrap"
+                        className="min-h-[38px] text-xs font-medium text-[#1B365D] dark:text-sky-300 hover:underline inline-flex items-center gap-1.5 whitespace-nowrap"
                       >
                         <span>{isMe ? 'Ouvrir mon profil' : 'Voir le profil'}</span>
                         <ArrowRight className="w-3.5 h-3.5" />
@@ -544,7 +544,7 @@ export function MembersDirectoryView({
                             }
                             className={`min-h-[36px] px-2.5 py-1.5 text-xs font-medium rounded-md border inline-flex items-center gap-1 whitespace-nowrap transition-colors ${
                               favoriteAuthorIdSet.has(member.userId)
-                                ? 'border-[#1B365D] dark:border-amber-400 bg-[#F3F6FA] dark:bg-stone-800 text-[#1B365D] dark:text-amber-300'
+                                ? 'border-[#1B365D] dark:border-sky-400 bg-[#F3F6FA] dark:bg-stone-800 text-[#1B365D] dark:text-sky-300'
                                 : 'border-stone-200 dark:border-stone-700 bg-[#FBF9F5] dark:bg-stone-950 text-stone-700 dark:text-stone-300 hover:border-[#1B365D] hover:text-[#1B365D]'
                             } disabled:opacity-50`}
                           >
@@ -561,7 +561,7 @@ export function MembersDirectoryView({
                           <button
                             type="button"
                             onClick={() => onStartDirectChat(member)}
-                            className="min-h-[36px] px-3 py-1.5 text-xs font-medium text-stone-800 dark:text-stone-200 bg-[#FBF9F5] dark:bg-stone-950 border border-stone-200 dark:border-stone-700 rounded-md hover:border-[#1B365D] dark:hover:border-amber-400 hover:text-[#1B365D] inline-flex items-center gap-1.5 whitespace-nowrap"
+                            className="min-h-[36px] px-3 py-1.5 text-xs font-medium text-stone-800 dark:text-stone-200 bg-[#FBF9F5] dark:bg-stone-950 border border-stone-200 dark:border-stone-700 rounded-md hover:border-[#1B365D] dark:hover:border-sky-400 hover:text-[#1B365D] inline-flex items-center gap-1.5 whitespace-nowrap"
                           >
                             <MessageCircle className="w-3.5 h-3.5" />
                             <span>Écrire</span>

@@ -522,7 +522,7 @@ export function SalonRoomView({
                 value={modSearch}
                 onChange={(e) => setModSearch(e.target.value)}
                 placeholder="Rechercher un membre par nom…"
-                className="w-full min-h-[36px] px-3 py-1.5 bg-[#FBF9F5] dark:bg-stone-950 border border-stone-200 dark:border-stone-700 rounded-md text-xs text-stone-800 dark:text-stone-100 placeholder:text-stone-400 focus:outline-none focus:border-[#1B365D] dark:focus:border-amber-400"
+                className="w-full min-h-[36px] px-3 py-1.5 bg-[#FBF9F5] dark:bg-stone-950 border border-stone-200 dark:border-stone-700 rounded-md text-xs text-stone-800 dark:text-stone-100 placeholder:text-stone-400 focus:outline-none focus:border-[#1B365D] dark:focus:border-sky-400"
               />
               <div className="divide-y divide-stone-200 dark:divide-stone-800 border border-stone-200 dark:border-stone-800 rounded-md max-h-52 overflow-y-auto">
                 {candidateProfiles.length === 0 ? (
@@ -701,7 +701,7 @@ export function SalonRoomView({
         ) : (
           <section className="space-y-6" aria-label={`Récits dans ${salon.salonName}`}>
             {hiddenByAgeCount > 0 && (
-              <div className="bg-amber-50/80 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 rounded-md px-4 py-2.5 text-xs text-amber-950 dark:text-amber-100">
+              <div className="bg-amber-50/80 dark:bg-sky-950/40 border border-amber-200 dark:border-sky-800 rounded-md px-4 py-2.5 text-xs text-amber-950 dark:text-sky-100">
                 {hiddenByAgeCount} récit{hiddenByAgeCount > 1 ? 's' : ''} classé{hiddenByAgeCount > 1 ? 's' : ''} pour un public plus âgé ou mature {hiddenByAgeCount > 1 ? 'sont masqués' : 'est masqué'} selon votre profil d’âge{viewerAge === null ? ' (renseignez votre âge dans Profils pour adapter le filtre)' : ''}.
               </div>
             )}
@@ -867,7 +867,7 @@ export function SalonRoomView({
                               aria-label="Enregistrer pour lire plus tard"
                               className={`min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-md border transition-colors shrink-0 ${
                                 bookmarkedStoryIds?.has(leadStory.storyId)
-                                  ? 'border-[#1B365D] dark:border-amber-400 bg-[#F3F6FA] dark:bg-stone-800 text-[#1B365D] dark:text-amber-300'
+                                  ? 'border-[#1B365D] dark:border-sky-400 bg-[#F3F6FA] dark:bg-stone-800 text-[#1B365D] dark:text-sky-300'
                                   : 'border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-800 text-stone-600 dark:text-stone-300 hover:border-stone-400'
                               }`}
                             >
@@ -891,7 +891,7 @@ export function SalonRoomView({
                               aria-label="Repartager"
                               className={`min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-md border transition-colors shrink-0 ${
                                 repostedStoryIds?.has(leadStory.storyId)
-                                  ? 'border-[#1B365D] dark:border-amber-400 bg-[#F3F6FA] dark:bg-stone-800 text-[#1B365D] dark:text-amber-300'
+                                  ? 'border-[#1B365D] dark:border-sky-400 bg-[#F3F6FA] dark:bg-stone-800 text-[#1B365D] dark:text-sky-300'
                                   : 'border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-800 text-stone-600 dark:text-stone-300 hover:border-stone-400'
                               }`}
                             >
@@ -907,7 +907,7 @@ export function SalonRoomView({
                                 onClick={() => onShareStory(leadStory)}
                                 title="Partager ce récit"
                                 aria-label={`Partager ${leadStory.title}`}
-                                className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-800 text-stone-600 dark:text-stone-300 hover:border-[#1B365D] hover:text-[#1B365D] dark:hover:text-amber-300 transition-colors shrink-0"
+                                className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-800 text-stone-600 dark:text-stone-300 hover:border-[#1B365D] hover:text-[#1B365D] dark:hover:text-sky-300 transition-colors shrink-0"
                               >
                                 <Share2 className="w-4 h-4" />
                               </button>
@@ -1021,7 +1021,7 @@ export function SalonRoomView({
                                 aria-label="Enregistrer pour lire plus tard"
                                 className={`min-h-[32px] min-w-[32px] inline-flex items-center justify-center rounded border transition-colors ${
                                   bookmarkedStoryIds?.has(story.storyId)
-                                    ? 'border-[#1B365D] dark:border-amber-400 bg-[#F3F6FA] dark:bg-stone-800 text-[#1B365D] dark:text-amber-300'
+                                    ? 'border-[#1B365D] dark:border-sky-400 bg-[#F3F6FA] dark:bg-stone-800 text-[#1B365D] dark:text-sky-300'
                                     : 'border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-800 text-stone-500 dark:text-stone-300 hover:border-stone-400 hover:text-stone-800'
                                 }`}
                               >
@@ -1044,7 +1044,7 @@ export function SalonRoomView({
                                 aria-label="Repartager"
                                 className={`min-h-[32px] min-w-[32px] inline-flex items-center justify-center rounded border transition-colors ${
                                   repostedStoryIds?.has(story.storyId)
-                                    ? 'border-[#1B365D] dark:border-amber-400 bg-[#F3F6FA] dark:bg-stone-800 text-[#1B365D] dark:text-amber-300'
+                                    ? 'border-[#1B365D] dark:border-sky-400 bg-[#F3F6FA] dark:bg-stone-800 text-[#1B365D] dark:text-sky-300'
                                     : 'border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-800 text-stone-500 dark:text-stone-300 hover:border-stone-400 hover:text-stone-800'
                                 }`}
                               >
@@ -1059,7 +1059,7 @@ export function SalonRoomView({
                                   onClick={() => onShareStory(story)}
                                   title="Partager ce récit"
                                   aria-label={`Partager ${story.title}`}
-                                  className="min-h-[32px] min-w-[32px] inline-flex items-center justify-center rounded border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-800 text-stone-500 dark:text-stone-300 hover:border-[#1B365D] hover:text-[#1B365D] dark:hover:text-amber-300 transition-colors"
+                                  className="min-h-[32px] min-w-[32px] inline-flex items-center justify-center rounded border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-800 text-stone-500 dark:text-stone-300 hover:border-[#1B365D] hover:text-[#1B365D] dark:hover:text-sky-300 transition-colors"
                                 >
                                   <Share2 className="w-3.5 h-3.5" />
                                 </button>

@@ -288,7 +288,7 @@ export function ImmersiveMusicPlayer({
               className={`mt-2 rounded-lg px-3 py-2 text-xs flex flex-wrap items-center justify-between gap-2 ${
                 variant === 'wall-widget'
                   ? 'bg-amber-950/80 border border-amber-400/40 text-amber-100'
-                  : 'bg-amber-50 dark:bg-amber-950/60 border border-amber-200 dark:border-amber-800/70 text-amber-900 dark:text-amber-100'
+                  : 'bg-amber-50 dark:bg-sky-950/60 border border-amber-200 dark:border-sky-800/70 text-amber-900 dark:text-sky-100'
               }`}
             >
               <span>Ce morceau ne répond plus chez le fournisseur.</span>

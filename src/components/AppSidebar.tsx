@@ -180,7 +180,7 @@ export function AppSidebar({
           isActive
             ? item.tone === 'danger'
               ? 'bg-red-50 dark:bg-red-950/50 text-red-900 dark:text-red-200 font-semibold'
-              : 'bg-white dark:bg-stone-800 text-[#1E3A8A] dark:text-amber-300 font-semibold shadow-xs border border-stone-200/80 dark:border-stone-700'
+              : 'bg-white dark:bg-stone-800 text-[#1E3A8A] dark:text-sky-300 font-semibold shadow-xs border border-stone-200/80 dark:border-stone-700'
             : 'text-stone-700 dark:text-stone-300 hover:bg-stone-200/60 dark:hover:bg-stone-800/70 hover:text-stone-900 dark:hover:text-stone-100'
         }`}
       >
@@ -190,7 +190,7 @@ export function AppSidebar({
               item.tone === 'danger'
                 ? 'text-red-700 dark:text-red-400'
                 : isActive
-                  ? 'text-[#1E3A8A] dark:text-amber-300'
+                  ? 'text-[#1E3A8A] dark:text-sky-300'
                   : 'text-stone-500 dark:text-stone-400'
             }`}
           />
@@ -369,7 +369,7 @@ export function AppSidebar({
                     if (isMobileDrawer) onCloseMobile();
                   }}
                   title="Créer un salon"
-                  className="text-[11px] font-medium text-[#1E3A8A] dark:text-amber-300 hover:underline inline-flex items-center gap-0.5"
+                  className="text-[11px] font-medium text-[#1E3A8A] dark:text-sky-300 hover:underline inline-flex items-center gap-0.5"
                 >
                   <Plus className="w-3 h-3" />
                   <span>Créer</span>
@@ -446,7 +446,7 @@ export function AppSidebar({
                 onClick={onToggleTheme}
                 title={themeMode === 'dark' ? 'Passer en mode clair' : 'Passer en mode sombre'}
                 aria-label={themeMode === 'dark' ? 'Passer en mode clair' : 'Passer en mode sombre'}
-                className="w-full min-h-[36px] inline-flex items-center justify-center rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-800 text-stone-700 dark:text-amber-300 hover:border-stone-400 transition-colors"
+                className="w-full min-h-[36px] inline-flex items-center justify-center rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-800 text-stone-700 dark:text-sky-300 hover:border-stone-400 transition-colors"
               >
                 {themeMode === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
               </button>
@@ -474,7 +474,7 @@ export function AppSidebar({
                 onClick={onOpenMobileAppGuide}
                 title="Version mobile & installation"
                 aria-label="Version mobile et installation"
-                className="w-full min-h-[36px] inline-flex items-center justify-center rounded-md border border-[#CBD6E6] dark:border-stone-700 bg-white dark:bg-stone-800 text-[#1B365D] dark:text-amber-300 hover:border-[#1B365D] transition-colors"
+                className="w-full min-h-[36px] inline-flex items-center justify-center rounded-md border border-[#CBD6E6] dark:border-stone-700 bg-white dark:bg-stone-800 text-[#1B365D] dark:text-sky-300 hover:border-[#1B365D] transition-colors"
               >
                 <Smartphone className="w-4 h-4" />
               </button>
@@ -496,7 +496,7 @@ export function AppSidebar({
                   aria-current={activeTab === 'confidentialite' ? 'page' : undefined}
                   className={`w-full px-2 py-1 text-left text-xs rounded transition-colors ${
                     activeTab === 'confidentialite'
-                      ? 'text-[#1E3A8A] dark:text-amber-300 font-semibold'
+                      ? 'text-[#1E3A8A] dark:text-sky-300 font-semibold'
                       : 'text-stone-500 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-100'
                   }`}
                 >

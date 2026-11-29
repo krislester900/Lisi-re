@@ -53,7 +53,7 @@ const SALON_THEME_CLASSES: Record<
     canvas: 'bg-[#FCF8EE] dark:bg-[#1D1912] text-stone-900 dark:text-stone-100 border-[#E8D8B2] dark:border-[#3A3020]',
     header: 'bg-[#FFFDF7] dark:bg-[#18140E] border-[#E8D8B2] dark:border-[#3A3020]',
     footer: 'bg-[#FFFDF7] dark:bg-[#18140E] border-[#E8D8B2] dark:border-[#3A3020]',
-    railActive: 'bg-[#8C4D0E] dark:bg-amber-300 text-white dark:text-stone-950 font-semibold shadow-sm',
+    railActive: 'bg-[#8C4D0E] dark:bg-sky-300 text-white dark:text-stone-950 font-semibold shadow-sm',
   },
   terracotta: {
     canvas: 'bg-[#FDF4F1] dark:bg-[#1E1413] text-stone-900 dark:text-stone-100 border-[#EAD0C7] dark:border-[#3F2522]',
@@ -71,7 +71,7 @@ const SALON_THEME_CLASSES: Record<
     canvas: 'bg-[#FBF8F2] dark:bg-[#1A1814] text-stone-900 dark:text-stone-100 border-[#E2D9CA] dark:border-[#332E26]',
     header: 'bg-white dark:bg-[#151310] border-[#E2D9CA] dark:border-[#332E26]',
     footer: 'bg-white dark:bg-[#151310] border-[#E2D9CA] dark:border-[#332E26]',
-    railActive: 'bg-[#57493A] dark:bg-amber-200 text-white dark:text-stone-950 font-semibold shadow-sm',
+    railActive: 'bg-[#57493A] dark:bg-sky-200 text-white dark:text-stone-950 font-semibold shadow-sm',
   },
 };
 

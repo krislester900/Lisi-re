@@ -83,7 +83,7 @@ export const ENGAGEMENT_BADGE_DEFINITIONS: readonly EngagementBadgeDefinition[] 
       'Partage fidèlement ses récits et carnets personnels auprès des lecteurs de Lisière.',
     criteriaLabel: '3+ récits publics signés',
     toneClass:
-      'bg-[#FDF8F0] dark:bg-amber-950/45 text-[#7A4109] dark:text-amber-200 border-[#DFC296] dark:border-amber-800',
+      'bg-[#FDF8F0] dark:bg-sky-950/45 text-[#7A4109] dark:text-sky-200 border-[#DFC296] dark:border-sky-800',
   },
   {
     id: 'voix_des_salons',

@@ -790,7 +790,7 @@ export function StoryComposerModal({
           'bg-[#FFFDF9] dark:bg-[#14120F] border-[#E2D9C8] dark:border-[#342E24]',
         rail: 'bg-stone-200/70 dark:bg-stone-800',
         primaryBtn:
-          'bg-[#57493A] dark:bg-amber-600 hover:bg-[#43372B] dark:hover:bg-amber-500',
+          'bg-[#57493A] dark:bg-sky-700 hover:bg-[#43372B] dark:hover:bg-sky-600',
       };
     }
     if (selectedCustomSalon) {
@@ -807,7 +807,7 @@ export function StoryComposerModal({
           header: 'bg-[#FFFDF7] dark:bg-[#18140E] border-[#E8D8B2] dark:border-[#3A3020]',
           footer: 'bg-[#FFFDF7] dark:bg-[#18140E] border-[#E8D8B2] dark:border-[#3A3020]',
           rail: 'bg-[#F3E9D0] dark:bg-[#292217]',
-          primaryBtn: 'bg-[#8C4D0E] dark:bg-amber-600 hover:bg-[#703D0A] dark:hover:bg-amber-500',
+          primaryBtn: 'bg-[#8C4D0E] dark:bg-sky-700 hover:bg-[#703D0A] dark:hover:bg-sky-600',
         },
         terracotta: {
           canvas: 'bg-[#FDF4F1] dark:bg-[#1E1413] text-stone-900 dark:text-stone-100 border-[#EAD0C7] dark:border-[#3F2522]',
@@ -828,7 +828,7 @@ export function StoryComposerModal({
           header: 'bg-white dark:bg-[#151310] border-[#E2D9CA] dark:border-[#332E26]',
           footer: 'bg-white dark:bg-[#151310] border-[#E2D9CA] dark:border-[#332E26]',
           rail: 'bg-stone-200/75 dark:bg-stone-800',
-          primaryBtn: 'bg-[#57493A] dark:bg-amber-600 hover:bg-[#43372B] dark:hover:bg-amber-500',
+          primaryBtn: 'bg-[#57493A] dark:bg-sky-700 hover:bg-[#43372B] dark:hover:bg-sky-600',
         },
       };
       return toneMap[selectedCustomSalon.accentTone] ?? toneMap.ink;
@@ -849,7 +849,7 @@ export function StoryComposerModal({
         header: 'bg-[#FFFDF8] dark:bg-[#18140D] border-[#EAD7B6] dark:border-[#3A2F1F]',
         footer: 'bg-[#FFFDF8] dark:bg-[#18140D] border-[#EAD7B6] dark:border-[#3A2F1F]',
         rail: 'bg-[#F4E8D2] dark:bg-[#2A2217]',
-        primaryBtn: 'bg-[#8C4D0E] dark:bg-amber-600 hover:bg-[#6E3C0A] dark:hover:bg-amber-500',
+        primaryBtn: 'bg-[#8C4D0E] dark:bg-sky-700 hover:bg-[#6E3C0A] dark:hover:bg-sky-600',
       },
       solitudes: {
         canvas: 'bg-[#F7F4FA] dark:bg-[#17141F] text-stone-900 dark:text-stone-100 border-[#DDD3EA] dark:border-[#2E2740]',
@@ -877,7 +877,7 @@ export function StoryComposerModal({
         header: 'bg-[#FFFDF9] dark:bg-[#15120D] border-[#E6DAC2] dark:border-[#362F21]',
         footer: 'bg-[#FFFDF9] dark:bg-[#15120D] border-[#E6DAC2] dark:border-[#362F21]',
         rail: 'bg-[#EFE6D4] dark:bg-[#262016]',
-        primaryBtn: 'bg-[#6F5328] dark:bg-amber-600 hover:bg-[#57401E] dark:hover:bg-amber-500',
+        primaryBtn: 'bg-[#6F5328] dark:bg-sky-700 hover:bg-[#57401E] dark:hover:bg-sky-600',
       },
     };
     return salonMap[theme] ?? salonMap.creation;
@@ -1666,7 +1666,7 @@ export function StoryComposerModal({
                       className={`mt-2 px-3 py-2 rounded-md border text-xs flex flex-wrap items-center justify-between gap-2 ${
                         novelLengthEval.ok
                           ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800/70 text-emerald-900 dark:text-emerald-200'
-                          : 'bg-amber-50/70 dark:bg-amber-950/40 border-amber-200 dark:border-amber-800/70 text-amber-900 dark:text-amber-200'
+                          : 'bg-amber-50/70 dark:bg-sky-950/40 border-amber-200 dark:border-sky-800/70 text-amber-900 dark:text-sky-200'
                       }`}
                     >
                       <span className="font-medium">
@@ -1757,7 +1757,7 @@ export function StoryComposerModal({
                         className={`mt-2 px-3 py-2 rounded-md border text-xs flex flex-wrap items-center justify-between gap-2 ${
                           novelLengthEval.ok
                             ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800/70 text-emerald-900 dark:text-emerald-200'
-                            : 'bg-amber-50/70 dark:bg-amber-950/40 border-amber-200 dark:border-amber-800/70 text-amber-900 dark:text-amber-200'
+                            : 'bg-amber-50/70 dark:bg-sky-950/40 border-amber-200 dark:border-sky-800/70 text-amber-900 dark:text-sky-200'
                         }`}
                       >
                         <span className="font-medium">
@@ -1776,7 +1776,7 @@ export function StoryComposerModal({
                         className={`mt-2 px-3 py-2 rounded-md border text-xs flex flex-wrap items-center justify-between gap-2 ${
                           confessionLengthEval.ok
                             ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800/70 text-emerald-900 dark:text-emerald-200'
-                            : 'bg-amber-50/70 dark:bg-amber-950/40 border-amber-200 dark:border-amber-800/70 text-amber-900 dark:text-amber-200'
+                            : 'bg-amber-50/70 dark:bg-sky-950/40 border-amber-200 dark:border-sky-800/70 text-amber-900 dark:text-sky-200'
                         }`}
                       >
                         <span className="font-medium">
@@ -1934,7 +1934,7 @@ export function StoryComposerModal({
                 <div className="bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 rounded-md p-4 space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
-                      <ShieldAlert className="w-4 h-4 text-amber-700 dark:text-amber-400 shrink-0" />
+                      <ShieldAlert className="w-4 h-4 text-amber-700 dark:text-sky-400 shrink-0" />
                       <span className="text-xs uppercase tracking-widest text-stone-600 dark:text-stone-400 font-semibold">
                         Âge conseillé &amp; contenu mature
                       </span>
@@ -2067,7 +2067,7 @@ export function StoryComposerModal({
                         className={`rounded-md border px-3.5 py-2.5 text-xs flex items-start gap-2 ${
                           plagiarismCheck.isSuspicious
                             ? 'bg-red-50 dark:bg-red-950/40 border-red-200 dark:border-red-900/60 text-red-900 dark:text-red-200'
-                            : 'bg-amber-50 dark:bg-amber-950/40 border-amber-200 dark:border-amber-800/70 text-amber-900 dark:text-amber-200'
+                            : 'bg-amber-50 dark:bg-sky-950/40 border-amber-200 dark:border-sky-800/70 text-amber-900 dark:text-sky-200'
                         }`}
                       >
                         <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />

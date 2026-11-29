@@ -64,14 +64,14 @@ export function AuthDiagnosticsPanel() {
             onClick={refreshEnv}
             title="Actualiser l’état"
             aria-label="Actualiser l’état"
-            className="p-1.5 rounded border border-stone-200 dark:border-stone-700 text-stone-600 dark:text-stone-300 hover:border-[#1B365D] dark:hover:border-amber-400"
+            className="p-1.5 rounded border border-stone-200 dark:border-stone-700 text-stone-600 dark:text-stone-300 hover:border-[#1B365D] dark:hover:border-sky-400"
           >
             <RefreshCw className="w-3.5 h-3.5" />
           </button>
           <button
             type="button"
             onClick={() => void handleCopyReport()}
-            className="px-2 py-1 rounded border border-stone-200 dark:border-stone-700 text-stone-700 dark:text-stone-200 hover:border-[#1B365D] dark:hover:border-amber-400 inline-flex items-center gap-1"
+            className="px-2 py-1 rounded border border-stone-200 dark:border-stone-700 text-stone-700 dark:text-stone-200 hover:border-[#1B365D] dark:hover:border-sky-400 inline-flex items-center gap-1"
           >
             {copied ? (
               <>
@@ -149,8 +149,8 @@ export function AuthDiagnosticsPanel() {
         )}
       </div>
 
-      <div className="p-2.5 rounded-md bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/70 text-[11px] text-amber-950 dark:text-amber-100 leading-relaxed flex items-start gap-2">
-        <Info className="w-3.5 h-3.5 text-amber-700 dark:text-amber-400 shrink-0 mt-0.5" />
+      <div className="p-2.5 rounded-md bg-amber-50/70 dark:bg-sky-950/30 border border-amber-200 dark:border-sky-800/70 text-[11px] text-amber-950 dark:text-sky-100 leading-relaxed flex items-start gap-2">
+        <Info className="w-3.5 h-3.5 text-amber-700 dark:text-sky-400 shrink-0 mt-0.5" />
         <div>
           <strong>Vérification oAuthClientId :</strong> côté navigateur / PWA,{' '}
           <span className="font-mono">initializeApp</span> et{' '}
@@ -166,7 +166,7 @@ export function AuthDiagnosticsPanel() {
         <button
           type="button"
           onClick={() => void signInWithGoogleRedirect()}
-          className="w-full min-h-[36px] px-3 py-1.5 rounded-md border border-[#1B365D] dark:border-amber-500 text-[#1B365D] dark:text-amber-300 bg-[#FBF9F5] dark:bg-stone-950 hover:bg-[#F3F6FA] dark:hover:bg-stone-800 font-medium text-xs transition-colors"
+          className="w-full min-h-[36px] px-3 py-1.5 rounded-md border border-[#1B365D] dark:border-sky-500 text-[#1B365D] dark:text-sky-300 bg-[#FBF9F5] dark:bg-stone-950 hover:bg-[#F3F6FA] dark:hover:bg-stone-800 font-medium text-xs transition-colors"
         >
           Tester la connexion Google par redirection (PWA)
         </button>

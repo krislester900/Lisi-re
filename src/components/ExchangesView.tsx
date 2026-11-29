@@ -346,7 +346,7 @@ export function ExchangesView({
           <button
             type="button"
             onClick={signInWithGoogle}
-            className="min-h-[44px] px-5 py-2.5 text-sm font-medium text-white bg-[#1E3A8A] dark:bg-amber-600 rounded-md hover:bg-[#172D6B] dark:hover:bg-amber-500 transition-colors whitespace-nowrap"
+            className="min-h-[44px] px-5 py-2.5 text-sm font-medium text-white bg-[#1E3A8A] dark:bg-sky-700 rounded-md hover:bg-[#172D6B] dark:hover:bg-sky-600 transition-colors whitespace-nowrap"
           >
             Se connecter avec Google
           </button>
@@ -605,7 +605,7 @@ export function ExchangesView({
                     value={recipientId}
                     onChange={(e) => setRecipientId(e.target.value)}
                     required
-                    className="w-full min-h-[40px] px-3 py-2 bg-[#FBF9F5] dark:bg-stone-950 border border-stone-200 dark:border-stone-700 rounded-md text-sm text-stone-900 dark:text-stone-100 focus:outline-none focus:border-[#1B365D] dark:focus:border-amber-400"
+                    className="w-full min-h-[40px] px-3 py-2 bg-[#FBF9F5] dark:bg-stone-950 border border-stone-200 dark:border-stone-700 rounded-md text-sm text-stone-900 dark:text-stone-100 focus:outline-none focus:border-[#1B365D] dark:focus:border-sky-400"
                   >
                     <option value="">Choisir un membre…</option>
                     {otherMembers.map((m) => (
@@ -631,7 +631,7 @@ export function ExchangesView({
                     value={firstMessage}
                     onChange={(e) => setFirstMessage(e.target.value)}
                     placeholder="Bonjour, j’aimerais échanger avec toi…"
-                    className="w-full min-h-[40px] px-3.5 py-2 bg-[#FBF9F5] dark:bg-stone-950 border border-stone-200 dark:border-stone-700 rounded-md text-sm text-stone-900 dark:text-stone-100 focus:outline-none focus:border-[#1B365D] dark:focus:border-amber-400"
+                    className="w-full min-h-[40px] px-3.5 py-2 bg-[#FBF9F5] dark:bg-stone-950 border border-stone-200 dark:border-stone-700 rounded-md text-sm text-stone-900 dark:text-stone-100 focus:outline-none focus:border-[#1B365D] dark:focus:border-sky-400"
                   />
                 </div>
               </div>
@@ -702,7 +702,7 @@ export function ExchangesView({
                   onChange={(e) => setSidebarSearch(e.target.value)}
                   placeholder="Filtrer par membre ou mot…"
                   aria-label="Filtrer les conversations"
-                  className="w-full min-h-[36px] pl-8 pr-3 py-1.5 bg-[#FBF9F5] dark:bg-stone-950 border border-stone-200 dark:border-stone-700 rounded-md text-xs text-stone-900 dark:text-stone-100 placeholder:text-stone-400 focus:outline-none focus:border-[#1B365D] dark:focus:border-amber-400"
+                  className="w-full min-h-[36px] pl-8 pr-3 py-1.5 bg-[#FBF9F5] dark:bg-stone-950 border border-stone-200 dark:border-stone-700 rounded-md text-xs text-stone-900 dark:text-stone-100 placeholder:text-stone-400 focus:outline-none focus:border-[#1B365D] dark:focus:border-sky-400"
                 />
               </div>
 
@@ -769,7 +769,7 @@ export function ExchangesView({
                         }}
                         className={`w-full text-left px-4 py-3.5 flex items-start gap-3 transition-colors ${
                           isSelected
-                            ? 'bg-[#F3F6FA] dark:bg-stone-800 border-l-2 border-l-[#1B365D] dark:border-l-amber-400'
+                            ? 'bg-[#F3F6FA] dark:bg-stone-800 border-l-2 border-l-[#1B365D] dark:border-l-sky-400'
                             : 'bg-white dark:bg-stone-900 hover:bg-stone-50 dark:hover:bg-stone-800/60'
                         }`}
                       >
@@ -787,7 +787,7 @@ export function ExchangesView({
                                 : formatFrenchDate(ex.updatedAt?.toDate() ?? null)}
                             </span>
                           </div>
-                          <p className="text-[11px] text-[#1E3A8A] dark:text-amber-300 truncate">
+                          <p className="text-[11px] text-[#1E3A8A] dark:text-sky-300 truncate">
                             {isDirect ? 'Discussion directe' : ex.storyTitle}
                           </p>
                           <p className="text-xs text-stone-600 dark:text-stone-400 truncate">
@@ -831,7 +831,7 @@ export function ExchangesView({
                           onClick={() =>
                             void handleSetRelation(rel.targetUserId, rel.targetName, null)
                           }
-                          className="min-h-[30px] px-2.5 py-1 text-xs font-medium text-[#1B365D] dark:text-amber-300 bg-[#FBF9F5] dark:bg-stone-800 border border-stone-200 dark:border-stone-700 rounded hover:border-[#1B365D] whitespace-nowrap shrink-0"
+                          className="min-h-[30px] px-2.5 py-1 text-xs font-medium text-[#1B365D] dark:text-sky-300 bg-[#FBF9F5] dark:bg-stone-800 border border-stone-200 dark:border-stone-700 rounded hover:border-[#1B365D] whitespace-nowrap shrink-0"
                         >
                           {rel.relation === 'blocked' ? 'Débloquer' : 'Rétablir'}
                         </button>
@@ -872,7 +872,7 @@ export function ExchangesView({
                           <button
                             type="button"
                             onClick={() => activeOtherId && onOpenMemberWall(activeOtherId)}
-                            className="font-medium text-sm sm:text-base text-stone-900 dark:text-stone-100 hover:text-[#1B365D] dark:hover:text-amber-300 hover:underline truncate"
+                            className="font-medium text-sm sm:text-base text-stone-900 dark:text-stone-100 hover:text-[#1B365D] dark:hover:text-sky-300 hover:underline truncate"
                           >
                             {activeOtherName}
                           </button>
@@ -887,7 +887,7 @@ export function ExchangesView({
                             <button
                               type="button"
                               onClick={() => onOpenStoryById(activeExchange.storyId)}
-                              className="hover:text-[#1B365D] dark:hover:text-amber-300 hover:underline truncate text-left"
+                              className="hover:text-[#1B365D] dark:hover:text-sky-300 hover:underline truncate text-left"
                             >
                               À propos de « {activeExchange.storyTitle} »
                             </button>
@@ -998,7 +998,7 @@ export function ExchangesView({
                                   }
                                   className="w-full px-3.5 py-2 text-left text-stone-800 dark:text-stone-200 hover:bg-stone-50 dark:hover:bg-stone-800 flex items-center gap-2.5 disabled:opacity-50"
                                 >
-                                  <EyeOff className="w-3.5 h-3.5 text-amber-700 dark:text-amber-400" />
+                                  <EyeOff className="w-3.5 h-3.5 text-amber-700 dark:text-sky-400" />
                                   <span>
                                     {isNotInterested
                                       ? 'Retirer « Pas intéressé »'
@@ -1150,7 +1150,7 @@ export function ExchangesView({
                           onChange={(e) => setThreadSearchQuery(e.target.value)}
                           placeholder="Rechercher un mot dans la conversation…"
                           aria-label="Rechercher un mot dans la conversation"
-                          className="w-full min-h-[34px] pl-8 pr-3 py-1 bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-700 rounded text-xs text-stone-900 dark:text-stone-100 focus:outline-none focus:border-[#1B365D] dark:focus:border-amber-400"
+                          className="w-full min-h-[34px] pl-8 pr-3 py-1 bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-700 rounded text-xs text-stone-900 dark:text-stone-100 focus:outline-none focus:border-[#1B365D] dark:focus:border-sky-400"
                         />
                       </div>
 
@@ -1216,7 +1216,7 @@ export function ExchangesView({
                       className={`px-3.5 py-2 rounded-md border flex flex-wrap items-center justify-between gap-2 text-xs ${
                         isBlocked
                           ? 'bg-red-50 dark:bg-red-950/50 border-red-200 dark:border-red-800 text-red-950 dark:text-red-200'
-                          : 'bg-amber-50 dark:bg-amber-950/50 border-amber-200 dark:border-amber-800 text-amber-950 dark:text-amber-200'
+                          : 'bg-amber-50 dark:bg-sky-950/50 border-amber-200 dark:border-sky-800 text-amber-950 dark:text-sky-200'
                       }`}
                     >
                       <span>
@@ -1278,7 +1278,7 @@ export function ExchangesView({
                             <div
                               className={`px-4 py-2.5 rounded-2xl text-sm leading-relaxed whitespace-pre-line border transition-shadow ${
                                 isMine
-                                  ? 'bg-[#1E3A8A] dark:bg-amber-700 text-white border-[#1E3A8A] dark:border-amber-600 rounded-br-sm'
+                                  ? 'bg-[#1E3A8A] dark:bg-sky-700 text-white border-[#1E3A8A] dark:border-sky-600 rounded-br-sm'
                                   : 'bg-white dark:bg-stone-800 text-stone-800 dark:text-stone-100 border-stone-200 dark:border-stone-700 rounded-bl-sm'
                               } ${isFocused ? 'ring-2 ring-amber-400 shadow-sm' : ''}`}
                             >
@@ -1409,7 +1409,7 @@ export function ExchangesView({
                           }
                         }}
                         placeholder="Écrire votre message privé… (Entrée pour envoyer)"
-                        className="flex-1 min-w-0 px-3.5 py-2.5 bg-[#FBF9F5] dark:bg-stone-950 border border-stone-200 dark:border-stone-700 rounded-md text-sm text-stone-800 dark:text-stone-100 focus:outline-none focus:border-[#1E3A8A] dark:focus:border-amber-400 resize-none"
+                        className="flex-1 min-w-0 px-3.5 py-2.5 bg-[#FBF9F5] dark:bg-stone-950 border border-stone-200 dark:border-stone-700 rounded-md text-sm text-stone-800 dark:text-stone-100 focus:outline-none focus:border-[#1E3A8A] dark:focus:border-sky-400 resize-none"
                       />
                       <button
                         type="submit"

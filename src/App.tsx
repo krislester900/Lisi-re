@@ -1105,7 +1105,7 @@ function SalonApp({ introActive }: { introActive: boolean }) {
                 void openComposer();
               }}
               aria-label="Écrire un récit"
-              className="min-h-[36px] sm:min-h-[38px] px-2.5 sm:px-3.5 py-1.5 text-xs sm:text-sm font-medium text-white bg-[#1E3A8A] dark:bg-amber-600 rounded-md hover:bg-[#172D6B] dark:hover:bg-amber-500 transition-colors whitespace-nowrap shrink-0 inline-flex items-center gap-1.5"
+              className="min-h-[36px] sm:min-h-[38px] px-2.5 sm:px-3.5 py-1.5 text-xs sm:text-sm font-medium text-white bg-[#1E3A8A] dark:bg-sky-700 rounded-md hover:bg-[#172D6B] dark:hover:bg-sky-600 transition-colors whitespace-nowrap shrink-0 inline-flex items-center gap-1.5"
             >
               <Feather className="w-3.5 h-3.5" />
               <span className="md:hidden">Écrire</span>
@@ -1125,7 +1125,7 @@ function SalonApp({ introActive }: { introActive: boolean }) {
                 title="Mon profil"
                 className={`min-h-[36px] sm:min-h-[38px] pl-1.5 pr-2.5 sm:pr-3 py-1 rounded-md border transition-colors whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 text-xs sm:text-sm font-medium ${
                   isMyProfileActive
-                    ? 'border-[#1E3A8A] dark:border-amber-400 bg-[#F3F6FA] dark:bg-stone-800 text-[#1E3A8A] dark:text-amber-300'
+                    ? 'border-[#1E3A8A] dark:border-sky-400 bg-[#F3F6FA] dark:bg-stone-800 text-[#1E3A8A] dark:text-sky-300'
                     : 'border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 text-stone-800 dark:text-stone-100 hover:border-stone-400 dark:hover:border-stone-500'
                 }`}
               >
@@ -1138,7 +1138,7 @@ function SalonApp({ introActive }: { introActive: boolean }) {
                     className="w-6 h-6 rounded-full object-cover border border-stone-200 dark:border-stone-700 shrink-0"
                   />
                 ) : (
-                  <span className="w-6 h-6 rounded-full bg-[#1E3A8A]/10 dark:bg-amber-500/20 text-[#1E3A8A] dark:text-amber-300 font-display text-xs flex items-center justify-center shrink-0">
+                  <span className="w-6 h-6 rounded-full bg-[#1E3A8A]/10 dark:bg-sky-600/20 text-[#1E3A8A] dark:text-sky-300 font-display text-xs flex items-center justify-center shrink-0">
                     {authorDisplayName.slice(0, 1).toUpperCase()}
                   </span>
                 )}
@@ -1299,10 +1299,10 @@ function SalonApp({ introActive }: { introActive: boolean }) {
 
       {user && nonCompliantMyPublicStories.length > 0 && activeTab !== 'carnet' && (
         <div className="max-w-6xl mx-auto w-full px-4 sm:px-6 pt-4">
-          <div className="bg-amber-50/90 dark:bg-amber-950/35 border border-amber-300 dark:border-amber-800/70 rounded-md p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div className="bg-amber-50/90 dark:bg-sky-950/35 border border-amber-300 dark:border-sky-800/70 rounded-md p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
             <div className="space-y-1 min-w-0">
-              <p className="text-xs font-semibold text-amber-950 dark:text-amber-200 inline-flex items-center gap-1.5">
-                <AlertTriangle className="w-4 h-4 text-amber-700 dark:text-amber-400 shrink-0" />
+              <p className="text-xs font-semibold text-amber-950 dark:text-sky-200 inline-flex items-center gap-1.5">
+                <AlertTriangle className="w-4 h-4 text-amber-700 dark:text-sky-400 shrink-0" />
                 <span>
                   Régulation rétroactive : {nonCompliantMyPublicStories.length} de vos récits publics{' '}
                   {nonCompliantMyPublicStories.length > 1
@@ -1310,7 +1310,7 @@ function SalonApp({ introActive }: { introActive: boolean }) {
                     : 'est sous le seuil minimal'}
                 </span>
               </p>
-              <p className="text-xs text-amber-900 dark:text-amber-200/80 leading-relaxed">
+              <p className="text-xs text-amber-900 dark:text-sky-200/80 leading-relaxed">
                 Les histoires de 3 lignes ou moins et les chapitres de roman de moins de 2 pages publiés avant la mise à jour sont masqués des salons publics jusqu’à régularisation.
               </p>
             </div>
@@ -1322,7 +1322,7 @@ function SalonApp({ introActive }: { introActive: boolean }) {
                   setJournalSubTabRequest({ tab: 'stories', nonce: Date.now() });
                   navigateTo('carnet');
                 }}
-                className="min-h-[36px] px-3 py-1.5 text-xs font-medium text-[#1B365D] dark:text-amber-200 bg-white dark:bg-stone-900 border border-[#CBD6E6] dark:border-amber-800 rounded-md hover:border-[#1B365D] whitespace-nowrap"
+                className="min-h-[36px] px-3 py-1.5 text-xs font-medium text-[#1B365D] dark:text-sky-200 bg-white dark:bg-stone-900 border border-[#CBD6E6] dark:border-sky-800 rounded-md hover:border-[#1B365D] whitespace-nowrap"
               >
                 Régulariser dans Mon carnet
               </button>
@@ -1349,7 +1349,7 @@ function SalonApp({ introActive }: { introActive: boolean }) {
                     setBatchPrivatizeBusy(false);
                   }
                 }}
-                className="min-h-[36px] px-3 py-1.5 text-xs font-medium text-white bg-amber-900 rounded-md hover:bg-amber-950 disabled:opacity-60 whitespace-nowrap"
+                className="min-h-[36px] px-3 py-1.5 text-xs font-medium text-white bg-amber-900 dark:bg-sky-700 rounded-md hover:bg-amber-950 dark:hover:bg-sky-600 disabled:opacity-60 whitespace-nowrap"
               >
                 {batchPrivatizeBusy ? 'En cours…' : 'Passer en brouillons'}
               </button>
@@ -1505,7 +1505,7 @@ function SalonApp({ introActive }: { introActive: boolean }) {
                     <button
                       type="button"
                       onClick={() => void openComposer()}
-                      className="min-h-[44px] px-5 py-2.5 text-sm font-medium text-white bg-[#1B365D] dark:bg-amber-600 rounded-md hover:bg-[#132744] dark:hover:bg-amber-500 transition-colors inline-flex items-center gap-2 whitespace-nowrap shrink-0"
+                      className="min-h-[44px] px-5 py-2.5 text-sm font-medium text-white bg-[#1B365D] dark:bg-sky-700 rounded-md hover:bg-[#132744] dark:hover:bg-sky-600 transition-colors inline-flex items-center gap-2 whitespace-nowrap shrink-0"
                     >
                       <Feather className="w-4 h-4" />
                       <span>Partager une histoire</span>
@@ -1590,7 +1590,7 @@ function SalonApp({ introActive }: { introActive: boolean }) {
                 <button
                   type="button"
                   onClick={() => enterSalon(STORY_THEMES[0].id)}
-                  className="min-h-[40px] px-4 py-2 text-xs font-medium text-[#1B365D] dark:text-amber-300 bg-white dark:bg-stone-900 border border-[#1B365D] dark:border-amber-400/60 rounded-md hover:bg-[#1B365D] hover:text-white dark:hover:bg-amber-600 dark:hover:text-white transition-colors inline-flex items-center gap-2 whitespace-nowrap shrink-0 self-start md:self-auto"
+                  className="min-h-[40px] px-4 py-2 text-xs font-medium text-[#1B365D] dark:text-sky-300 bg-white dark:bg-stone-900 border border-[#1B365D] dark:border-sky-400/60 rounded-md hover:bg-[#1B365D] hover:text-white dark:hover:bg-sky-600 dark:hover:text-white transition-colors inline-flex items-center gap-2 whitespace-nowrap shrink-0 self-start md:self-auto"
                 >
                   <span>Commencer la visite au Salon I</span>
                   <ArrowRight className="w-3.5 h-3.5" />
@@ -1803,7 +1803,7 @@ function SalonApp({ introActive }: { introActive: boolean }) {
                   <button
                     type="button"
                     onClick={() => void openCustomSalonModal(null)}
-                    className="min-h-[40px] px-4 py-2 text-xs font-medium text-white bg-[#1B365D] dark:bg-amber-600 rounded-md hover:bg-[#132744] dark:hover:bg-amber-500 transition-colors inline-flex items-center gap-2 whitespace-nowrap shrink-0"
+                    className="min-h-[40px] px-4 py-2 text-xs font-medium text-white bg-[#1B365D] dark:bg-sky-700 rounded-md hover:bg-[#132744] dark:hover:bg-sky-600 transition-colors inline-flex items-center gap-2 whitespace-nowrap shrink-0"
                   >
                     <Plus className="w-3.5 h-3.5" />
                     <span>Créer un salon</span>
@@ -1830,7 +1830,7 @@ function SalonApp({ introActive }: { introActive: boolean }) {
                   <button
                     type="button"
                     onClick={() => void openCustomSalonModal(null)}
-                    className="min-h-[40px] px-4 py-2 text-xs font-medium text-[#1B365D] dark:text-amber-300 bg-white dark:bg-stone-800 border border-[#1B365D] dark:border-amber-400/60 rounded-md hover:bg-[#1B365D] hover:text-white transition-colors inline-flex items-center gap-2 whitespace-nowrap shrink-0 self-start sm:self-auto"
+                    className="min-h-[40px] px-4 py-2 text-xs font-medium text-[#1B365D] dark:text-sky-300 bg-white dark:bg-stone-800 border border-[#1B365D] dark:border-sky-400/60 rounded-md hover:bg-[#1B365D] hover:text-white transition-colors inline-flex items-center gap-2 whitespace-nowrap shrink-0 self-start sm:self-auto"
                   >
                     <Plus className="w-3.5 h-3.5" />
                     <span>Ouvrir le premier salon</span>
@@ -1964,7 +1964,7 @@ function SalonApp({ introActive }: { introActive: boolean }) {
                 <button
                   type="button"
                   onClick={() => void openComposer()}
-                  className="text-xs font-medium text-[#1B365D] dark:text-amber-300 hover:underline whitespace-nowrap shrink-0 self-start sm:self-auto"
+                  className="text-xs font-medium text-[#1B365D] dark:text-sky-300 hover:underline whitespace-nowrap shrink-0 self-start sm:self-auto"
                 >
                   Publier le premier récit
                 </button>
@@ -1978,9 +1978,9 @@ function SalonApp({ introActive }: { introActive: boolean }) {
                 </div>
 
                 {hiddenFeedByAgeCount > 0 && (
-                  <div className="bg-amber-50/80 dark:bg-amber-950/35 border border-amber-200 dark:border-amber-800/70 rounded-md px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-amber-950 dark:text-amber-200">
+                  <div className="bg-amber-50/80 dark:bg-sky-950/35 border border-amber-200 dark:border-sky-800/70 rounded-md px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-amber-950 dark:text-sky-200">
                     <div className="flex items-start gap-2">
-                      <ShieldAlert className="w-4 h-4 text-amber-700 dark:text-amber-400 shrink-0 mt-0.5" />
+                      <ShieldAlert className="w-4 h-4 text-amber-700 dark:text-sky-400 shrink-0 mt-0.5" />
                       <span>
                         {hiddenFeedByAgeCount} récit{hiddenFeedByAgeCount > 1 ? 's' : ''}{' '}
                         comportant une limite d’âge (13+, 16+ ou 18+) {hiddenFeedByAgeCount > 1 ? 'sont masqués' : 'est masqué'} selon votre profil d’âge.
@@ -1993,7 +1993,7 @@ function SalonApp({ introActive }: { introActive: boolean }) {
                           setProfilesSubTab('edit-profile');
                           navigateTo('membres', null, null);
                         }}
-                        className="font-medium text-[#1B365D] dark:text-amber-300 hover:underline whitespace-nowrap shrink-0 self-start sm:self-center"
+                        className="font-medium text-[#1B365D] dark:text-sky-300 hover:underline whitespace-nowrap shrink-0 self-start sm:self-center"
                       >
                         Renseigner mon âge
                       </button>
@@ -2001,7 +2001,7 @@ function SalonApp({ introActive }: { introActive: boolean }) {
                       <button
                         type="button"
                         onClick={() => void signInWithGoogle()}
-                        className="font-medium text-[#1B365D] dark:text-amber-300 hover:underline whitespace-nowrap shrink-0 self-start sm:self-center"
+                        className="font-medium text-[#1B365D] dark:text-sky-300 hover:underline whitespace-nowrap shrink-0 self-start sm:self-center"
                       >
                         Se connecter
                       </button>
@@ -2190,7 +2190,7 @@ function SalonApp({ introActive }: { introActive: boolean }) {
                               <button
                                 type="button"
                                 onClick={() => openStoryReader(leadStory)}
-                                className="flex-1 min-h-[42px] px-4 py-2 text-sm font-medium text-white bg-[#1B365D] dark:bg-amber-600 rounded-md hover:bg-[#132744] dark:hover:bg-amber-500 transition-[background-color,transform] duration-150 ease-out active:scale-[0.97] inline-flex items-center justify-center gap-2 whitespace-nowrap"
+                                className="flex-1 min-h-[42px] px-4 py-2 text-sm font-medium text-white bg-[#1B365D] dark:bg-sky-700 rounded-md hover:bg-[#132744] dark:hover:bg-sky-600 transition-[background-color,transform] duration-150 ease-out active:scale-[0.97] inline-flex items-center justify-center gap-2 whitespace-nowrap"
                               >
                                 <span>Lire et commenter</span>
                                 <ArrowRight className="w-4 h-4" />
@@ -2207,7 +2207,7 @@ function SalonApp({ introActive }: { introActive: boolean }) {
                                 aria-label="Enregistrer pour lire plus tard"
                                 className={`min-h-[42px] min-w-[42px] inline-flex items-center justify-center rounded-md border transition-colors shrink-0 ${
                                   bookmarkedStoryIds.has(leadStory.storyId)
-                                    ? 'border-[#1B365D] dark:border-amber-400 bg-[#F3F6FA] dark:bg-amber-950/40 text-[#1B365D] dark:text-amber-300'
+                                    ? 'border-[#1B365D] dark:border-sky-400 bg-[#F3F6FA] dark:bg-sky-950/40 text-[#1B365D] dark:text-sky-300'
                                     : 'border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-800 text-stone-600 dark:text-stone-300 hover:border-stone-400'
                                 }`}
                               >
@@ -2229,7 +2229,7 @@ function SalonApp({ introActive }: { introActive: boolean }) {
                                 aria-label="Repartager"
                                 className={`min-h-[42px] min-w-[42px] inline-flex items-center justify-center rounded-md border transition-colors shrink-0 ${
                                   repostedStoryIds.has(leadStory.storyId)
-                                    ? 'border-[#1B365D] dark:border-amber-400 bg-[#F3F6FA] dark:bg-amber-950/40 text-[#1B365D] dark:text-amber-300'
+                                    ? 'border-[#1B365D] dark:border-sky-400 bg-[#F3F6FA] dark:bg-sky-950/40 text-[#1B365D] dark:text-sky-300'
                                     : 'border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-800 text-stone-600 dark:text-stone-300 hover:border-stone-400'
                                 }`}
                               >
@@ -2244,7 +2244,7 @@ function SalonApp({ introActive }: { introActive: boolean }) {
                                     onClick={() => setSharingStory(leadStory)}
                                     title="Partager ce récit"
                                     aria-label={`Partager ${leadStory.title}`}
-                                    className="min-h-[42px] min-w-[42px] inline-flex items-center justify-center rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-800 text-stone-600 dark:text-stone-300 hover:border-[#1B365D] hover:text-[#1B365D] dark:hover:text-amber-300 transition-colors shrink-0"
+                                    className="min-h-[42px] min-w-[42px] inline-flex items-center justify-center rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-800 text-stone-600 dark:text-stone-300 hover:border-[#1B365D] hover:text-[#1B365D] dark:hover:text-sky-300 transition-colors shrink-0"
                                   >
                                     <Share2 className="w-4 h-4" />
                                   </button>
@@ -2395,7 +2395,7 @@ function SalonApp({ introActive }: { introActive: boolean }) {
                                     aria-label="Enregistrer pour lire plus tard"
                                     className={`min-h-[32px] min-w-[32px] inline-flex items-center justify-center rounded border transition-colors ${
                                       bookmarkedStoryIds.has(story.storyId)
-                                        ? 'border-[#1B365D] dark:border-amber-400 bg-[#F3F6FA] dark:bg-amber-950/40 text-[#1B365D] dark:text-amber-300'
+                                        ? 'border-[#1B365D] dark:border-sky-400 bg-[#F3F6FA] dark:bg-sky-950/40 text-[#1B365D] dark:text-sky-300'
                                         : 'border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-800 text-stone-500 dark:text-stone-300 hover:border-stone-400 hover:text-stone-800 dark:hover:text-stone-100'
                                     }`}
                                   >
@@ -2417,7 +2417,7 @@ function SalonApp({ introActive }: { introActive: boolean }) {
                                     aria-label="Repartager"
                                     className={`min-h-[32px] min-w-[32px] inline-flex items-center justify-center rounded border transition-colors ${
                                       repostedStoryIds.has(story.storyId)
-                                        ? 'border-[#1B365D] dark:border-amber-400 bg-[#F3F6FA] dark:bg-amber-950/40 text-[#1B365D] dark:text-amber-300'
+                                        ? 'border-[#1B365D] dark:border-sky-400 bg-[#F3F6FA] dark:bg-sky-950/40 text-[#1B365D] dark:text-sky-300'
                                         : 'border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-800 text-stone-500 dark:text-stone-300 hover:border-stone-400 hover:text-stone-800 dark:hover:text-stone-100'
                                     }`}
                                   >
@@ -2432,7 +2432,7 @@ function SalonApp({ introActive }: { introActive: boolean }) {
                                         onClick={() => setSharingStory(story)}
                                         title="Partager ce récit"
                                         aria-label={`Partager ${story.title}`}
-                                        className="min-h-[32px] min-w-[32px] inline-flex items-center justify-center rounded border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-800 text-stone-500 dark:text-stone-300 hover:border-[#1B365D] hover:text-[#1B365D] dark:hover:text-amber-300 transition-colors"
+                                        className="min-h-[32px] min-w-[32px] inline-flex items-center justify-center rounded border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-800 text-stone-500 dark:text-stone-300 hover:border-[#1B365D] hover:text-[#1B365D] dark:hover:text-sky-300 transition-colors"
                                       >
                                         <Share2 className="w-3.5 h-3.5" />
                                       </button>
@@ -2441,7 +2441,7 @@ function SalonApp({ introActive }: { introActive: boolean }) {
                                   <button
                                     type="button"
                                     onClick={() => openStoryReader(story)}
-                                    className="min-h-[36px] px-2.5 py-1.5 text-xs font-medium text-[#1B365D] dark:text-amber-300 hover:underline inline-flex items-center gap-1.5 whitespace-nowrap transition-transform duration-150 ease-out active:scale-[0.96]"
+                                    className="min-h-[36px] px-2.5 py-1.5 text-xs font-medium text-[#1B365D] dark:text-sky-300 hover:underline inline-flex items-center gap-1.5 whitespace-nowrap transition-transform duration-150 ease-out active:scale-[0.96]"
                                   >
                                     <span>Lire et commenter</span>
                                     <ArrowRight className="w-3.5 h-3.5" />
@@ -2598,7 +2598,7 @@ function SalonApp({ introActive }: { introActive: boolean }) {
             aria-current={highlightedTab === 'recits' ? 'page' : undefined}
             className={`flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium whitespace-nowrap transition-colors ${
               highlightedTab === 'recits'
-                ? 'text-[#1B365D] dark:text-amber-300 font-semibold'
+                ? 'text-[#1B365D] dark:text-sky-300 font-semibold'
                 : 'text-stone-500 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-100'
             }`}
           >
@@ -2615,7 +2615,7 @@ function SalonApp({ introActive }: { introActive: boolean }) {
             aria-current={highlightedTab === 'pelemele' ? 'page' : undefined}
             className={`flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium whitespace-nowrap transition-colors ${
               highlightedTab === 'pelemele'
-                ? 'text-[#1B365D] dark:text-amber-300 font-semibold'
+                ? 'text-[#1B365D] dark:text-sky-300 font-semibold'
                 : 'text-stone-500 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-100'
             }`}
           >
@@ -2629,7 +2629,7 @@ function SalonApp({ introActive }: { introActive: boolean }) {
             aria-current={highlightedTab === 'passerelles' ? 'page' : undefined}
             className={`relative flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium whitespace-nowrap transition-colors ${
               highlightedTab === 'passerelles'
-                ? 'text-[#1B365D] dark:text-amber-300 font-semibold'
+                ? 'text-[#1B365D] dark:text-sky-300 font-semibold'
                 : 'text-stone-500 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-100'
             }`}
           >
@@ -2638,7 +2638,7 @@ function SalonApp({ introActive }: { introActive: boolean }) {
               {exchanges.length > 0 && (
                 <span
                   aria-hidden="true"
-                  className="absolute -top-0.5 -right-1 w-2 h-2 rounded-full bg-[#1B365D] dark:bg-amber-400"
+                  className="absolute -top-0.5 -right-1 w-2 h-2 rounded-full bg-[#1B365D] dark:bg-sky-400"
                 />
               )}
             </span>
@@ -2651,7 +2651,7 @@ function SalonApp({ introActive }: { introActive: boolean }) {
             aria-current={highlightedTab === 'carnet' ? 'page' : undefined}
             className={`relative flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium whitespace-nowrap transition-colors ${
               highlightedTab === 'carnet'
-                ? 'text-[#1B365D] dark:text-amber-300 font-semibold'
+                ? 'text-[#1B365D] dark:text-sky-300 font-semibold'
                 : 'text-stone-500 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-100'
             }`}
           >

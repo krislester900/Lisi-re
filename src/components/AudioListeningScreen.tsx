@@ -41,7 +41,7 @@ const SPEECH_BAR_WEIGHTS = [
 export function AudioListeningScreen({
   title,
   authorLabel,
-  salonLabel,
+  salonLabel: _salonLabel,
   isRoman,
   currentChapterNumber,
   totalChapters,

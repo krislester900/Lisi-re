@@ -304,7 +304,7 @@ export function PeleMeleStoriesView({
               }}
               className={`min-h-[36px] px-3.5 py-1.5 rounded-md text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap transition-colors ${
                 viewMode === 'pour-vous'
-                  ? 'bg-white dark:bg-stone-800 text-[#1B365D] dark:text-amber-300 shadow-xs font-semibold'
+                  ? 'bg-white dark:bg-stone-800 text-[#1B365D] dark:text-sky-300 shadow-xs font-semibold'
                   : 'text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-100'
               }`}
             >
@@ -332,7 +332,7 @@ export function PeleMeleStoriesView({
             <button
               type="button"
               onClick={handleReshuffle}
-              className="min-h-[38px] px-3.5 py-1.5 text-xs font-medium text-[#1B365D] dark:text-amber-300 bg-white dark:bg-stone-900 border border-[#1B365D]/30 dark:border-stone-700 rounded-md hover:border-[#1B365D] transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
+              className="min-h-[38px] px-3.5 py-1.5 text-xs font-medium text-[#1B365D] dark:text-sky-300 bg-white dark:bg-stone-900 border border-[#1B365D]/30 dark:border-stone-700 rounded-md hover:border-[#1B365D] transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
             >
               <Shuffle className="w-3.5 h-3.5" />
               <span>Mélanger</span>
@@ -340,7 +340,7 @@ export function PeleMeleStoriesView({
             <button
               type="button"
               onClick={onWriteStory}
-              className="min-h-[38px] px-4 py-1.5 text-xs font-medium text-white bg-[#1B365D] dark:bg-amber-600 rounded-md hover:bg-[#132744] dark:hover:bg-amber-500 transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
+              className="min-h-[38px] px-4 py-1.5 text-xs font-medium text-white bg-[#1B365D] dark:bg-sky-700 rounded-md hover:bg-[#132744] dark:hover:bg-sky-600 transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
             >
               <Feather className="w-3.5 h-3.5" />
               <span>Écrire hors salon</span>
@@ -353,7 +353,7 @@ export function PeleMeleStoriesView({
             <p className="text-xs uppercase tracking-widest text-stone-500 dark:text-stone-400 inline-flex items-center gap-2">
               {viewMode === 'pour-vous' ? (
                 <>
-                  <Sparkles className="w-3.5 h-3.5 text-[#1B365D] dark:text-amber-300" />
+                  <Sparkles className="w-3.5 h-3.5 text-[#1B365D] dark:text-sky-300" />
                   <span>Sélection personnalisée · Thèmes &amp; auteurs suivis</span>
                 </>
               ) : (
@@ -479,7 +479,7 @@ export function PeleMeleStoriesView({
                   <button
                     type="button"
                     onClick={onOpenDirectory}
-                    className="text-xs font-medium text-[#1B365D] dark:text-amber-300 hover:underline inline-flex items-center gap-1"
+                    className="text-xs font-medium text-[#1B365D] dark:text-sky-300 hover:underline inline-flex items-center gap-1"
                   >
                     <Users className="w-3.5 h-3.5" />
                     <span>Explorer les profils</span>
@@ -582,7 +582,7 @@ export function PeleMeleStoriesView({
       </section>
 
       {hiddenByAgeCount > 0 && (
-        <div className="bg-amber-50/80 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 rounded-md px-4 py-2.5 text-xs text-amber-950 dark:text-amber-100">
+        <div className="bg-amber-50/80 dark:bg-sky-950/40 border border-amber-200 dark:border-sky-800 rounded-md px-4 py-2.5 text-xs text-amber-950 dark:text-sky-100">
           {hiddenByAgeCount} histoire{hiddenByAgeCount > 1 ? 's' : ''} classée{hiddenByAgeCount > 1 ? 's' : ''} pour un public plus âgé ou mature {hiddenByAgeCount > 1 ? 'sont masquées' : 'est masquée'} selon votre profil d’âge.
         </div>
       )}
@@ -590,7 +590,7 @@ export function PeleMeleStoriesView({
       {/* Signed-out Pour vous gate */}
       {viewMode === 'pour-vous' && !user ? (
         <div className="bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 rounded-lg p-8 text-center space-y-4">
-          <Sparkles className="w-7 h-7 text-[#1B365D] dark:text-amber-300 mx-auto" />
+          <Sparkles className="w-7 h-7 text-[#1B365D] dark:text-sky-300 mx-auto" />
           <p className="font-display text-2xl text-stone-900 dark:text-stone-100">
             Connectez-vous pour personnaliser « Pour vous »
           </p>
@@ -656,7 +656,7 @@ export function PeleMeleStoriesView({
               <button
                 type="button"
                 onClick={onWriteStory}
-                className="min-h-[42px] px-5 py-2 text-sm font-medium text-white bg-[#1B365D] dark:bg-amber-600 rounded-md hover:bg-[#132744] transition-colors whitespace-nowrap"
+                className="min-h-[42px] px-5 py-2 text-sm font-medium text-white bg-[#1B365D] dark:bg-sky-700 rounded-md hover:bg-[#132744] transition-colors whitespace-nowrap"
               >
                 Écrire hors salon
               </button>
@@ -846,7 +846,7 @@ export function PeleMeleStoriesView({
                               }
                               className={`min-h-[32px] min-w-[32px] inline-flex items-center justify-center rounded border transition-colors ${
                                 bookmarkedStoryIds?.has(story.storyId)
-                                  ? 'border-[#1B365D] dark:border-amber-400 bg-[#F3F6FA] dark:bg-stone-800 text-[#1B365D] dark:text-amber-300'
+                                  ? 'border-[#1B365D] dark:border-sky-400 bg-[#F3F6FA] dark:bg-stone-800 text-[#1B365D] dark:text-sky-300'
                                   : 'border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-800 text-stone-500 dark:text-stone-300 hover:border-stone-400 hover:text-stone-800'
                               }`}
                             >
@@ -869,7 +869,7 @@ export function PeleMeleStoriesView({
                               aria-label={`Repartager ${story.title}`}
                               className={`min-h-[32px] min-w-[32px] inline-flex items-center justify-center rounded border transition-colors ${
                                 repostedStoryIds?.has(story.storyId)
-                                  ? 'border-[#1B365D] dark:border-amber-400 bg-[#F3F6FA] dark:bg-stone-800 text-[#1B365D] dark:text-amber-300'
+                                  ? 'border-[#1B365D] dark:border-sky-400 bg-[#F3F6FA] dark:bg-stone-800 text-[#1B365D] dark:text-sky-300'
                                   : 'border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-800 text-stone-500 dark:text-stone-300 hover:border-stone-400 hover:text-stone-800'
                               }`}
                             >
@@ -884,7 +884,7 @@ export function PeleMeleStoriesView({
                                 onClick={() => onShareStory(story)}
                                 title="Partager ce récit"
                                 aria-label={`Partager ${story.title}`}
-                                className="min-h-[32px] min-w-[32px] inline-flex items-center justify-center rounded border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-800 text-stone-500 dark:text-stone-300 hover:border-[#1B365D] hover:text-[#1B365D] dark:hover:text-amber-300 transition-colors"
+                                className="min-h-[32px] min-w-[32px] inline-flex items-center justify-center rounded border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-800 text-stone-500 dark:text-stone-300 hover:border-[#1B365D] hover:text-[#1B365D] dark:hover:text-sky-300 transition-colors"
                               >
                                 <Share2 className="w-3.5 h-3.5" />
                               </button>

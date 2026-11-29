@@ -170,7 +170,7 @@ export function StoryFilterBar({
               onChange={(e) => handleSearchChange(e.target.value)}
               placeholder={searchPlaceholder}
               aria-label={searchPlaceholder}
-              className="w-full min-h-[40px] pl-9 pr-8 py-1.5 bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-700 rounded-md text-sm text-stone-800 dark:text-stone-100 placeholder:text-stone-400 focus:outline-none focus:border-[#1B365D] dark:focus:border-amber-400"
+              className="w-full min-h-[40px] pl-9 pr-8 py-1.5 bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-700 rounded-md text-sm text-stone-800 dark:text-stone-100 placeholder:text-stone-400 focus:outline-none focus:border-[#1B365D] dark:focus:border-sky-400"
             />
             {value.search.length > 0 && (
               <button
@@ -239,7 +239,7 @@ export function StoryFilterBar({
                         ? 'bg-[#9A3B29] text-white'
                         : cat.id === 'roman'
                           ? 'bg-[#1B365D] text-white'
-                          : 'bg-stone-900 dark:bg-amber-400 text-white dark:text-stone-950'
+                          : 'bg-stone-900 dark:bg-sky-400 text-white dark:text-stone-950'
                       : 'text-stone-700 dark:text-stone-300 hover:text-stone-950 dark:hover:text-stone-100'
                   }`}
                 >
@@ -321,7 +321,7 @@ export function StoryFilterBar({
                   onClick={() => onChange({ ...value, timeframe: opt.id })}
                   className={`min-h-[36px] sm:min-h-[32px] px-2.5 py-1 rounded-md text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
                     active
-                      ? 'bg-[#1B365D] dark:bg-amber-400 text-white dark:text-stone-950 shadow-xs font-semibold'
+                      ? 'bg-[#1B365D] dark:bg-sky-400 text-white dark:text-stone-950 shadow-xs font-semibold'
                       : 'text-stone-700 dark:text-stone-300 hover:text-stone-950 dark:hover:text-white hover:bg-stone-100/80 dark:hover:bg-stone-800/70'
                   }`}
                 >
@@ -350,7 +350,7 @@ export function StoryFilterBar({
               onClick={() => onChange({ ...value, sortMode: defaultSort })}
               className={`min-h-[36px] sm:min-h-[32px] px-2.5 py-1 rounded-md text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
                 effectiveSortValue === defaultSort
-                  ? 'bg-stone-900 dark:bg-amber-400 text-white dark:text-stone-950 shadow-xs font-semibold'
+                  ? 'bg-stone-900 dark:bg-sky-400 text-white dark:text-stone-950 shadow-xs font-semibold'
                   : 'text-stone-700 dark:text-stone-300 hover:text-stone-950 dark:hover:text-white hover:bg-stone-100/80 dark:hover:bg-stone-800/70'
               }`}
             >
@@ -363,7 +363,7 @@ export function StoryFilterBar({
               onClick={() => onChange({ ...value, sortMode: 'views' })}
               className={`min-h-[36px] sm:min-h-[32px] px-2.5 py-1 rounded-md text-xs font-medium transition-colors inline-flex items-center gap-1 whitespace-nowrap shrink-0 ${
                 effectiveSortValue === 'views'
-                  ? 'bg-[#1B365D] dark:bg-amber-400 text-white dark:text-stone-950 shadow-xs font-semibold'
+                  ? 'bg-[#1B365D] dark:bg-sky-400 text-white dark:text-stone-950 shadow-xs font-semibold'
                   : 'text-stone-700 dark:text-stone-300 hover:text-stone-950 dark:hover:text-white hover:bg-stone-100/80 dark:hover:bg-stone-800/70'
               }`}
             >
@@ -377,7 +377,7 @@ export function StoryFilterBar({
               onClick={() => onChange({ ...value, sortMode: 'echoes' })}
               className={`min-h-[36px] sm:min-h-[32px] px-2.5 py-1 rounded-md text-xs font-medium transition-colors inline-flex items-center gap-1 whitespace-nowrap shrink-0 ${
                 effectiveSortValue === 'echoes'
-                  ? 'bg-[#1B365D] dark:bg-amber-400 text-white dark:text-stone-950 shadow-xs font-semibold'
+                  ? 'bg-[#1B365D] dark:bg-sky-400 text-white dark:text-stone-950 shadow-xs font-semibold'
                   : 'text-stone-700 dark:text-stone-300 hover:text-stone-950 dark:hover:text-white hover:bg-stone-100/80 dark:hover:bg-stone-800/70'
               }`}
             >
@@ -390,9 +390,9 @@ export function StoryFilterBar({
             aria-label="Toutes les options de tri"
             value={effectiveSortValue}
             onChange={(e) => onChange({ ...value, sortMode: e.target.value as StorySortMode })}
-            className={`min-h-[38px] sm:min-h-[34px] px-2.5 py-1 rounded-lg border text-xs font-medium transition-colors cursor-pointer focus:outline-none focus:border-[#1B365D] dark:focus:border-amber-400 ${
+            className={`min-h-[38px] sm:min-h-[34px] px-2.5 py-1 rounded-lg border text-xs font-medium transition-colors cursor-pointer focus:outline-none focus:border-[#1B365D] dark:focus:border-sky-400 ${
               isSecondarySortActive
-                ? 'bg-[#F3F6FA] dark:bg-[#1B365D]/30 border-[#1B365D] dark:border-amber-400 text-[#1B365D] dark:text-amber-300 font-semibold'
+                ? 'bg-[#F3F6FA] dark:bg-[#1B365D]/30 border-[#1B365D] dark:border-sky-400 text-[#1B365D] dark:text-sky-300 font-semibold'
                 : 'bg-white dark:bg-stone-950 border-stone-200 dark:border-stone-800 text-stone-700 dark:text-stone-300 hover:border-stone-400'
             }`}
           >
@@ -419,7 +419,7 @@ export function StoryFilterBar({
                 onClick={() => onChange({ ...value, searchScope: scope.id })}
                 className={`min-h-[30px] px-2.5 py-1 text-xs font-medium rounded border transition-colors whitespace-nowrap ${
                   value.searchScope === scope.id
-                    ? 'bg-stone-900 dark:bg-amber-400 text-white dark:text-stone-950 border-stone-900 dark:border-amber-400'
+                    ? 'bg-stone-900 dark:bg-sky-400 text-white dark:text-stone-950 border-stone-900 dark:border-sky-400'
                     : 'bg-white dark:bg-stone-800 text-stone-700 dark:text-stone-200 border-stone-200 dark:border-stone-700 hover:border-stone-400'
                 }`}
               >
@@ -476,7 +476,7 @@ export function StoryFilterBar({
                     }
                     className={`min-h-[32px] px-3 py-1 text-xs font-medium rounded border transition-colors whitespace-nowrap ${
                       value.format === fmt.id
-                        ? 'bg-stone-900 dark:bg-amber-400 text-white dark:text-stone-950 border-stone-900 dark:border-amber-400'
+                        ? 'bg-stone-900 dark:bg-sky-400 text-white dark:text-stone-950 border-stone-900 dark:border-sky-400'
                         : 'bg-[#FBF9F5] dark:bg-stone-900 text-stone-700 dark:text-stone-200 border-stone-200 dark:border-stone-700 hover:border-stone-400'
                     }`}
                   >
@@ -531,7 +531,7 @@ export function StoryFilterBar({
                     onClick={() => onChange({ ...value, signature: sig.id })}
                     className={`min-h-[32px] px-2.5 py-1 text-xs font-medium rounded border transition-colors whitespace-nowrap ${
                       value.signature === sig.id
-                        ? 'bg-stone-900 dark:bg-amber-400 text-white dark:text-stone-950 border-stone-900 dark:border-amber-400'
+                        ? 'bg-stone-900 dark:bg-sky-400 text-white dark:text-stone-950 border-stone-900 dark:border-sky-400'
                         : 'bg-[#FBF9F5] dark:bg-stone-900 text-stone-700 dark:text-stone-200 border-stone-200 dark:border-stone-700 hover:border-stone-400'
                     }`}
                   >
@@ -555,7 +555,7 @@ export function StoryFilterBar({
                     onClick={() => onChange({ ...value, novelGenre: 'all' })}
                     className={`min-h-[32px] px-2.5 py-1 text-xs font-medium rounded border transition-colors whitespace-nowrap ${
                       value.novelGenre === 'all'
-                        ? 'bg-stone-900 dark:bg-amber-400 text-white dark:text-stone-950 border-stone-900 dark:border-amber-400'
+                        ? 'bg-stone-900 dark:bg-sky-400 text-white dark:text-stone-950 border-stone-900 dark:border-sky-400'
                         : 'bg-[#FBF9F5] dark:bg-stone-900 text-stone-700 dark:text-stone-200 border-stone-200 dark:border-stone-700 hover:border-stone-400'
                     }`}
                   >
@@ -606,7 +606,7 @@ export function StoryFilterBar({
                       }
                       className={`min-h-[32px] px-2.5 py-1 text-xs font-medium rounded border transition-colors whitespace-nowrap ${
                         value.seriesStatus === st.id
-                          ? 'bg-stone-900 dark:bg-amber-400 text-white dark:text-stone-950 border-stone-900 dark:border-amber-400'
+                          ? 'bg-stone-900 dark:bg-sky-400 text-white dark:text-stone-950 border-stone-900 dark:border-sky-400'
                           : 'bg-[#FBF9F5] dark:bg-stone-900 text-stone-700 dark:text-stone-200 border-stone-200 dark:border-stone-700 hover:border-stone-400'
                       }`}
                     >
@@ -657,7 +657,7 @@ export function StoryFilterBar({
                       onClick={() => onChange({ ...value, theme: 'all' })}
                       className={`min-h-[32px] px-2.5 py-1 text-xs font-medium rounded border transition-colors whitespace-nowrap ${
                         value.theme === 'all'
-                          ? 'bg-stone-900 dark:bg-amber-400 text-white dark:text-stone-950 border-stone-900 dark:border-amber-400'
+                          ? 'bg-stone-900 dark:bg-sky-400 text-white dark:text-stone-950 border-stone-900 dark:border-sky-400'
                           : 'bg-[#FBF9F5] dark:bg-stone-900 text-stone-700 dark:text-stone-200 border-stone-200 dark:border-stone-700 hover:border-stone-400'
                       }`}
                     >

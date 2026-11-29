@@ -47,7 +47,7 @@ export function SharedStoryPreviewCard({
       className={`mt-2 w-full text-left rounded-md border p-3 transition-colors block group ${
         isMineBubble
           ? 'bg-white/12 border-white/25 hover:bg-white/20 text-white'
-          : 'bg-[#FBF9F5] dark:bg-stone-900 border-stone-200 dark:border-stone-700 hover:border-[#1B365D] dark:hover:border-amber-400/60 text-stone-900 dark:text-stone-100'
+          : 'bg-[#FBF9F5] dark:bg-stone-900 border-stone-200 dark:border-stone-700 hover:border-[#1B365D] dark:hover:border-sky-400/60 text-stone-900 dark:text-stone-100'
       }`}
     >
       {canPreviewDetails && matchedStory ? (
@@ -59,7 +59,7 @@ export function SharedStoryPreviewCard({
                   ? 'text-amber-200'
                   : matchedStory.storyFormat === 'roman'
                     ? 'text-[#1B365D] dark:text-sky-300'
-                    : 'text-[#9A3B29] dark:text-amber-300'
+                    : 'text-[#9A3B29] dark:text-sky-300'
               }`}
             >
               {matchedStory.storyFormat === 'roman' ? (

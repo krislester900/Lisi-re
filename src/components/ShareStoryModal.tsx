@@ -399,7 +399,7 @@ export function ShareStoryModal({
                   onClick={() => setActiveTab(tab.id)}
                   className={`min-h-[38px] px-2 py-1.5 text-xs font-medium rounded-lg inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors ${
                     active
-                      ? 'bg-white dark:bg-stone-900 text-[#1B365D] dark:text-amber-300 shadow-sm font-semibold'
+                      ? 'bg-white dark:bg-stone-900 text-[#1B365D] dark:text-sky-300 shadow-sm font-semibold'
                       : 'text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-white'
                   }`}
                 >
@@ -415,7 +415,7 @@ export function ShareStoryModal({
       {/* Non-public guard */}
       {!canSharePublicLink ? (
         <div className="space-y-4">
-          <div className="p-4 rounded-xl border border-amber-200 dark:border-amber-800/70 bg-amber-50 dark:bg-amber-950/40 text-xs text-amber-950 dark:text-amber-200 leading-relaxed space-y-1.5">
+          <div className="p-4 rounded-xl border border-amber-200 dark:border-sky-800/70 bg-amber-50 dark:bg-sky-950/40 text-xs text-amber-950 dark:text-sky-200 leading-relaxed space-y-1.5">
             <p className="font-semibold">Partage indisponible pour cet écrit</p>
             <p>
               {story.visibility !== 'public'
@@ -549,7 +549,7 @@ export function ShareStoryModal({
                               }
                               className={`min-h-[40px] px-3 py-2 rounded-md border text-left text-xs flex items-center gap-2 transition-colors ${
                                 selected
-                                  ? 'border-[#1B365D] dark:border-amber-400 bg-[#F3F6FA] dark:bg-stone-800 font-semibold text-[#1B365D] dark:text-amber-300'
+                                  ? 'border-[#1B365D] dark:border-sky-400 bg-[#F3F6FA] dark:bg-stone-800 font-semibold text-[#1B365D] dark:text-sky-300'
                                   : 'border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 text-stone-800 dark:text-stone-200 hover:border-stone-400'
                               }`}
                             >
@@ -582,7 +582,7 @@ export function ShareStoryModal({
                               }
                               className={`min-h-[40px] px-3 py-2 rounded-md border text-left text-xs flex items-center gap-2 transition-colors ${
                                 selected
-                                  ? 'border-[#1B365D] dark:border-amber-400 bg-[#F3F6FA] dark:bg-stone-800 font-semibold text-[#1B365D] dark:text-amber-300'
+                                  ? 'border-[#1B365D] dark:border-sky-400 bg-[#F3F6FA] dark:bg-stone-800 font-semibold text-[#1B365D] dark:text-sky-300'
                                   : 'border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 text-stone-800 dark:text-stone-200 hover:border-stone-400'
                               }`}
                             >
@@ -716,7 +716,7 @@ export function ShareStoryModal({
                                 onClick={() => setSelectedMember(member)}
                                 className={`w-full px-3 py-2.5 text-left flex items-center justify-between gap-2 transition-colors ${
                                   isSelected
-                                    ? 'bg-[#F3F6FA] dark:bg-stone-800 text-[#1B365D] dark:text-amber-300'
+                                    ? 'bg-[#F3F6FA] dark:bg-stone-800 text-[#1B365D] dark:text-sky-300'
                                     : 'hover:bg-stone-50 dark:hover:bg-stone-800/60 text-stone-800 dark:text-stone-200'
                                 }`}
                               >

@@ -60,20 +60,20 @@ const FORMAT_THEMES: Record<AudioReadingFormat, AudioThemePalette> = {
       'bg-white dark:bg-[#141210] border-stone-200 dark:border-stone-800',
     footerClass:
       'bg-white dark:bg-[#141210] border-stone-200 dark:border-stone-800',
-    kickerClass: 'text-[#1B365D] dark:text-amber-300',
+    kickerClass: 'text-[#1B365D] dark:text-sky-300',
     titleClass: 'text-stone-900 dark:text-stone-100',
     closeBtnClass:
       'border-stone-200 dark:border-stone-700 bg-[#FBF9F5] dark:bg-stone-900 text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-white',
     cardIdleClass:
-      'bg-white dark:bg-stone-900/90 border-stone-200 dark:border-stone-800 text-stone-900 dark:text-stone-100 hover:border-[#1B365D]/60 dark:hover:border-amber-400/60',
+      'bg-white dark:bg-stone-900/90 border-stone-200 dark:border-stone-800 text-stone-900 dark:text-stone-100 hover:border-[#1B365D]/60 dark:hover:border-sky-400/60',
     cardActiveClass:
-      'bg-[#F3F6FA] dark:bg-[#1E2A3C] border-[#1B365D] dark:border-amber-400 text-stone-900 dark:text-white ring-1 ring-[#1B365D] dark:ring-amber-400',
+      'bg-[#F3F6FA] dark:bg-[#1E2A3C] border-[#1B365D] dark:border-sky-400 text-stone-900 dark:text-white ring-1 ring-[#1B365D] dark:ring-sky-400',
     primaryBtnClass:
-      'bg-[#1B365D] dark:bg-amber-500 text-white dark:text-stone-950 border-[#1B365D] dark:border-amber-500 hover:bg-[#132744] dark:hover:bg-amber-400 font-semibold',
+      'bg-[#1B365D] dark:bg-sky-600 text-white dark:text-stone-950 border-[#1B365D] dark:border-sky-500 hover:bg-[#132744] dark:hover:bg-sky-400 font-semibold',
     secondaryBtnClass:
       'bg-white dark:bg-stone-900 text-stone-800 dark:text-stone-200 border-stone-200 dark:border-stone-700 hover:border-[#1B365D]',
     badgeBoxClass:
-      'bg-[#F3F6FA] dark:bg-stone-800 text-[#1B365D] dark:text-amber-300 border border-[#CBD6E6] dark:border-stone-700',
+      'bg-[#F3F6FA] dark:bg-stone-800 text-[#1B365D] dark:text-sky-300 border border-[#CBD6E6] dark:border-stone-700',
   },
   audiodescription: {
     kicker: 'Audiodescription',
