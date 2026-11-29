@@ -8,12 +8,13 @@ import {
   Home,
   Lock,
   MessageSquareHeart,
+  Moon,
   PanelLeftClose,
   PanelLeftOpen,
   Plus,
   ShieldAlert,
   Smartphone,
-  Star,
+  Sun,
   Users,
   X,
 } from 'lucide-react';
@@ -25,7 +26,6 @@ import { SalonEmblem } from './SalonEmblem';
 
 export type SidebarNavTab =
   | 'recits'
-  | 'pour-vous'
   | 'pelemele'
   | 'membres'
   | 'themes'
@@ -49,6 +49,8 @@ interface AppSidebarProps {
   pendingModerationCount: number;
   storyCountsBySalon: Record<string, number>;
   customSalons: CustomSalon[];
+  themeMode?: 'light' | 'dark';
+  onToggleTheme?: () => void;
   onNavigateTab: (tab: SidebarNavTab) => void;
   onEnterSalon: (salonId: StoryThemeId | null) => void;
   onEnterCustomSalon: (customSalonId: string) => void;
@@ -71,6 +73,8 @@ export function AppSidebar({
   pendingModerationCount,
   storyCountsBySalon,
   customSalons,
+  themeMode = 'light',
+  onToggleTheme,
   onNavigateTab,
   onEnterSalon,
   onEnterCustomSalon,
@@ -85,7 +89,6 @@ export function AppSidebar({
     badge?: number;
   }> = [
     { id: 'recits', label: 'Salons', icon: Home },
-    { id: 'pour-vous', label: 'Pour vous', icon: Star },
     { id: 'pelemele', label: 'Pêle-mêle', icon: Compass },
     { id: 'themes', label: 'Palmarès', icon: Award },
   ];
@@ -100,6 +103,28 @@ export function AppSidebar({
     { id: 'membres', label: 'Profils', icon: Users },
     { id: 'passerelles', label: 'Passerelles', icon: MessageSquareHeart, badge: exchangesCount },
     { id: 'carnet', label: 'Mon carnet', icon: BookOpen, badge: warningsCount },
+    ...(isModerationAdmin
+      ? [
+          {
+            id: 'moderation' as const,
+            label: 'Modération',
+            icon: ShieldAlert,
+            badge: pendingModerationCount,
+            tone: 'danger' as const,
+          },
+        ]
+      : []),
+  ];
+
+  const mobileSecondaryNavItems: Array<{
+    id: SidebarNavTab;
+    label: string;
+    icon: typeof Home;
+    badge?: number;
+    tone?: 'danger';
+  }> = [
+    { id: 'themes', label: 'Palmarès', icon: Award },
+    { id: 'membres', label: 'Profils', icon: Users },
     ...(isModerationAdmin
       ? [
           {
@@ -194,7 +219,7 @@ export function AppSidebar({
         {/* Drawer header (mobile only) or Desktop collapse toggle */}
         {isMobileDrawer ? (
           <div className="px-4 py-3.5 border-b border-stone-200 dark:border-stone-800 flex items-center justify-between gap-2 bg-[#FBF9F5] dark:bg-stone-950">
-            <span className="font-display text-lg font-medium text-stone-900 dark:text-stone-100">Navigation</span>
+            <span className="font-display text-lg font-medium text-stone-900 dark:text-stone-100">Les salons</span>
             <button
               type="button"
               onClick={onCloseMobile}
@@ -233,32 +258,38 @@ export function AppSidebar({
 
         {/* Scrollable Nav Sections */}
         <div className="flex-1 min-h-0 overflow-y-auto px-2.5 py-2 space-y-5">
-          {/* Group 1: Discovery & Reading */}
-          <nav aria-label={isMobileDrawer ? 'Lire et découvrir' : 'Découverte et lecture'} className="space-y-0.5">
-            {isMobileDrawer && (
-              <p className="px-2.5 pb-1 text-[11px] uppercase tracking-widest text-stone-500 dark:text-stone-400 font-medium">
-                Lire &amp; découvrir
-              </p>
-            )}
-            {discoveryNavItems.map((item) =>
-              renderNavButton(item, isCompact, isMobileDrawer)
-            )}
-          </nav>
+          {/* Mobile drawer exposes only complementary views (never repeating bottom-bar shortcuts) */}
+          {isMobileDrawer ? (
+            <nav aria-label="Autres espaces" className="space-y-0.5">
+              {mobileSecondaryNavItems.map((item) =>
+                renderNavButton(item, false, true)
+              )}
+            </nav>
+          ) : (
+            <>
+              {/* Group 1: Discovery & Reading */}
+              <nav aria-label="Découverte et lecture" className="space-y-0.5">
+                {discoveryNavItems.map((item) =>
+                  renderNavButton(item, isCompact, isMobileDrawer)
+                )}
+              </nav>
 
-          {/* Group 2: Community & Personal Space */}
-          <nav
-            aria-label="Communauté et espace personnel"
-            className="pt-3 border-t border-stone-200/80 dark:border-stone-800 space-y-0.5"
-          >
-            {!isCompact && (
-              <p className="px-2.5 pb-1 text-[11px] uppercase tracking-widest text-stone-500 dark:text-stone-400 font-medium">
-                Communauté &amp; espace
-              </p>
-            )}
-            {personalNavItems.map((item) =>
-              renderNavButton(item, isCompact, isMobileDrawer)
-            )}
-          </nav>
+              {/* Group 2: Community & Personal Space */}
+              <nav
+                aria-label="Communauté et espace personnel"
+                className="pt-3 border-t border-stone-200/80 dark:border-stone-800 space-y-0.5"
+              >
+                {!isCompact && (
+                  <p className="px-2.5 pb-1 text-[11px] uppercase tracking-widest text-stone-500 dark:text-stone-400 font-medium">
+                    Communauté &amp; espace
+                  </p>
+                )}
+                {personalNavItems.map((item) =>
+                  renderNavButton(item, isCompact, isMobileDrawer)
+                )}
+              </nav>
+            </>
+          )}
 
           {/* The 6 Salons */}
           <div className="pt-3 border-t border-stone-200/80 dark:border-stone-800 space-y-1">
@@ -402,14 +433,42 @@ export function AppSidebar({
           )}
         </div>
 
-        {/* Mobile Version & PWA Install Link */}
-        {onOpenMobileAppGuide && (
-          <div
-            className={`p-2.5 border-t border-stone-200/80 dark:border-stone-800 shrink-0 bg-[#F7F4EE] dark:bg-stone-900 ${
-              isMobileDrawer ? 'pb-[max(0.75rem,env(safe-area-inset-bottom))]' : ''
-            }`}
-          >
-            {isCompact ? (
+        {/* Theme Toggle, Mobile Version & Privacy Footer */}
+        <div
+          className={`p-2.5 border-t border-stone-200/80 dark:border-stone-800 shrink-0 bg-[#F7F4EE] dark:bg-stone-900 space-y-2 ${
+            isMobileDrawer ? 'pb-[max(0.75rem,env(safe-area-inset-bottom))]' : ''
+          }`}
+        >
+          {onToggleTheme &&
+            (isCompact ? (
+              <button
+                type="button"
+                onClick={onToggleTheme}
+                title={themeMode === 'dark' ? 'Passer en mode clair' : 'Passer en mode sombre'}
+                aria-label={themeMode === 'dark' ? 'Passer en mode clair' : 'Passer en mode sombre'}
+                className="w-full min-h-[36px] inline-flex items-center justify-center rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-800 text-stone-700 dark:text-amber-300 hover:border-stone-400 transition-colors"
+              >
+                {themeMode === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={onToggleTheme}
+                className="w-full min-h-[36px] px-2.5 py-1.5 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-800 text-xs font-medium text-stone-700 dark:text-stone-200 hover:border-stone-400 flex items-center justify-between gap-2 transition-colors"
+              >
+                <span className="inline-flex items-center gap-2">
+                  {themeMode === 'dark' ? (
+                    <Sun className="w-3.5 h-3.5 text-amber-300" />
+                  ) : (
+                    <Moon className="w-3.5 h-3.5 text-[#1B365D]" />
+                  )}
+                  <span>{themeMode === 'dark' ? 'Mode clair' : 'Mode sombre'}</span>
+                </span>
+              </button>
+            ))}
+
+          {onOpenMobileAppGuide &&
+            (isCompact ? (
               <button
                 type="button"
                 onClick={onOpenMobileAppGuide}
@@ -444,9 +503,8 @@ export function AppSidebar({
                   Confidentialité &amp; sécurité
                 </button>
               </div>
-            )}
-          </div>
-        )}
+            ))}
+        </div>
       </div>
     );
   };

@@ -17,12 +17,12 @@ import {
   Trash2,
   WifiOff,
   Workflow,
-  X,
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { useOnlineStatus } from '../hooks/useOnlineStatus';
 import { usePWAInstall } from '../hooks/usePWAInstall';
 import { isModerationAdminEmail } from '../lib/moderationLabels';
+import { AppModal } from './AppModal';
 import { AuthDiagnosticsPanel } from './AuthDiagnosticsPanel';
 import {
   clearMobileDistributionConfig,
@@ -377,46 +377,23 @@ Vos retours et premières histoires sont les bienvenus !
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 bg-stone-950/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="mobile-app-modal-title"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
+    <AppModal
+      open={open}
+      onClose={onClose}
+      size="lg"
+      titleId="mobile-app-modal-title"
+      closeLabel="Fermer"
+      iconSlot={
+        <img
+          src="/pwa-192x192.png"
+          alt="Icône Lisière"
+          className="w-10 h-10 rounded-xl border border-stone-200 dark:border-stone-700"
+        />
+      }
+      title="Lisière sur mobile"
+      subtitle="APK Android via GitHub & application web installable"
     >
-      <div className="w-full sm:max-w-lg bg-[#FBF9F5] dark:bg-stone-950 border border-stone-200 dark:border-stone-800 rounded-t-2xl sm:rounded-xl shadow-2xl overflow-hidden max-h-[92dvh] flex flex-col">
-        <div className="px-5 py-4 border-b border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <img
-              src="/pwa-192x192.png"
-              alt="Icône Lisière"
-              className="w-9 h-9 rounded-lg border border-stone-200 dark:border-stone-700 shrink-0"
-            />
-            <div className="min-w-0">
-              <h2
-                id="mobile-app-modal-title"
-                className="font-display text-xl font-medium text-stone-900 dark:text-stone-100 truncate"
-              >
-                Lisière sur mobile
-              </h2>
-              <p className="text-xs text-stone-500 dark:text-stone-400">
-                APK Android via GitHub &amp; application web installable
-              </p>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Fermer"
-            className="min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-md text-stone-500 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-100 hover:bg-stone-100 dark:hover:bg-stone-800"
-          >
-            <X className="w-5 h-5" />
-          </button>
-        </div>
-
-        <div className="p-5 sm:p-6 space-y-5 overflow-y-auto">
+      <div className="space-y-5">
           {/* Android APK via GitHub Actions / GitHub Releases */}
           <div className="p-4 rounded-lg bg-white dark:bg-stone-900 border border-[#CBD6E6] dark:border-stone-700 space-y-3">
             <div className="flex items-start justify-between gap-2">
@@ -795,8 +772,7 @@ Vos retours et premières histoires sont les bienvenus !
 
             {showDiagnostics && <AuthDiagnosticsPanel />}
           </div>
-        </div>
       </div>
-    </div>
+    </AppModal>
   );
 }

@@ -6,7 +6,6 @@ import {
   MessageCircle,
   Music2,
   Search,
-  Settings,
   Star,
   User as UserIcon,
   Users,
@@ -64,6 +63,8 @@ interface MembersDirectoryViewProps {
   onOpenExchange: (exchangeId: string) => void;
   onStartDirectChat: (member: PublicProfile) => void;
   onOpenReport?: (draft: ReportDraft) => void;
+  themeMode?: 'light' | 'dark';
+  onToggleTheme?: () => void;
 }
 
 export function MembersDirectoryView({
@@ -87,6 +88,8 @@ export function MembersDirectoryView({
   onOpenExchange,
   onStartDirectChat,
   onOpenReport,
+  themeMode = 'light',
+  onToggleTheme,
 }: MembersDirectoryViewProps) {
   const { user, favoriteAuthors, signInWithGoogle } = useAuth();
   const [internalSubTab, setInternalSubTab] = useState<ProfilesPageTab>(initialSubTab);
@@ -299,76 +302,46 @@ export function MembersDirectoryView({
   }
 
   return (
-    <div className="max-w-6xl mx-auto px-4 sm:px-6 py-6 sm:py-10 space-y-6 sm:space-y-8">
-      {/* Focused Header: My Profile (from top-right corner) vs Other Profiles (from sidebar) */}
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-6 border-b border-stone-200 dark:border-stone-800">
-        <div className="space-y-1.5 max-w-2xl">
-          <p className="text-xs uppercase tracking-widest text-stone-500 dark:text-stone-400">
-            {subTab === 'directory'
-              ? 'Communauté · Membres'
-              : 'Espace personnel · Informations & mur'}
-          </p>
-          <h1 className="font-display text-3xl sm:text-4xl font-medium text-stone-900 dark:text-stone-100">
-            {subTab === 'my-profile'
-              ? 'Mon profil'
-              : subTab === 'edit-profile'
-                ? 'Modifier mon profil'
-                : 'Profils'}
-          </h1>
-          <p className="text-sm text-stone-600 dark:text-stone-400 leading-relaxed">
-            {subTab === 'my-profile'
-              ? 'Vos informations, votre album photo, votre musique, vos récits et vos repartages.'
-              : subTab === 'edit-profile'
-                ? 'Modifiez votre présentation, votre musique et vos réglages de confidentialité.'
-                : 'Découvrez les profils des membres, leurs murs et leurs lectures.'}
-          </p>
-        </div>
+    <div className="max-w-6xl mx-auto px-4 sm:px-6 py-5 sm:py-8 space-y-6">
+      {/* Header shown only for directory and settings views (my-profile opens directly on the profile card) */}
+      {subTab !== 'my-profile' && (
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-5 border-b border-stone-200 dark:border-stone-800">
+          <div className="space-y-1.5 max-w-2xl">
+            <p className="text-xs uppercase tracking-widest text-stone-500 dark:text-stone-400">
+              {subTab === 'directory'
+                ? 'Communauté · Membres'
+                : 'Compte · Paramètres & accomplissements'}
+            </p>
+            <h1 className="font-display text-3xl sm:text-4xl font-medium text-stone-900 dark:text-stone-100">
+              {subTab === 'edit-profile' ? 'Paramètres' : 'Profils'}
+            </h1>
+          </div>
 
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
-          {subTab === 'my-profile' && (
-            <>
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {subTab === 'edit-profile' && (
               <button
                 type="button"
-                onClick={() => setSubTab('edit-profile')}
-                className="min-h-[38px] px-3.5 py-1.5 text-xs font-medium rounded-md border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900 text-stone-800 dark:text-stone-200 hover:border-[#1B365D] dark:hover:border-amber-400 inline-flex items-center gap-1.5 whitespace-nowrap"
+                onClick={() => setSubTab('my-profile')}
+                className="min-h-[38px] px-3.5 py-1.5 text-xs font-medium rounded-md border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900 text-stone-800 dark:text-stone-200 hover:border-[#1B365D] inline-flex items-center gap-1.5 whitespace-nowrap"
               >
-                <Settings className="w-3.5 h-3.5" />
-                <span>Paramètres</span>
+                <ArrowLeft className="w-3.5 h-3.5" />
+                <span>Retour à mon profil</span>
               </button>
+            )}
+
+            {subTab === 'directory' && (
               <button
                 type="button"
-                onClick={() => setSubTab('directory')}
-                className="min-h-[38px] px-3.5 py-1.5 text-xs font-medium rounded-md text-[#1B365D] dark:text-amber-300 hover:underline inline-flex items-center gap-1.5 whitespace-nowrap"
+                onClick={() => setSubTab('my-profile')}
+                className="min-h-[38px] px-3.5 py-1.5 text-xs font-medium rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 text-stone-700 dark:text-stone-200 hover:border-[#1B365D] inline-flex items-center gap-1.5 whitespace-nowrap"
               >
-                <Users className="w-3.5 h-3.5" />
-                <span>Tous les profils</span>
+                <UserIcon className="w-3.5 h-3.5" />
+                <span>Mon profil</span>
               </button>
-            </>
-          )}
-
-          {subTab === 'edit-profile' && (
-            <button
-              type="button"
-              onClick={() => setSubTab('my-profile')}
-              className="min-h-[38px] px-3.5 py-1.5 text-xs font-medium rounded-md border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900 text-stone-800 dark:text-stone-200 hover:border-[#1B365D] inline-flex items-center gap-1.5 whitespace-nowrap"
-            >
-              <ArrowLeft className="w-3.5 h-3.5" />
-              <span>Retour à mon profil</span>
-            </button>
-          )}
-
-          {subTab === 'directory' && (
-            <button
-              type="button"
-              onClick={() => setSubTab('my-profile')}
-              className="min-h-[38px] px-3.5 py-1.5 text-xs font-medium rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 text-stone-700 dark:text-stone-200 hover:border-[#1B365D] inline-flex items-center gap-1.5 whitespace-nowrap"
-            >
-              <UserIcon className="w-3.5 h-3.5" />
-              <span>Mon profil</span>
-            </button>
-          )}
+            )}
+          </div>
         </div>
-      </div>
+      )}
 
       {/* Tab 1: Community Profiles Directory */}
       {subTab === 'directory' && (
@@ -501,6 +474,7 @@ export function MembersDirectoryView({
                                 profileBadges={member.badges}
                                 engagementBadges={engagementByAuthor.get(member.userId)?.badges}
                                 compact
+                                iconOnly
                               />
                             </div>
                             <p className="text-xs text-stone-500 dark:text-stone-400 tabular-nums">
@@ -620,9 +594,15 @@ export function MembersDirectoryView({
         />
       )}
 
-      {/* Tab 3: Edit My Profile & Privacy */}
+      {/* Tab 3: Edit My Profile, Privacy, Theme & Achievements */}
       {subTab === 'edit-profile' && (
-        <ProfileSettingsPanel reposts={myReposts} />
+        <ProfileSettingsPanel
+          reposts={myReposts}
+          memberStories={myStories}
+          existingExchanges={existingExchanges}
+          themeMode={themeMode}
+          onToggleTheme={onToggleTheme}
+        />
       )}
     </div>
   );

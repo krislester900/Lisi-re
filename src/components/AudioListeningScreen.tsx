@@ -1,7 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AudioLines,
-  CarFront,
   ChevronLeft,
   ChevronRight,
   Moon,
@@ -13,14 +12,10 @@ import {
   SlidersHorizontal,
   Square,
   Sun,
-  Volume2,
   X,
 } from 'lucide-react';
-import {
-  AUDIO_READING_FORMATS,
-  StoryAudioDescriptionController,
-  VOICE_PROFILES,
-} from './ReadingAudioDescriptionBar';
+import { StoryAudioDescriptionController } from './ReadingAudioDescriptionBar';
+import { AudioReadingSetupModal } from './AudioReadingSetupModal';
 
 interface AudioListeningScreenProps {
   title: string;
@@ -31,6 +26,8 @@ interface AudioListeningScreenProps {
   totalChapters: number;
   chapterTitle?: string;
   controller: StoryAudioDescriptionController;
+  paragraphFocusMode?: boolean;
+  onChangeParagraphFocusMode?: (next: boolean) => void;
   onPrevChapter?: () => void;
   onNextChapter?: () => void;
   onClose: () => void;
@@ -40,12 +37,6 @@ const SPEECH_BAR_COUNT = 15;
 const SPEECH_BAR_WEIGHTS = [
   0.34, 0.46, 0.58, 0.72, 0.85, 0.94, 1.0, 1.0, 1.0, 0.94, 0.85, 0.72, 0.58, 0.46, 0.34,
 ];
-const SPEECH_RATES = [
-  { value: 0.85, label: '0,85×' },
-  { value: 1, label: '1×' },
-  { value: 1.15, label: '1,15×' },
-  { value: 1.35, label: '1,35×' },
-] as const;
 
 export function AudioListeningScreen({
   title,
@@ -56,12 +47,14 @@ export function AudioListeningScreen({
   totalChapters,
   chapterTitle,
   controller,
+  paragraphFocusMode = false,
+  onChangeParagraphFocusMode,
   onPrevChapter,
   onNextChapter,
   onClose,
 }: AudioListeningScreenProps) {
   const [nightAmbiance, setNightAmbiance] = useState(true);
-  const [showVoiceDrawer, setShowVoiceDrawer] = useState(true);
+  const [showSetupModal, setShowSetupModal] = useState(false);
   const [wakeLockActive, setWakeLockActive] = useState(false);
 
   // Smooth vocal cadence envelope driven by speaking state + word boundary impulses
@@ -200,18 +193,46 @@ export function AudioListeningScreen({
     nightAmbiance,
   ]);
 
+  const isAdFormat = controller.audioFormat === 'audiodescription';
+  const isCarFormat = controller.audioFormat === 'story';
+
   const rootSurface = nightAmbiance
-    ? 'bg-[#121110] text-[#F4EFE6]'
-    : 'bg-[#FBF9F5] text-stone-900';
+    ? isAdFormat
+      ? 'bg-[#0C1915] text-[#EAF5F0]'
+      : isCarFormat
+        ? 'bg-[#0F172A] text-[#F1F5F9]'
+        : 'bg-[#121110] text-[#F4EFE6]'
+    : isAdFormat
+      ? 'bg-[#EEF5F1] text-[#112621]'
+      : 'bg-[#FBF9F5] text-stone-900';
+
   const cardSurface = nightAmbiance
-    ? 'bg-[#1C1A18] border-[#2E2A26] text-[#F4EFE6]'
-    : 'bg-white border-stone-200 text-stone-900';
+    ? isAdFormat
+      ? 'bg-[#132620] border-[#224237] text-[#EAF5F0]'
+      : isCarFormat
+        ? 'bg-[#162238] border-[#253654] text-[#F1F5F9]'
+        : 'bg-[#1C1A18] border-[#2E2A26] text-[#F4EFE6]'
+    : isAdFormat
+      ? 'bg-white border-[#C4DDD1] text-[#112621]'
+      : 'bg-white border-stone-200 text-stone-900';
+
   const secondaryBtn = nightAmbiance
-    ? 'border-[#332E29] bg-[#23201D] text-[#EDE7DC] hover:border-amber-300/60'
-    : 'border-stone-200 bg-white text-stone-800 hover:border-[#1B365D]';
+    ? isAdFormat
+      ? 'border-[#274A3E] bg-[#183129] text-[#E2F2EB] hover:border-emerald-300/60'
+      : isCarFormat
+        ? 'border-[#2D4061] bg-[#1B2A45] text-[#E2E8F0] hover:border-amber-300/60'
+        : 'border-[#332E29] bg-[#23201D] text-[#EDE7DC] hover:border-amber-300/60'
+    : isAdFormat
+      ? 'border-[#BDD6CA] bg-white text-[#112621] hover:border-[#145344]'
+      : 'border-stone-200 bg-white text-stone-800 hover:border-[#1B365D]';
+
   const primaryBtn = nightAmbiance
-    ? 'bg-amber-200 text-stone-950 border-amber-200 hover:bg-amber-100'
-    : 'bg-[#1B365D] text-white border-[#1B365D] hover:bg-[#132744]';
+    ? isAdFormat
+      ? 'bg-emerald-300 text-stone-950 border-emerald-300 hover:bg-emerald-200'
+      : 'bg-amber-300 text-stone-950 border-amber-300 hover:bg-amber-200'
+    : isAdFormat
+      ? 'bg-[#145344] text-white border-[#145344] hover:bg-[#0F4236]'
+      : 'bg-[#1B365D] text-white border-[#1B365D] hover:bg-[#132744]';
 
   const currentParaDisplay =
     controller.activeParagraphIndex !== null
@@ -227,54 +248,39 @@ export function AudioListeningScreen({
       aria-label={`Écran d’écoute audio : ${title}`}
       className={`fixed inset-0 z-[70] flex flex-col overflow-hidden transition-colors ${rootSurface}`}
     >
-      {/* Top Bar */}
+      {/* Minimal Top Bar */}
       <header
         className={`px-4 sm:px-6 pt-[max(0.75rem,env(safe-area-inset-top))] pb-3 border-b flex items-center justify-between gap-3 shrink-0 ${
           nightAmbiance ? 'border-[#2B2723]' : 'border-stone-200'
         }`}
       >
         <div className="min-w-0 flex-1 space-y-0.5">
-          <div className="flex items-center gap-2 text-xs opacity-75 truncate">
-            <CarFront className="w-3.5 h-3.5 shrink-0" />
-            <span className="truncate">
-              Écoute audio · {salonLabel}
-              {isRoman ? ` · Ch. ${currentChapterNumber}/${totalChapters}` : ''}
-            </span>
-            {wakeLockActive && (
-              <>
-                <span aria-hidden="true">·</span>
-                <span className="whitespace-nowrap">Écran maintenu</span>
-              </>
-            )}
-          </div>
           <h2 className="font-display text-base sm:text-lg font-medium truncate">
             {title}
           </h2>
           <p className="text-xs opacity-70 truncate">
             {authorLabel}
-            {chapterTitle ? ` · ${chapterTitle}` : ''}
+            {chapterTitle ? ` · ${chapterTitle}` : isRoman ? ` · Ch. ${currentChapterNumber}/${totalChapters}` : ''}
+            {wakeLockActive ? '' : ''}
           </p>
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-center gap-1.5 shrink-0">
           <button
             type="button"
-            onClick={() => setShowVoiceDrawer((prev) => !prev)}
-            aria-expanded={showVoiceDrawer}
-            className={`min-h-[44px] px-3 py-2 rounded-lg border text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap transition-colors ${secondaryBtn}`}
+            onClick={() => setShowSetupModal(true)}
+            aria-label="Réglages audio"
+            title="Réglages audio"
+            className={`min-h-[44px] min-w-[44px] px-3 py-2 rounded-lg border text-xs font-medium inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors ${secondaryBtn}`}
           >
             <SlidersHorizontal className="w-4 h-4" />
-            <span className="hidden sm:inline">Voix &amp; format</span>
+            <span className="hidden sm:inline">Réglages</span>
           </button>
 
           <button
             type="button"
             onClick={() => setNightAmbiance((prev) => !prev)}
-            aria-label={
-              nightAmbiance
-                ? 'Passer en ambiance jour'
-                : 'Passer en ambiance nuit anti-éblouissement'
-            }
+            aria-label={nightAmbiance ? 'Ambiance jour' : 'Ambiance nuit'}
             className={`min-h-[44px] min-w-[44px] px-2.5 py-2 rounded-lg border inline-flex items-center justify-center transition-colors ${secondaryBtn}`}
           >
             {nightAmbiance ? (
@@ -287,8 +293,8 @@ export function AudioListeningScreen({
           <button
             type="button"
             onClick={onClose}
-            aria-label="Revenir à la lecture écrite"
-            className={`min-h-[44px] min-w-[44px] px-3 py-2 rounded-lg border text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap transition-colors ${secondaryBtn}`}
+            aria-label="Revenir au texte"
+            className={`min-h-[44px] min-w-[44px] px-3 py-2 rounded-lg border text-xs font-medium inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors ${secondaryBtn}`}
           >
             <X className="w-4 h-4" />
             <span className="hidden sm:inline">Texte</span>
@@ -383,171 +389,25 @@ export function AudioListeningScreen({
               ))}
             </div>
 
-            <div className="space-y-1 max-w-xl">
-              <p className="text-xs font-medium opacity-75">
-                Voix {controller.activeVoiceLabel} ·{' '}
-                {
-                  AUDIO_READING_FORMATS.find((f) => f.id === controller.audioFormat)
-                    ?.shortLabel
-                }
-              </p>
-              <p aria-live="polite" className="text-sm opacity-90">
-                {controller.statusText}
-              </p>
-            </div>
-
             {/* Live Spoken Phrase */}
-            <div
-              className={`w-full rounded-xl border p-4 sm:p-5 text-left ${
-                nightAmbiance
-                  ? 'bg-[#151413] border-[#2C2824]'
-                  : 'bg-[#FBF9F5] border-stone-200'
-              }`}
-            >
-              {controller.activeChunkText ? (
+            {controller.activeChunkText ? (
+              <div
+                className={`w-full rounded-xl border p-4 sm:p-5 text-left ${
+                  nightAmbiance
+                    ? 'bg-[#151413] border-[#2C2824]'
+                    : 'bg-[#FBF9F5] border-stone-200'
+                }`}
+              >
                 <p className="font-display text-lg sm:text-xl leading-relaxed">
                   {highlightedSpokenChunk}
                 </p>
-              ) : (
-                <p className="text-sm sm:text-base opacity-70 leading-relaxed">
-                  Appuyez sur « Écouter » pour lancer la narration les mains libres. Les boutons du volant ou du casque Bluetooth permettent aussi de passer au paragraphe suivant ou de mettre en pause.
-                </p>
-              )}
-            </div>
+              </div>
+            ) : (
+              <p className="text-xs opacity-65">
+                Appuyez sur Écouter pour démarrer
+              </p>
+            )}
           </section>
-
-          {/* Voice Types & Audio Format Settings */}
-          {showVoiceDrawer && (
-            <section
-              aria-label="Choix du format audio et du type de voix"
-              className={`rounded-2xl border p-4 sm:p-6 space-y-5 ${cardSurface}`}
-            >
-              {/* Formats */}
-              <div className="space-y-2">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h3 className="text-sm font-semibold">Format de lecture audio</h3>
-                  <span className="text-xs opacity-70">
-                    {
-                      AUDIO_READING_FORMATS.find(
-                        (f) => f.id === controller.audioFormat
-                      )?.description
-                    }
-                  </span>
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                  {AUDIO_READING_FORMATS.map((fmt) => {
-                    const active = controller.audioFormat === fmt.id;
-                    return (
-                      <button
-                        key={fmt.id}
-                        type="button"
-                        aria-pressed={active}
-                        onClick={() => controller.setAudioFormat(fmt.id)}
-                        className={`min-h-[48px] px-3.5 py-2.5 rounded-xl border text-left transition-colors ${
-                          active ? primaryBtn : secondaryBtn
-                        }`}
-                      >
-                        <span className="block text-xs sm:text-sm font-semibold leading-tight">
-                          {fmt.label}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* Curated Voice Profiles */}
-              <div className="space-y-2.5 pt-3 border-t border-current/10">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <h3 className="text-sm font-semibold">Type de voix</h3>
-                    <p className="text-xs opacity-70">
-                      {controller.activeVoiceProfile.description}
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => controller.testVoice()}
-                    className={`min-h-[40px] px-3.5 py-1.5 rounded-lg border text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap transition-colors ${secondaryBtn}`}
-                  >
-                    <Volume2 className="w-3.5 h-3.5" />
-                    <span>Écouter un extrait</span>
-                  </button>
-                </div>
-
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                  {VOICE_PROFILES.map((voiceProfile) => {
-                    const active = controller.voiceProfileId === voiceProfile.id;
-                    return (
-                      <button
-                        key={voiceProfile.id}
-                        type="button"
-                        aria-pressed={active}
-                        onClick={() => controller.setVoiceProfileId(voiceProfile.id)}
-                        className={`min-h-[52px] px-3 py-2.5 rounded-xl border text-left transition-colors ${
-                          active ? primaryBtn : secondaryBtn
-                        }`}
-                      >
-                        <span className="block text-sm font-semibold leading-tight">
-                          {voiceProfile.label}
-                        </span>
-                        <span className="block text-xs opacity-75 mt-0.5">
-                          {voiceProfile.tone}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-
-                {controller.frenchVoices.length > 1 && (
-                  <div className="pt-2 flex flex-wrap items-center justify-between gap-2">
-                    <label
-                      htmlFor="listening-screen-voice-select"
-                      className="text-xs opacity-75"
-                    >
-                      Voix installée sur votre appareil :
-                    </label>
-                    <select
-                      id="listening-screen-voice-select"
-                      value={controller.selectedVoiceURI}
-                      onChange={(e) => controller.setSelectedVoiceURI(e.target.value)}
-                      className={`min-h-[44px] w-full sm:w-auto sm:min-w-[240px] px-3 py-2 rounded-lg border text-xs ${secondaryBtn}`}
-                    >
-                      <option value="">Automatique (adaptée au type choisi)</option>
-                      {controller.frenchVoices.map((voice) => (
-                        <option key={voice.voiceURI} value={voice.voiceURI}>
-                          {voice.name} ({voice.lang})
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                )}
-              </div>
-
-              {/* Speed */}
-              <div className="space-y-2 pt-3 border-t border-current/10">
-                <span className="block text-sm font-semibold">Vitesse de diction</span>
-                <div className="grid grid-cols-4 gap-2">
-                  {SPEECH_RATES.map((rateOpt) => {
-                    const active = controller.speechRate === rateOpt.value;
-                    return (
-                      <button
-                        key={rateOpt.value}
-                        type="button"
-                        aria-pressed={active}
-                        onClick={() => controller.setSpeechRate(rateOpt.value)}
-                        className={`min-h-[44px] px-2 py-2 rounded-xl border text-xs sm:text-sm font-semibold tabular-nums transition-colors ${
-                          active ? primaryBtn : secondaryBtn
-                        }`}
-                      >
-                        {rateOpt.label}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            </section>
-          )}
         </div>
       </main>
 
@@ -678,6 +538,22 @@ export function AudioListeningScreen({
           )}
         </div>
       </footer>
+      <AudioReadingSetupModal
+        open={showSetupModal}
+        onClose={() => setShowSetupModal(false)}
+        storyTitle={title}
+        controller={controller}
+        paragraphFocusMode={paragraphFocusMode}
+        defaultOpenListeningScreen={true}
+        isUpdatingActiveSession={controller.isPlaying}
+        onConfirmLaunch={({ openListeningScreen, paragraphFocus }) => {
+          onChangeParagraphFocusMode?.(paragraphFocus);
+          setShowSetupModal(false);
+          if (!openListeningScreen) {
+            onClose();
+          }
+        }}
+      />
     </div>
   );
 }

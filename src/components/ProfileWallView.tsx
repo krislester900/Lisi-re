@@ -4,6 +4,7 @@ import {
   Ban,
   BookOpen,
   Camera,
+  Check,
   ChevronLeft,
   ChevronRight,
   Eye,
@@ -20,7 +21,9 @@ import {
   Repeat2,
   RotateCcw,
   Send,
+  Settings,
   Share2,
+  ShieldCheck,
   Star,
   Trash2,
   User as UserIcon,
@@ -48,7 +51,6 @@ import {
   subscribeToWallItems,
   toggleFavoriteAuthor,
   updateMemberProfileBadges,
-  updateProfileCommentsDisabled,
   updateProfilePhotoGallerySettings,
   updatePublicProfile,
   updateRepostVisibility,
@@ -84,13 +86,11 @@ import { sanitizeMediaUrl } from '../lib/urlSecurity';
 import { ImmersiveMusicPlayer } from './ImmersiveMusicPlayer';
 import { MusicCatalogPicker } from './MusicCatalogPicker';
 import { NovelCoverArt } from './NovelCoverArt';
-import { ProfileBadgesSection } from './ProfileBadgesSection';
 import type { ReportDraft } from './ReportModal';
 import { RoleBadgesRow } from './RoleBadge';
+import { AppModal } from './AppModal';
 import { StoryFormatKicker } from './StoryFormatKicker';
 import { WallPhotoAlbum } from './WallPhotoAlbum';
-
-import { Settings } from 'lucide-react';
 
 interface ProfileWallViewProps {
   memberId: string;
@@ -247,7 +247,6 @@ export function ProfileWallView({
     kind: 'success' | 'error';
     message: string;
   } | null>(null);
-  const [commentsToggleBusy, setCommentsToggleBusy] = useState(false);
 
   const isOwner = Boolean(user && user.uid === memberId);
   const isGlobalAdmin = isModerationAdminEmail(user?.email);
@@ -295,16 +294,15 @@ export function ProfileWallView({
   }, [lightboxItem?.itemId, lightboxItem?.src]);
 
   useEffect(() => {
-    if (!composerOpen && !avatarModalOpen) return;
+    if (!lightboxItem) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        if (avatarModalOpen && !savingAvatar) setAvatarModalOpen(false);
-        else if (composerOpen && !savingItem) setComposerOpen(false);
+        setLightboxItem(null);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [composerOpen, savingItem, avatarModalOpen, savingAvatar]);
+  }, [lightboxItem]);
 
   const existingDirectExchange =
     user && !isOwner
@@ -927,9 +925,25 @@ export function ProfileWallView({
       )}
 
       {/* Unified Member Identity + Grouped Wall Toolbar */}
-      <section className="bg-white dark:bg-[#1A1815] border border-stone-200 dark:border-stone-800 rounded-xl p-4 sm:p-7 space-y-5">
+      <section className="relative bg-white dark:bg-[#1A1815] border border-stone-200 dark:border-stone-800 rounded-xl p-4 sm:p-7 space-y-5">
+        {isOwner && onEditProfile && (
+          <button
+            type="button"
+            onClick={onEditProfile}
+            aria-label="Paramètres"
+            title="Paramètres & accomplissements"
+            className="absolute top-4 right-4 sm:top-6 sm:right-6 w-10 h-10 rounded-lg border border-stone-200 dark:border-stone-700 bg-[#FBF9F5] dark:bg-stone-900 text-stone-700 dark:text-stone-200 hover:border-[#1B365D] hover:text-[#1B365D] dark:hover:border-amber-400 dark:hover:text-amber-300 flex items-center justify-center transition-colors shadow-xs"
+          >
+            <Settings className="w-4 h-4" />
+          </button>
+        )}
+
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5">
-          <div className="flex items-start gap-3.5 sm:gap-4 min-w-0">
+          <div
+            className={`flex items-start gap-3.5 sm:gap-4 min-w-0 ${
+              isOwner && onEditProfile ? 'pr-12 sm:pr-14 lg:pr-0' : ''
+            }`}
+          >
             {isOwner ? (
               <button
                 type="button"
@@ -971,7 +985,7 @@ export function ProfileWallView({
             <div className="space-y-1.5 min-w-0">
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                 <p className="text-xs uppercase tracking-widest text-stone-500 dark:text-stone-400">
-                  Mur personnel · Photos, musique, romans &amp; notes
+                  Profil &amp; mur
                 </p>
                 {isOwner && (
                   <button
@@ -979,7 +993,7 @@ export function ProfileWallView({
                     onClick={openAvatarModal}
                     className="text-xs font-medium text-[#1B365D] dark:text-sky-300 hover:underline whitespace-nowrap"
                   >
-                    {safeHeaderAvatarUrl ? 'Changer la photo de profil' : 'Ajouter une photo de profil'}
+                    {safeHeaderAvatarUrl ? 'Changer la photo' : 'Ajouter une photo'}
                   </button>
                 )}
               </div>
@@ -1002,7 +1016,28 @@ export function ProfileWallView({
                         : undefined
                   }
                   profileBadges={memberProfile.badges}
+                  engagementBadges={memberEngagementBadges}
+                  iconOnly
                 />
+                {isGlobalAdmin && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowAdminBadgesPanel((prev) => !prev);
+                      setAdminBadgeFeedback(null);
+                    }}
+                    aria-expanded={showAdminBadgesPanel}
+                    title="Gérer les badges officiels"
+                    aria-label="Gérer les badges officiels"
+                    className={`w-7 h-7 rounded-lg border inline-flex items-center justify-center transition-colors ${
+                      showAdminBadgesPanel
+                        ? 'border-[#1B365D] bg-[#1B365D] text-white'
+                        : 'border-stone-200 dark:border-stone-700 bg-[#FBF9F5] dark:bg-stone-900 text-stone-500 dark:text-stone-400 hover:border-[#1B365D] hover:text-[#1B365D]'
+                    }`}
+                  >
+                    <ShieldCheck className="w-3.5 h-3.5" />
+                  </button>
+                )}
               </div>
               {memberProfile.bio ? (
                 <p className="text-sm text-stone-700 dark:text-stone-300 leading-relaxed max-w-2xl">
@@ -1063,57 +1098,6 @@ export function ProfileWallView({
                     </button>
                   );
                 })}
-                <button
-                  type="button"
-                  disabled={commentsToggleBusy}
-                  aria-pressed={Boolean(memberProfile.commentsDisabled)}
-                  onClick={async () => {
-                    if (!user || commentsToggleBusy) return;
-                    setCommentsToggleBusy(true);
-                    try {
-                      await updateProfileCommentsDisabled(
-                        user.uid,
-                        !memberProfile.commentsDisabled
-                      );
-                    } catch {
-                      // Handled via live listener / error boundary
-                    } finally {
-                      setCommentsToggleBusy(false);
-                    }
-                  }}
-                  title={
-                    memberProfile.commentsDisabled
-                      ? 'Réactiver les commentaires sur vos écrits'
-                      : 'Désactiver les commentaires sur vos écrits'
-                  }
-                  className={`min-h-[40px] px-3.5 py-2 text-xs font-medium rounded-md border inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors disabled:opacity-60 ${
-                    memberProfile.commentsDisabled
-                      ? 'border-[#9A3B29]/50 bg-[#FDF3F1] dark:bg-amber-950/40 text-[#9A3B29] dark:text-amber-300 hover:border-[#9A3B29]'
-                      : 'border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900 text-stone-800 dark:text-stone-200 hover:border-[#1B365D]'
-                  }`}
-                >
-                  {memberProfile.commentsDisabled ? (
-                    <>
-                      <MessageSquareOff className="w-3.5 h-3.5" />
-                      <span>Commentaires désactivés</span>
-                    </>
-                  ) : (
-                    <>
-                      <MessageCircle className="w-3.5 h-3.5" />
-                      <span>Commentaires actifs</span>
-                    </>
-                  )}
-                </button>
-                {onEditProfile && (
-                  <button
-                    type="button"
-                    onClick={onEditProfile}
-                    className="min-h-[40px] px-3.5 py-2 text-xs font-medium rounded-md border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900 text-stone-800 dark:text-stone-200 hover:border-[#1B365D] hover:text-[#1B365D] inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
-                  >
-                    <Settings className="w-3.5 h-3.5" />
-                    <span>Paramètres</span>
-                  </button>
-                )}
               </>
             ) : (
               <>
@@ -1335,29 +1319,53 @@ export function ProfileWallView({
             </button>
           </div>
         )}
-      </section>
-
-      <ProfileBadgesSection
-        memberProfile={memberProfile}
-        isOwner={isOwner}
-        isGlobalAdmin={isGlobalAdmin}
-        isProfileAdmin={Boolean(
-          memberProfile.isAdmin ||
-            adminUserIds?.has(memberId) ||
-            (isOwner && isGlobalAdmin)
+        {isGlobalAdmin && showAdminBadgesPanel && (
+          <div className="pt-4 border-t border-stone-200 dark:border-stone-800 space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-xs font-semibold text-stone-900 dark:text-stone-100 inline-flex items-center gap-1.5">
+                <ShieldCheck className="w-3.5 h-3.5 text-[#1B365D] dark:text-amber-300" />
+                <span>Attribution des badges officiels</span>
+              </p>
+              {adminBadgeFeedback && (
+                <p
+                  role="status"
+                  className={`text-xs ${
+                    adminBadgeFeedback.kind === 'error'
+                      ? 'text-red-700 dark:text-red-400'
+                      : 'text-emerald-800 dark:text-emerald-300'
+                  }`}
+                >
+                  {adminBadgeFeedback.message}
+                </p>
+              )}
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+              {MEMBER_BADGE_DEFINITIONS.map((def) => {
+                const hasBadge = getProfileBadges(memberProfile).includes(def.id);
+                const busy = adminBadgeBusy === def.id;
+                return (
+                  <button
+                    key={def.id}
+                    type="button"
+                    disabled={Boolean(adminBadgeBusy)}
+                    onClick={() => void handleToggleMemberBadge(def.id, hasBadge)}
+                    className={`min-h-[38px] px-3 py-2 rounded-lg border text-left text-xs flex items-center justify-between gap-2 transition-colors disabled:opacity-50 ${
+                      hasBadge
+                        ? 'border-[#1B365D] dark:border-amber-400 bg-[#F3F6FA] dark:bg-stone-800 text-stone-900 dark:text-stone-100 font-medium'
+                        : 'border-stone-200 dark:border-stone-700 bg-[#FBF9F5] dark:bg-stone-900 text-stone-700 dark:text-stone-300 hover:border-stone-400'
+                    }`}
+                  >
+                    <span className="truncate">{def.label}</span>
+                    <span className="shrink-0 text-[11px]">
+                      {busy ? '…' : hasBadge ? <Check className="w-3.5 h-3.5 text-[#1B365D] dark:text-amber-300" /> : '+'}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
         )}
-        moderatedSalonNames={moderatedSalonNames}
-        engagementBadges={memberEngagementBadges}
-        engagementStats={memberEngagementStats}
-        showAdminBadgesPanel={showAdminBadgesPanel}
-        onToggleAdminBadgesPanel={() => {
-          setShowAdminBadgesPanel((prev) => !prev);
-          setAdminBadgeFeedback(null);
-        }}
-        adminBadgeBusy={adminBadgeBusy}
-        adminBadgeFeedback={adminBadgeFeedback}
-        onToggleMemberBadge={handleToggleMemberBadge}
-      />
+      </section>
 
       {/* Clean Sub-Navigation inside Profile Page so it is uncluttered & easy to browse */}
       <div
@@ -2248,80 +2256,170 @@ export function ProfileWallView({
         </section>
       )}
 
-      {/* Owner's Unified Wall Composer Modal (always visible front-and-center) */}
-      {isOwner && composerOpen && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label="Ajouter une carte à votre mur"
-          onClick={() => {
-            if (!savingItem) setComposerOpen(false);
-          }}
-          className="fixed inset-0 z-50 bg-stone-950/65 p-4 sm:p-6 flex items-center justify-center overflow-y-auto"
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-2xl bg-white dark:bg-[#1A1815] border border-stone-300 dark:border-stone-700 rounded-xl p-6 sm:p-7 space-y-5 shadow-xl my-auto"
-          >
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-stone-200 dark:border-stone-800">
-              <div>
-                <h2 className="font-display text-2xl font-medium text-stone-900 dark:text-stone-100">
-                  Ajouter sur votre mur
-                </h2>
-                <p className="text-xs text-stone-600 dark:text-stone-400 mt-0.5">
-                  Photos depuis le téléphone, musique avec lecteur immersif, romans ou notes.
-                </p>
-              </div>
+      {/* Owner's Unified Wall Composer Modal */}
+      {(() => {
+        const wallComposerTheme = (() => {
+          if (kind === 'photo') {
+            return {
+              canvas:
+                'bg-[#FCF9F3] dark:bg-[#191613] text-stone-900 dark:text-stone-100 border-[#E5DEC9] dark:border-[#342E26]',
+              header:
+                'bg-white dark:bg-[#141210] border-[#E5DEC9] dark:border-[#342E26]',
+              footer:
+                'bg-white dark:bg-[#141210] border-[#E5DEC9] dark:border-[#342E26]',
+              rail: 'bg-stone-100 dark:bg-stone-800/90',
+              btn: 'bg-[#1B365D] dark:bg-[#3B629B] hover:bg-[#132744] dark:hover:bg-[#2F5082]',
+            };
+          }
+          if (kind === 'music') {
+            return {
+              canvas:
+                'bg-[#F1F4FA] dark:bg-[#111521] text-stone-900 dark:text-stone-100 border-[#CAD4E8] dark:border-[#242D45]',
+              header:
+                'bg-[#F8FAFE] dark:bg-[#0D101A] border-[#CAD4E8] dark:border-[#242D45]',
+              footer:
+                'bg-[#F8FAFE] dark:bg-[#0D101A] border-[#CAD4E8] dark:border-[#242D45]',
+              rail: 'bg-[#E3E9F5] dark:bg-[#1B2235]',
+              btn: 'bg-[#1B365D] dark:bg-amber-600 hover:bg-[#132744] dark:hover:bg-amber-500',
+            };
+          }
+          if (kind === 'novel') {
+            return {
+              canvas:
+                'bg-[#F3F6FA] dark:bg-[#121722] text-stone-900 dark:text-stone-100 border-[#CBD6E6] dark:border-[#24324A]',
+              header:
+                'bg-[#FAFBFD] dark:bg-[#0E131D] border-[#CBD6E6] dark:border-[#24324A]',
+              footer:
+                'bg-[#FAFBFD] dark:bg-[#0E131D] border-[#CBD6E6] dark:border-[#24324A]',
+              rail: 'bg-[#E5ECF6] dark:bg-[#1A2436]',
+              btn: 'bg-[#1B365D] dark:bg-[#3B629B] hover:bg-[#132744] dark:hover:bg-[#2F5082]',
+            };
+          }
+          // Note theme adapts dynamically to accentTone
+          const noteToneMap: Record<
+            WallAccentTone,
+            { canvas: string; header: string; footer: string; rail: string; btn: string }
+          > = {
+            sand: {
+              canvas: 'bg-[#FAF8F4] dark:bg-[#1A1814] text-stone-900 dark:text-stone-100 border-[#E7E5E4] dark:border-[#332E26]',
+              header: 'bg-white dark:bg-[#151310] border-[#E7E5E4] dark:border-[#332E26]',
+              footer: 'bg-white dark:bg-[#151310] border-[#E7E5E4] dark:border-[#332E26]',
+              rail: 'bg-stone-200/70 dark:bg-stone-800',
+              btn: 'bg-[#574A3D] dark:bg-amber-600 hover:bg-[#43392F] dark:hover:bg-amber-500',
+            },
+            ink: {
+              canvas: 'bg-[#F3F6FA] dark:bg-[#121822] text-stone-900 dark:text-stone-100 border-[#CBD6E6] dark:border-[#24324A]',
+              header: 'bg-[#FAFCFF] dark:bg-[#0E131C] border-[#CBD6E6] dark:border-[#24324A]',
+              footer: 'bg-[#FAFCFF] dark:bg-[#0E131C] border-[#CBD6E6] dark:border-[#24324A]',
+              rail: 'bg-[#E5ECF6] dark:bg-[#1A2436]',
+              btn: 'bg-[#1B365D] dark:bg-[#3B629B] hover:bg-[#132744] dark:hover:bg-[#2F5082]',
+            },
+            ochre: {
+              canvas: 'bg-[#FDF8F0] dark:bg-[#1D1912] text-stone-900 dark:text-stone-100 border-[#EAD6B8] dark:border-[#3A3020]',
+              header: 'bg-[#FFFDF7] dark:bg-[#18140E] border-[#EAD6B8] dark:border-[#3A3020]',
+              footer: 'bg-[#FFFDF7] dark:bg-[#18140E] border-[#EAD6B8] dark:border-[#3A3020]',
+              rail: 'bg-[#F3E9D0] dark:bg-[#292217]',
+              btn: 'bg-[#8C4D0E] dark:bg-amber-600 hover:bg-[#703D0A] dark:hover:bg-amber-500',
+            },
+            terracotta: {
+              canvas: 'bg-[#FDF4F2] dark:bg-[#1E1413] text-stone-900 dark:text-stone-100 border-[#ECC9C1] dark:border-[#3F2522]',
+              header: 'bg-[#FFF9F7] dark:bg-[#18100F] border-[#ECC9C1] dark:border-[#3F2522]',
+              footer: 'bg-[#FFF9F7] dark:bg-[#18100F] border-[#ECC9C1] dark:border-[#3F2522]',
+              rail: 'bg-[#F5E0DA] dark:bg-[#2B1B19]',
+              btn: 'bg-[#9A3B29] dark:bg-rose-700 hover:bg-[#7D2E20] dark:hover:bg-rose-600',
+            },
+            sage: {
+              canvas: 'bg-[#F4F7EF] dark:bg-[#121D18] text-stone-900 dark:text-stone-100 border-[#CED8BA] dark:border-[#24392F]',
+              header: 'bg-[#FAFCF7] dark:bg-[#0E1713] border-[#CED8BA] dark:border-[#24392F]',
+              footer: 'bg-[#FAFCF7] dark:bg-[#0E1713] border-[#CED8BA] dark:border-[#24392F]',
+              rail: 'bg-[#E3ECD8] dark:bg-[#1A2B23]',
+              btn: 'bg-[#46542B] dark:bg-emerald-700 hover:bg-[#374221] dark:hover:bg-emerald-600',
+            },
+          };
+          return noteToneMap[accentTone] ?? noteToneMap.sand;
+        })();
 
-              <button
-                type="button"
-                disabled={savingItem}
-                onClick={() => setComposerOpen(false)}
-                aria-label="Fermer le formulaire"
-                className="self-start sm:self-auto min-h-[36px] px-3 py-1.5 text-xs font-medium text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-stone-100 border border-stone-200 dark:border-stone-700 rounded-md inline-flex items-center gap-1.5"
+        return (
+          <AppModal
+            open={isOwner && composerOpen}
+            onClose={() => {
+              if (!savingItem) setComposerOpen(false);
+            }}
+            asForm
+            onSubmit={handleCreateWallItem}
+            size="2xl"
+            disableClose={savingItem}
+            titleId="wall-composer-title"
+            closeLabel="Fermer le formulaire"
+            kicker="Mur personnel"
+            title="Ajouter sur votre mur"
+            subtitle="Photos depuis le téléphone, musique avec lecteur immersif, romans ou notes."
+            canvasClassName={wallComposerTheme.canvas}
+            headerClassName={wallComposerTheme.header}
+            footerClassName={wallComposerTheme.footer}
+            headerExtra={
+              <div
+                role="tablist"
+                aria-label="Type d’élément à épingler"
+                className={`grid grid-cols-4 gap-1 p-1 rounded-xl ${wallComposerTheme.rail}`}
               >
-                <X className="w-3.5 h-3.5" />
-                <span>Fermer</span>
-              </button>
-            </div>
-
-            {/* Kind switcher tabs inside modal */}
-            <div className="flex flex-wrap gap-1.5 p-1 bg-stone-100 dark:bg-stone-900 rounded-md w-fit">
-              {(
-                [
-                  { id: 'photo', label: 'Photo', icon: Camera },
-                  { id: 'music', label: 'Musique', icon: Music2 },
-                  { id: 'note', label: 'Note', icon: Feather },
-                  { id: 'novel', label: 'Roman', icon: BookOpen },
-                ] as const
-              ).map((opt) => {
-                const Icon = opt.icon;
-                const active = kind === opt.id;
-                return (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    onClick={() => {
-                      setKind(opt.id);
-                      setItemError(null);
-                      setMediaUrl('');
-                    }}
-                    className={`min-h-[36px] px-3 py-1.5 text-xs font-medium rounded inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
-                      active
-                        ? 'bg-white dark:bg-stone-800 text-stone-900 dark:text-stone-100 shadow-sm'
-                        : 'text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-200'
-                    }`}
-                  >
-                    <Icon className="w-3.5 h-3.5" />
-                    <span>{opt.label}</span>
-                  </button>
-                );
-              })}
-            </div>
-
-            <form onSubmit={handleCreateWallItem} className="space-y-5">
+                {(
+                  [
+                    { id: 'photo', label: 'Photo', icon: Camera },
+                    { id: 'music', label: 'Musique', icon: Music2 },
+                    { id: 'note', label: 'Note', icon: Feather },
+                    { id: 'novel', label: 'Roman', icon: BookOpen },
+                  ] as const
+                ).map((opt) => {
+                  const Icon = opt.icon;
+                  const active = kind === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={active}
+                      onClick={() => {
+                        setKind(opt.id);
+                        setItemError(null);
+                        setMediaUrl('');
+                      }}
+                      className={`min-h-[38px] px-2.5 py-1.5 text-xs font-medium rounded-lg inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap ${
+                        active
+                          ? 'bg-white dark:bg-stone-900 text-stone-900 dark:text-stone-100 shadow-sm font-semibold'
+                          : 'text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-white'
+                      }`}
+                    >
+                      <Icon className="w-3.5 h-3.5 shrink-0" />
+                      <span>{opt.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            }
+            footer={
+              <div className="flex items-center justify-end gap-3">
+                <button
+                  type="button"
+                  disabled={savingItem}
+                  onClick={() => setComposerOpen(false)}
+                  className="min-h-[42px] px-4 py-2 text-xs sm:text-sm font-medium text-stone-700 dark:text-stone-300 hover:text-stone-900 dark:hover:text-stone-100 rounded-xl"
+                >
+                  Annuler
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingItem || photoBusy}
+                  className={`min-h-[42px] px-5 py-2 text-sm font-semibold text-white rounded-xl disabled:opacity-60 whitespace-nowrap shadow-sm transition-colors ${wallComposerTheme.btn}`}
+                >
+                  {savingItem ? 'Publication…' : 'Épingler sur mon mur'}
+                </button>
+              </div>
+            }
+          >
+            <div className="space-y-5">
               {kind === 'photo' && (
-                <div className="p-4 bg-[#FBF9F5] dark:bg-stone-900 border border-stone-200 dark:border-stone-800 rounded-lg space-y-3">
+                <div className="p-4 bg-white/85 dark:bg-stone-900/80 border border-stone-200 dark:border-stone-800 rounded-xl space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div>
                       <p className="text-xs font-medium text-stone-800 dark:text-stone-200">
@@ -2331,7 +2429,7 @@ export function ProfileWallView({
                         Optimisée automatiquement sans aucune configuration externe.
                       </p>
                     </div>
-                    <label className="min-h-[38px] px-4 py-1.5 text-xs font-medium text-white bg-[#1B365D] rounded-md hover:bg-[#132744] cursor-pointer inline-flex items-center gap-2 whitespace-nowrap">
+                    <label className="min-h-[40px] px-4 py-1.5 text-xs font-medium text-white bg-[#1B365D] rounded-xl hover:bg-[#132744] cursor-pointer inline-flex items-center gap-2 whitespace-nowrap">
                       <ImageIcon className="w-3.5 h-3.5" />
                       <span>{photoBusy ? 'Préparation…' : 'Choisir une photo'}</span>
                       <input
@@ -2349,7 +2447,7 @@ export function ProfileWallView({
                         src={sanitizeMediaUrl(mediaUrl)}
                         alt="Aperçu de votre photo"
                         referrerPolicy="no-referrer"
-                        className="max-h-56 rounded-md border border-stone-200 dark:border-stone-700 object-cover"
+                        className="max-h-56 rounded-lg border border-stone-200 dark:border-stone-700 object-cover"
                       />
                     </div>
                   )}
@@ -2364,7 +2462,7 @@ export function ProfileWallView({
                       value={mediaUrl.startsWith('data:') ? '' : mediaUrl}
                       onChange={(e) => setMediaUrl(e.target.value)}
                       placeholder="https://…"
-                      className="w-full px-3 py-2 bg-white dark:bg-stone-950 border border-stone-200 dark:border-stone-700 rounded-md text-xs text-stone-800 dark:text-stone-100 focus:outline-none focus:border-[#1B365D]"
+                      className="w-full px-3 py-2 bg-white dark:bg-stone-950 border border-stone-200 dark:border-stone-700 rounded-xl text-xs text-stone-800 dark:text-stone-100 focus:outline-none focus:border-[#1B365D]"
                     />
                   </div>
 
@@ -2385,7 +2483,7 @@ export function ProfileWallView({
                           type="button"
                           aria-pressed={photoPlacement === opt.id}
                           onClick={() => setPhotoPlacement(opt.id)}
-                          className={`min-h-[32px] px-3 py-1 rounded-md text-xs font-medium border transition-colors ${
+                          className={`min-h-[36px] px-3 py-1 rounded-xl text-xs font-medium border transition-colors ${
                             photoPlacement === opt.id
                               ? 'bg-[#1B365D] text-white border-[#1B365D]'
                               : 'bg-white dark:bg-stone-950 text-stone-700 dark:text-stone-300 border-stone-200 dark:border-stone-700 hover:border-stone-400'
@@ -2400,7 +2498,7 @@ export function ProfileWallView({
               )}
 
               {kind === 'music' && (
-                <div className="p-4 bg-[#FBF9F5] dark:bg-stone-900 border border-stone-200 dark:border-stone-800 rounded-lg space-y-4">
+                <div className="p-4 bg-white/85 dark:bg-stone-900/80 border border-stone-200 dark:border-stone-800 rounded-xl space-y-4">
                   <div>
                     <p className="text-xs font-semibold text-stone-900 dark:text-stone-100">
                       Rechercher un titre ou connecter votre service musical
@@ -2461,7 +2559,7 @@ export function ProfileWallView({
                           ? 'Ex. L’Étranger, Les Yeux jaunes…'
                           : 'Un titre court…'
                     }
-                    className="w-full px-3.5 py-2 bg-[#FBF9F5] dark:bg-stone-900 border border-stone-200 dark:border-stone-700 rounded-md text-sm text-stone-900 dark:text-stone-100 focus:outline-none focus:border-[#1B365D]"
+                    className="w-full px-3.5 py-2 bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-700 rounded-xl text-sm text-stone-900 dark:text-stone-100 focus:outline-none focus:border-[#1B365D]"
                   />
                 </div>
 
@@ -2489,7 +2587,7 @@ export function ProfileWallView({
                           ? 'Ex. Albert Camus…'
                           : 'Facultatif'
                     }
-                    className="w-full px-3.5 py-2 bg-[#FBF9F5] dark:bg-stone-900 border border-stone-200 dark:border-stone-700 rounded-md text-sm text-stone-900 dark:text-stone-100 focus:outline-none focus:border-[#1B365D]"
+                    className="w-full px-3.5 py-2 bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-700 rounded-xl text-sm text-stone-900 dark:text-stone-100 focus:outline-none focus:border-[#1B365D]"
                   />
                 </div>
               </div>
@@ -2507,7 +2605,7 @@ export function ProfileWallView({
                   value={body}
                   onChange={(e) => setBody(e.target.value)}
                   placeholder="Un souvenir lié à cette photo, ce morceau, ce roman ou une pensée du jour…"
-                  className="w-full px-3.5 py-2 bg-[#FBF9F5] dark:bg-stone-900 border border-stone-200 dark:border-stone-700 rounded-md text-sm text-stone-800 dark:text-stone-100 focus:outline-none focus:border-[#1B365D]"
+                  className="w-full px-3.5 py-2 bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-700 rounded-xl text-sm text-stone-800 dark:text-stone-100 focus:outline-none focus:border-[#1B365D]"
                 />
               </div>
 
@@ -2525,7 +2623,7 @@ export function ProfileWallView({
                           accentTone === tone ? TONE_STYLES[tone].accent : TONE_STYLES[tone].border,
                         color: TONE_STYLES[tone].accent,
                       }}
-                      className={`px-2.5 py-1 text-xs font-medium rounded border ${
+                      className={`px-3 py-1.5 text-xs font-medium rounded-xl border ${
                         accentTone === tone ? 'ring-1 ring-offset-1 ring-stone-700' : ''
                       }`}
                     >
@@ -2540,154 +2638,114 @@ export function ProfileWallView({
                   {itemError}
                 </p>
               )}
-
-              <div className="flex items-center justify-end gap-3 pt-1">
-                <button
-                  type="button"
-                  disabled={savingItem}
-                  onClick={() => setComposerOpen(false)}
-                  className="min-h-[40px] px-4 py-2 text-xs font-medium text-stone-700 dark:text-stone-300 hover:text-stone-900 dark:hover:text-stone-100"
-                >
-                  Annuler
-                </button>
-                <button
-                  type="submit"
-                  disabled={savingItem || photoBusy}
-                  className="min-h-[40px] px-5 py-2 text-sm font-medium text-white bg-[#1B365D] rounded-md hover:bg-[#132744] disabled:opacity-60 whitespace-nowrap"
-                >
-                  {savingItem ? 'Publication…' : 'Épingler sur mon mur'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
+            </div>
+          </AppModal>
+        );
+      })()}
 
       {/* Owner's Profile Photo (Avatar) Modal */}
-      {isOwner && avatarModalOpen && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label="Modifier votre photo de profil"
-          onClick={() => {
-            if (!savingAvatar) setAvatarModalOpen(false);
-          }}
-          className="fixed inset-0 z-50 bg-stone-950/65 p-4 sm:p-6 flex items-center justify-center overflow-y-auto"
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md bg-white dark:bg-[#1A1815] border border-stone-300 dark:border-stone-700 rounded-xl p-6 space-y-5 shadow-xl my-auto"
-          >
-            <div className="flex items-start justify-between gap-4 pb-3 border-b border-stone-200 dark:border-stone-800">
-              <div>
-                <h2 className="font-display text-2xl font-medium text-stone-900 dark:text-stone-100">
-                  Photo de profil
-                </h2>
-                <p className="text-xs text-stone-600 dark:text-stone-400 mt-0.5">
-                  Visible sur votre mur, votre portrait et dans l’annuaire des membres.
-                </p>
+      <AppModal
+        open={isOwner && avatarModalOpen}
+        onClose={() => {
+          if (!savingAvatar) setAvatarModalOpen(false);
+        }}
+        asForm
+        onSubmit={handleSaveAvatar}
+        size="md"
+        disableClose={savingAvatar}
+        titleId="wall-avatar-title"
+        closeLabel="Fermer"
+        kicker="Identité du profil"
+        title="Photo de profil"
+        subtitle="Visible sur votre mur, votre portrait et dans l’annuaire des membres."
+        footer={
+          <div className="flex items-center justify-end gap-3">
+            <button
+              type="button"
+              disabled={savingAvatar}
+              onClick={() => setAvatarModalOpen(false)}
+              className="min-h-[42px] px-4 py-2 text-xs sm:text-sm font-medium text-stone-700 dark:text-stone-300 hover:text-stone-900 dark:hover:text-stone-100 rounded-xl"
+            >
+              Annuler
+            </button>
+            <button
+              type="submit"
+              disabled={savingAvatar || avatarBusy}
+              className="min-h-[42px] px-5 py-2 text-sm font-semibold text-white bg-[#1B365D] dark:bg-[#3B629B] rounded-xl hover:bg-[#132744] dark:hover:bg-[#2F5082] disabled:opacity-60 whitespace-nowrap shadow-sm"
+            >
+              {savingAvatar ? 'Enregistrement…' : 'Enregistrer la photo'}
+            </button>
+          </div>
+        }
+      >
+        <div className="space-y-5">
+          <div className="flex flex-col items-center gap-4 py-2">
+            {sanitizeMediaUrl(avatarDraftUrl) && !avatarDraftFailed ? (
+              <img
+                src={sanitizeMediaUrl(avatarDraftUrl)}
+                alt="Aperçu de votre photo de profil"
+                referrerPolicy="no-referrer"
+                onError={() => setAvatarDraftFailed(true)}
+                className="w-28 h-28 rounded-full object-cover ring-4 ring-stone-100 dark:ring-stone-800 border border-stone-200 dark:border-stone-700"
+              />
+            ) : (
+              <div className="w-28 h-28 rounded-full bg-[#F3F6FA] dark:bg-stone-800 border border-[#CBD6E6] dark:border-stone-700 flex items-center justify-center text-[#1B365D] dark:text-amber-300 font-display text-4xl">
+                {memberProfile.displayName.slice(0, 1).toUpperCase()}
               </div>
+            )}
 
-              <button
-                type="button"
-                disabled={savingAvatar}
-                onClick={() => setAvatarModalOpen(false)}
-                aria-label="Fermer"
-                className="min-h-[36px] px-3 py-1.5 text-xs font-medium text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-stone-100 border border-stone-200 dark:border-stone-700 rounded-md inline-flex items-center gap-1.5"
-              >
-                <X className="w-3.5 h-3.5" />
-                <span>Fermer</span>
-              </button>
-            </div>
-
-            <form onSubmit={handleSaveAvatar} className="space-y-5">
-              <div className="flex flex-col items-center gap-4 py-2">
-                {sanitizeMediaUrl(avatarDraftUrl) && !avatarDraftFailed ? (
-                  <img
-                    src={sanitizeMediaUrl(avatarDraftUrl)}
-                    alt="Aperçu de votre photo de profil"
-                    referrerPolicy="no-referrer"
-                    onError={() => setAvatarDraftFailed(true)}
-                    className="w-28 h-28 rounded-full object-cover ring-4 ring-stone-100 dark:ring-stone-800 border border-stone-200 dark:border-stone-700"
-                  />
-                ) : (
-                  <div className="w-28 h-28 rounded-full bg-[#F3F6FA] dark:bg-stone-800 border border-[#CBD6E6] dark:border-stone-700 flex items-center justify-center text-[#1B365D] dark:text-amber-300 font-display text-4xl">
-                    {memberProfile.displayName.slice(0, 1).toUpperCase()}
-                  </div>
-                )}
-
-                <div className="flex flex-wrap items-center justify-center gap-2">
-                  <label className="min-h-[40px] px-4 py-2 text-xs font-medium text-white bg-[#1B365D] rounded-md hover:bg-[#132744] cursor-pointer inline-flex items-center gap-2 whitespace-nowrap">
-                    <Camera className="w-3.5 h-3.5" />
-                    <span>{avatarBusy ? 'Préparation…' : 'Choisir depuis l’appareil'}</span>
-                    <input
-                      type="file"
-                      accept="image/*"
-                      onChange={handleAvatarSelect}
-                      className="sr-only"
-                    />
-                  </label>
-
-                  {avatarDraftUrl && (
-                    <button
-                      type="button"
-                      disabled={savingAvatar}
-                      onClick={() => {
-                        setAvatarDraftUrl('');
-                        setAvatarDraftFailed(false);
-                      }}
-                      className="min-h-[40px] px-3.5 py-2 text-xs font-medium text-red-700 dark:text-red-300 bg-white dark:bg-stone-900 border border-red-200 dark:border-red-800 rounded-md hover:bg-red-50 whitespace-nowrap"
-                    >
-                      Retirer
-                    </button>
-                  )}
-                </div>
-              </div>
-
-              <div>
-                <label htmlFor="wall-avatar-url" className="block text-xs text-stone-600 dark:text-stone-400 mb-1">
-                  Ou coller un lien d’image directe (facultatif)
-                </label>
+            <div className="flex flex-wrap items-center justify-center gap-2">
+              <label className="min-h-[42px] px-4 py-2 text-xs font-medium text-white bg-[#1B365D] dark:bg-[#3B629B] rounded-xl hover:bg-[#132744] dark:hover:bg-[#2F5082] cursor-pointer inline-flex items-center gap-2 whitespace-nowrap">
+                <Camera className="w-3.5 h-3.5" />
+                <span>{avatarBusy ? 'Préparation…' : 'Choisir depuis l’appareil'}</span>
                 <input
-                  id="wall-avatar-url"
-                  type="text"
-                  value={avatarDraftUrl.startsWith('data:') ? '' : avatarDraftUrl}
-                  onChange={(e) => {
-                    setAvatarDraftUrl(e.target.value);
-                    setAvatarDraftFailed(false);
-                  }}
-                  placeholder="https://…"
-                  className="w-full px-3 py-2 bg-[#FBF9F5] dark:bg-stone-900 border border-stone-200 dark:border-stone-700 rounded-md text-xs text-stone-800 dark:text-stone-100 focus:outline-none focus:border-[#1B365D]"
+                  type="file"
+                  accept="image/*"
+                  onChange={handleAvatarSelect}
+                  className="sr-only"
                 />
-              </div>
+              </label>
 
-              {avatarError && (
-                <p role="alert" className="text-xs text-red-700 dark:text-red-400">
-                  {avatarError}
-                </p>
-              )}
-
-              <div className="flex items-center justify-end gap-3 pt-1">
+              {avatarDraftUrl && (
                 <button
                   type="button"
                   disabled={savingAvatar}
-                  onClick={() => setAvatarModalOpen(false)}
-                  className="min-h-[40px] px-4 py-2 text-xs font-medium text-stone-700 dark:text-stone-300 hover:text-stone-900 dark:hover:text-stone-100"
+                  onClick={() => {
+                    setAvatarDraftUrl('');
+                    setAvatarDraftFailed(false);
+                  }}
+                  className="min-h-[42px] px-3.5 py-2 text-xs font-medium text-red-700 dark:text-red-300 bg-white dark:bg-stone-900 border border-red-200 dark:border-red-800 rounded-xl hover:bg-red-50 whitespace-nowrap"
                 >
-                  Annuler
+                  Retirer
                 </button>
-                <button
-                  type="submit"
-                  disabled={savingAvatar || avatarBusy}
-                  className="min-h-[40px] px-5 py-2 text-sm font-medium text-white bg-[#1B365D] rounded-md hover:bg-[#132744] disabled:opacity-60 whitespace-nowrap"
-                >
-                  {savingAvatar ? 'Enregistrement…' : 'Enregistrer la photo'}
-                </button>
-              </div>
-            </form>
+              )}
+            </div>
           </div>
+
+          <div>
+            <label htmlFor="wall-avatar-url" className="block text-xs text-stone-600 dark:text-stone-400 mb-1">
+              Ou coller un lien d’image directe (facultatif)
+            </label>
+            <input
+              id="wall-avatar-url"
+              type="text"
+              value={avatarDraftUrl.startsWith('data:') ? '' : avatarDraftUrl}
+              onChange={(e) => {
+                setAvatarDraftUrl(e.target.value);
+                setAvatarDraftFailed(false);
+              }}
+              placeholder="https://…"
+              className="w-full px-3.5 py-2 bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-700 rounded-xl text-xs text-stone-800 dark:text-stone-100 focus:outline-none focus:border-[#1B365D]"
+            />
+          </div>
+
+          {avatarError && (
+            <p role="alert" className="text-xs text-red-700 dark:text-red-400">
+              {avatarError}
+            </p>
+          )}
         </div>
-      )}
+      </AppModal>
 
       {/* Fullscreen Album Photo Lightbox Modal with Prev / Next & click-to-turn */}
       {lightboxItem && (() => {
@@ -2713,17 +2771,17 @@ export function ProfileWallView({
             aria-modal="true"
             aria-label={lightboxItem.title}
             onClick={() => setLightboxItem(null)}
-            className="fixed inset-0 z-50 bg-stone-950/85 p-4 sm:p-8 flex items-center justify-center"
+            className="fixed inset-0 z-50 bg-stone-950/85 backdrop-blur-xs p-4 sm:p-8 flex items-center justify-center"
           >
             <div
               onClick={(e) => e.stopPropagation()}
-              className="relative max-w-3xl w-full bg-[#FAF9F6] dark:bg-[#1A1815] rounded-xl p-3 sm:p-4 space-y-3 shadow-xl border border-transparent dark:border-stone-800"
+              className="relative max-w-3xl w-full bg-[#FAF9F6] dark:bg-[#1A1815] rounded-2xl p-3 sm:p-4 space-y-3 shadow-2xl border border-stone-200 dark:border-stone-800"
             >
               <button
                 type="button"
                 onClick={() => setLightboxItem(null)}
                 aria-label="Fermer la photo"
-                className="absolute top-5 right-5 z-20 w-9 h-9 rounded-full bg-stone-900/80 text-white hover:bg-stone-900 flex items-center justify-center"
+                className="absolute top-4 right-4 z-20 min-h-[40px] min-w-[40px] rounded-xl bg-stone-900/80 text-white hover:bg-stone-900 flex items-center justify-center border border-white/15"
               >
                 <X className="w-4 h-4" />
               </button>

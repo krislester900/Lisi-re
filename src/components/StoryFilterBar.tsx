@@ -2,7 +2,10 @@ import React, { useMemo, useRef, useState } from 'react';
 import {
   ArrowUpDown,
   BookOpen,
+  Calendar,
+  Eye,
   Feather,
+  MessageSquare,
   RotateCcw,
   Search,
   SlidersHorizontal,
@@ -21,6 +24,7 @@ import {
   StorySeriesStatusFilter,
   StorySignatureFilter,
   StorySortMode,
+  StoryTimeframeFilter,
 } from '../lib/storyFilter';
 import { NOVEL_GENRE_LABELS, NOVEL_GENRES, STORY_THEMES } from '../lib/themes';
 import { StoryThemeId } from '../types/story';
@@ -44,6 +48,12 @@ const SEARCH_SCOPE_OPTIONS: Array<{ id: StorySearchScope; label: string }> = [
   { id: 'content', label: 'Texte' },
   { id: 'author', label: 'Auteurs' },
   { id: 'salon', label: 'Salons & genres' },
+];
+
+const TIMEFRAME_OPTIONS: Array<{ id: StoryTimeframeFilter; label: string }> = [
+  { id: 'all', label: 'Tout le temps' },
+  { id: 'week', label: 'Cette semaine' },
+  { id: 'month', label: 'Ce mois' },
 ];
 
 const KEYWORD_SYNTAX_HELPERS: Array<{ label: string; snippet: string; hint: string }> = [
@@ -86,16 +96,20 @@ export function StoryFilterBar({
   const sortOptions: Array<{ id: StorySortMode; label: string }> = [
     ...(hasSearchQuery ? [{ id: 'relevance' as const, label: 'Pertinence' }] : []),
     ...(allowShuffle ? [{ id: 'shuffled' as const, label: 'Pêle-mêle' }] : []),
-    { id: 'recent', label: 'Plus récents' },
-    { id: 'views', label: 'Plus vus' },
-    { id: 'resonances', label: 'Plus aimés' },
+    { id: 'recent', label: defaultSort === 'recent' ? 'Plus récents (défaut)' : 'Plus récents' },
+    { id: 'views', label: 'Plus lus' },
     { id: 'echoes', label: 'Plus commentés' },
+    { id: 'resonances', label: 'Plus aimés' },
     { id: 'shortest', label: 'Plus courts' },
     { id: 'longest', label: 'Plus longs' },
   ];
 
   const effectiveSortValue =
     value.sortMode === 'relevance' && !hasSearchQuery ? defaultSort : value.sortMode;
+  const isSecondarySortActive =
+    effectiveSortValue !== defaultSort &&
+    effectiveSortValue !== 'views' &&
+    effectiveSortValue !== 'echoes';
 
   const handleSearchChange = (nextRaw: string) => {
     const trimmed = nextRaw.trim();
@@ -134,6 +148,7 @@ export function StoryFilterBar({
       seriesStatus: 'all',
       duration: 'all',
       signature: 'all',
+      timeframe: 'all',
       theme: 'all',
       origin: 'all',
       search: '',
@@ -237,22 +252,6 @@ export function StoryFilterBar({
           </div>
 
           <div className="flex items-center gap-2">
-            <div className="relative flex items-center">
-              <ArrowUpDown className="w-3.5 h-3.5 text-stone-500 dark:text-stone-400 absolute left-2.5 pointer-events-none" />
-              <select
-                aria-label="Trier les récits"
-                value={effectiveSortValue}
-                onChange={(e) => onChange({ ...value, sortMode: e.target.value as StorySortMode })}
-                className="min-h-[40px] pl-8 pr-7 py-1.5 bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-700 rounded-md text-xs font-medium text-stone-800 dark:text-stone-200 hover:border-stone-400 focus:outline-none focus:border-[#1B365D] cursor-pointer"
-              >
-                {sortOptions.map((opt) => (
-                  <option key={opt.id} value={opt.id}>
-                    {opt.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-
             <button
               type="button"
               aria-expanded={filtersExpanded}
@@ -260,7 +259,7 @@ export function StoryFilterBar({
                 setFiltersExpanded((prev) => !prev);
                 if (!filtersExpanded) setKeywordHelpExpanded(false);
               }}
-              className={`min-h-[40px] px-3 py-1.5 text-xs font-medium rounded-md border transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
+              className={`min-h-[40px] px-3 py-1.5 text-xs font-medium rounded-lg border transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
                 filtersExpanded || activeFiltersCount > 0
                   ? 'bg-[#1B365D] text-white border-[#1B365D]'
                   : 'bg-white dark:bg-stone-900 text-stone-700 dark:text-stone-200 border-stone-200 dark:border-stone-700 hover:border-stone-400'
@@ -296,6 +295,113 @@ export function StoryFilterBar({
                 : `${filteredCount}/${totalCount}`}
             </span>
           )}
+        </div>
+      </div>
+
+      {/* Dedicated Temporal Filter + Quick Sort Row */}
+      <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2.5 bg-[#FBF9F5] dark:bg-stone-900/80 border border-stone-200 dark:border-stone-800 rounded-xl p-2 sm:px-3 sm:py-2">
+        {/* Temporal Filter */}
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="inline-flex items-center gap-1.5 text-xs font-medium text-stone-600 dark:text-stone-400 pr-1 whitespace-nowrap">
+            <Calendar className="w-3.5 h-3.5 shrink-0" />
+            <span>Période :</span>
+          </span>
+          <div
+            role="group"
+            aria-label="Filtrer par période de publication"
+            className="inline-flex flex-wrap items-center gap-1 p-0.5 rounded-lg bg-white dark:bg-stone-950 border border-stone-200 dark:border-stone-800"
+          >
+            {TIMEFRAME_OPTIONS.map((opt) => {
+              const active = value.timeframe === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => onChange({ ...value, timeframe: opt.id })}
+                  className={`min-h-[36px] sm:min-h-[32px] px-2.5 py-1 rounded-md text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                    active
+                      ? 'bg-[#1B365D] dark:bg-amber-400 text-white dark:text-stone-950 shadow-xs font-semibold'
+                      : 'text-stone-700 dark:text-stone-300 hover:text-stone-950 dark:hover:text-white hover:bg-stone-100/80 dark:hover:bg-stone-800/70'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Quick Sort Buttons + Full Sort Dropdown */}
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="inline-flex items-center gap-1.5 text-xs font-medium text-stone-600 dark:text-stone-400 pr-1 whitespace-nowrap">
+            <ArrowUpDown className="w-3.5 h-3.5 shrink-0" />
+            <span>Trier :</span>
+          </span>
+
+          <div
+            role="group"
+            aria-label="Tri rapide des récits"
+            className="inline-flex flex-wrap items-center gap-1 p-0.5 rounded-lg bg-white dark:bg-stone-950 border border-stone-200 dark:border-stone-800"
+          >
+            <button
+              type="button"
+              aria-pressed={effectiveSortValue === defaultSort}
+              onClick={() => onChange({ ...value, sortMode: defaultSort })}
+              className={`min-h-[36px] sm:min-h-[32px] px-2.5 py-1 rounded-md text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                effectiveSortValue === defaultSort
+                  ? 'bg-stone-900 dark:bg-amber-400 text-white dark:text-stone-950 shadow-xs font-semibold'
+                  : 'text-stone-700 dark:text-stone-300 hover:text-stone-950 dark:hover:text-white hover:bg-stone-100/80 dark:hover:bg-stone-800/70'
+              }`}
+            >
+              {defaultSort === 'shuffled' ? 'Pêle-mêle' : 'Par défaut'}
+            </button>
+
+            <button
+              type="button"
+              aria-pressed={effectiveSortValue === 'views'}
+              onClick={() => onChange({ ...value, sortMode: 'views' })}
+              className={`min-h-[36px] sm:min-h-[32px] px-2.5 py-1 rounded-md text-xs font-medium transition-colors inline-flex items-center gap-1 whitespace-nowrap shrink-0 ${
+                effectiveSortValue === 'views'
+                  ? 'bg-[#1B365D] dark:bg-amber-400 text-white dark:text-stone-950 shadow-xs font-semibold'
+                  : 'text-stone-700 dark:text-stone-300 hover:text-stone-950 dark:hover:text-white hover:bg-stone-100/80 dark:hover:bg-stone-800/70'
+              }`}
+            >
+              <Eye className="w-3.5 h-3.5 shrink-0" />
+              <span>Plus lus</span>
+            </button>
+
+            <button
+              type="button"
+              aria-pressed={effectiveSortValue === 'echoes'}
+              onClick={() => onChange({ ...value, sortMode: 'echoes' })}
+              className={`min-h-[36px] sm:min-h-[32px] px-2.5 py-1 rounded-md text-xs font-medium transition-colors inline-flex items-center gap-1 whitespace-nowrap shrink-0 ${
+                effectiveSortValue === 'echoes'
+                  ? 'bg-[#1B365D] dark:bg-amber-400 text-white dark:text-stone-950 shadow-xs font-semibold'
+                  : 'text-stone-700 dark:text-stone-300 hover:text-stone-950 dark:hover:text-white hover:bg-stone-100/80 dark:hover:bg-stone-800/70'
+              }`}
+            >
+              <MessageSquare className="w-3.5 h-3.5 shrink-0" />
+              <span>Plus commentés</span>
+            </button>
+          </div>
+
+          <select
+            aria-label="Toutes les options de tri"
+            value={effectiveSortValue}
+            onChange={(e) => onChange({ ...value, sortMode: e.target.value as StorySortMode })}
+            className={`min-h-[38px] sm:min-h-[34px] px-2.5 py-1 rounded-lg border text-xs font-medium transition-colors cursor-pointer focus:outline-none focus:border-[#1B365D] dark:focus:border-amber-400 ${
+              isSecondarySortActive
+                ? 'bg-[#F3F6FA] dark:bg-[#1B365D]/30 border-[#1B365D] dark:border-amber-400 text-[#1B365D] dark:text-amber-300 font-semibold'
+                : 'bg-white dark:bg-stone-950 border-stone-200 dark:border-stone-800 text-stone-700 dark:text-stone-300 hover:border-stone-400'
+            }`}
+          >
+            {sortOptions.map((opt) => (
+              <option key={opt.id} value={opt.id}>
+                {opt.label}
+              </option>
+            ))}
+          </select>
         </div>
       </div>
 

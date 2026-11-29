@@ -799,7 +799,7 @@ export function JournalView({
                         className="min-h-[34px] px-2.5 py-1 bg-[#FBF9F5] dark:bg-stone-950 border border-stone-200 dark:border-stone-700 rounded-md text-xs text-stone-800 dark:text-stone-100 focus:outline-none focus:border-[#1B365D] dark:focus:border-[#93B4E2]"
                       >
                         <option value="recent">Plus récents</option>
-                        <option value="views">Plus vus</option>
+                        <option value="views">Plus lus</option>
                         <option value="resonances">Plus aimés</option>
                         <option value="echoes">Plus commentés</option>
                         <option value="shortest">Plus courts</option>

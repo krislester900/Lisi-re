@@ -12,7 +12,6 @@ import {
   Send,
   Share2,
   User as UserIcon,
-  X,
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import {
@@ -39,6 +38,7 @@ import {
   Story,
   StoryThemeId,
 } from '../types/story';
+import { AppModal } from './AppModal';
 import { SalonEmblem } from './SalonEmblem';
 
 interface ShareStoryModalProps {
@@ -114,17 +114,6 @@ export function ShareStoryModal({
     setMemberSuccessExchangeId(null);
     setMemberSuccessName(null);
   }, [story?.storyId]);
-
-  useEffect(() => {
-    if (!story) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        onClose();
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [story, onClose]);
 
   const eligibleCustomSalons = useMemo(() => {
     return customSalons.filter(
@@ -340,104 +329,112 @@ export function ShareStoryModal({
     }
   };
 
+  const shareTheme = (() => {
+    if (!canSharePublicLink || activeTab === 'social') {
+      return {
+        canvas:
+          'bg-[#FBF9F5] dark:bg-[#191613] text-stone-900 dark:text-stone-100 border-stone-200 dark:border-stone-800',
+        header:
+          'bg-white dark:bg-[#141210] border-stone-200 dark:border-stone-800',
+        rail: 'bg-stone-100 dark:bg-stone-800',
+      };
+    }
+    if (activeTab === 'salon') {
+      return {
+        canvas:
+          'bg-[#F3F6FA] dark:bg-[#121822] text-stone-900 dark:text-stone-100 border-[#CBD6E6] dark:border-[#24324A]',
+        header:
+          'bg-[#FAFBFD] dark:bg-[#0E131C] border-[#CBD6E6] dark:border-[#24324A]',
+        rail: 'bg-[#E5ECF6] dark:bg-[#1A2436]',
+      };
+    }
+    return {
+      canvas:
+        'bg-[#F2F7F4] dark:bg-[#111C18] text-stone-900 dark:text-stone-100 border-[#C9DED2] dark:border-[#223930]',
+      header:
+        'bg-[#F9FCFA] dark:bg-[#0E1713] border-[#C9DED2] dark:border-[#223930]',
+      rail: 'bg-[#E0EDE5] dark:bg-[#192A23]',
+    };
+  })();
+
   return (
-    <div
-      className="fixed inset-0 z-[70] bg-stone-950/55 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="share-story-modal-title"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
+    <AppModal
+      open={Boolean(story)}
+      onClose={onClose}
+      size="lg"
+      zIndexClass="z-[70]"
+      titleId="share-story-modal-title"
+      closeLabel="Fermer la fenêtre de partage"
+      kicker="Partager un récit"
+      title={`« ${story.title} »`}
+      subtitle={
+        story.isAnonymous
+          ? 'Auteur anonyme — le lien préserve strictement l’anonymat.'
+          : `Par ${story.authorName}`
+      }
+      canvasClassName={shareTheme.canvas}
+      headerClassName={shareTheme.header}
+      headerExtra={
+        canSharePublicLink ? (
+          <div
+            role="tablist"
+            aria-label="Canaux de partage"
+            className={`grid grid-cols-3 gap-1 p-1 rounded-xl ${shareTheme.rail}`}
+          >
+            {(
+              [
+                { id: 'social', label: 'Lien & réseaux', icon: Link2 },
+                { id: 'salon', label: 'Dans un salon', icon: MessageSquare },
+                { id: 'member', label: 'À un membre', icon: UserIcon },
+              ] as const
+            ).map((tab) => {
+              const Icon = tab.icon;
+              const active = activeTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => setActiveTab(tab.id)}
+                  className={`min-h-[38px] px-2 py-1.5 text-xs font-medium rounded-lg inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors ${
+                    active
+                      ? 'bg-white dark:bg-stone-900 text-[#1B365D] dark:text-amber-300 shadow-sm font-semibold'
+                      : 'text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-white'
+                  }`}
+                >
+                  <Icon className="w-3.5 h-3.5 shrink-0" />
+                  <span className="truncate">{tab.label}</span>
+                </button>
+              );
+            })}
+          </div>
+        ) : undefined
+      }
     >
-      <div className="w-full sm:max-w-lg rounded-t-2xl sm:rounded-xl border border-stone-200 dark:border-stone-700 bg-[#FBF9F5] dark:bg-[#1A1815] text-stone-900 dark:text-stone-100 shadow-2xl overflow-hidden max-h-[92dvh] flex flex-col">
-        {/* Header */}
-        <div className="px-5 py-4 border-b border-stone-200 dark:border-stone-800 bg-white dark:bg-[#141210] flex items-start justify-between gap-3">
-          <div className="space-y-1 min-w-0">
-            <p className="text-[11px] uppercase tracking-widest text-stone-500 dark:text-stone-400">
-              Partager un récit
-            </p>
-            <h2
-              id="share-story-modal-title"
-              className="font-display text-xl font-medium text-stone-900 dark:text-stone-100 leading-snug truncate"
-            >
-              « {story.title} »
-            </h2>
-            <p className="text-xs text-stone-500 dark:text-stone-400">
-              {story.isAnonymous
-                ? 'Auteur anonyme — le lien préserve strictement l’anonymat.'
-                : `Par ${story.authorName}`}
+      {/* Non-public guard */}
+      {!canSharePublicLink ? (
+        <div className="space-y-4">
+          <div className="p-4 rounded-xl border border-amber-200 dark:border-amber-800/70 bg-amber-50 dark:bg-amber-950/40 text-xs text-amber-950 dark:text-amber-200 leading-relaxed space-y-1.5">
+            <p className="font-semibold">Partage indisponible pour cet écrit</p>
+            <p>
+              {story.visibility !== 'public'
+                ? 'Ce texte est enregistré en brouillon privé. Publiez-le dans un salon ouvert pour pouvoir le partager.'
+                : story.customSalonVisibility === 'private'
+                  ? 'Ce récit appartient à un salon privé : son accès reste réservé aux membres admis.'
+                  : 'Ce récit est actuellement masqué par les seuils de longueur de Lisière.'}
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Fermer la fenêtre de partage"
-            className="min-h-[34px] min-w-[34px] inline-flex items-center justify-center rounded-md text-stone-500 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-100 hover:bg-stone-100 dark:hover:bg-stone-800 shrink-0"
+            className="w-full min-h-[42px] px-4 py-2 rounded-xl border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900 text-xs font-medium text-stone-800 dark:text-stone-200"
           >
-            <X className="w-4 h-4" />
+            Fermer
           </button>
         </div>
-
-        {/* Non-public guard */}
-        {!canSharePublicLink ? (
-          <div className="p-6 space-y-4">
-            <div className="p-4 rounded-lg border border-amber-200 dark:border-amber-800/70 bg-amber-50 dark:bg-amber-950/40 text-xs text-amber-950 dark:text-amber-200 leading-relaxed space-y-1.5">
-              <p className="font-semibold">Partage indisponible pour cet écrit</p>
-              <p>
-                {story.visibility !== 'public'
-                  ? 'Ce texte est enregistré en brouillon privé. Publiez-le dans un salon ouvert pour pouvoir le partager.'
-                  : story.customSalonVisibility === 'private'
-                    ? 'Ce récit appartient à un salon privé : son accès reste réservé aux membres admis.'
-                    : 'Ce récit est actuellement masqué par les seuils de longueur de Lisière.'}
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={onClose}
-              className="w-full min-h-[40px] px-4 py-2 rounded-md border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900 text-xs font-medium text-stone-800 dark:text-stone-200"
-            >
-              Fermer
-            </button>
-          </div>
-        ) : (
-          <>
-            {/* 3 Destination Tabs */}
-            <div
-              role="tablist"
-              aria-label="Canaux de partage"
-              className="grid grid-cols-3 border-b border-stone-200 dark:border-stone-800 bg-white dark:bg-[#141210] px-3 pt-2 gap-1"
-            >
-              {(
-                [
-                  { id: 'social', label: 'Lien & réseaux', icon: Link2 },
-                  { id: 'salon', label: 'Dans un salon', icon: MessageSquare },
-                  { id: 'member', label: 'À un membre', icon: UserIcon },
-                ] as const
-              ).map((tab) => {
-                const Icon = tab.icon;
-                const active = activeTab === tab.id;
-                return (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    role="tab"
-                    aria-selected={active}
-                    onClick={() => setActiveTab(tab.id)}
-                    className={`min-h-[40px] px-2 py-2 text-xs font-medium border-b-2 -mb-px inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors ${
-                      active
-                        ? 'border-[#1B365D] dark:border-amber-400 text-[#1B365D] dark:text-amber-300 font-semibold'
-                        : 'border-transparent text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-100'
-                    }`}
-                  >
-                    <Icon className="w-3.5 h-3.5 shrink-0" />
-                    <span className="truncate">{tab.label}</span>
-                  </button>
-                );
-              })}
-            </div>
-
-            <div className="p-5 sm:p-6 overflow-y-auto space-y-5">
+      ) : (
+        <div className="space-y-5">
               {/* TAB 1: Link & Social Networks */}
               {activeTab === 'social' && (
                 <div className="space-y-5">
@@ -822,10 +819,8 @@ export function ShareStoryModal({
                   </form>
                 )
               )}
-            </div>
-          </>
-        )}
-      </div>
-    </div>
+        </div>
+      )}
+    </AppModal>
   );
 }

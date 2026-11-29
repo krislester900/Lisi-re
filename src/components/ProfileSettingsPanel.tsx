@@ -1,14 +1,27 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
+  Award,
   Camera,
+  Check,
   Globe,
   Lock,
   MessageCircle,
   MessageSquareOff,
+  Moon,
   Music2,
   ShieldCheck,
+  Sparkles,
+  Sun,
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
+import {
+  computeMemberEngagementBadges,
+  computeMemberEngagementStats,
+  ENGAGEMENT_BADGE_DEFINITIONS,
+  getProfileBadges,
+  MEMBER_BADGE_DEFINITIONS,
+  MemberEngagementStats,
+} from '../lib/memberBadges';
 import { isModerationAdminEmail } from '../lib/moderationLabels';
 import { compressAvatarForProfile } from '../lib/storageService';
 import {
@@ -17,20 +30,46 @@ import {
   updateUserAgeProfile,
 } from '../lib/storyService';
 import { sanitizeMediaUrl } from '../lib/urlSecurity';
-import { FIELD_LIMITS, StoryRepost } from '../types/story';
+import { EngagementBadgeId, Exchange, FIELD_LIMITS, Story, StoryRepost } from '../types/story';
 import { MusicCatalogPicker } from './MusicCatalogPicker';
-import { RoleBadgesRow } from './RoleBadge';
+import { EngagementBadgeChip, ProfileBadgeChip } from './RoleBadge';
 
 interface ProfileSettingsPanelProps {
   reposts: StoryRepost[];
+  memberStories?: Story[];
+  existingExchanges?: Exchange[];
+  themeMode?: 'light' | 'dark';
+  onToggleTheme?: () => void;
   onSavedSuccess?: () => void;
+}
+
+function getEngagementProgressLabel(
+  badgeId: EngagementBadgeId,
+  stats: MemberEngagementStats
+): string {
+  const interactions = stats.totalResonances + stats.totalEchoes;
+  switch (badgeId) {
+    case 'contributeur_bienveillant':
+      return `${interactions}/3 interactions · ${stats.activeExchangesCount}/2 passerelles`;
+    case 'romancier_prolifique':
+      return `${stats.novelCount}/2 romans · ${stats.totalNovelChapters}/3 chapitres`;
+    case 'plume_reguliere':
+      return `${stats.publicStoriesCount}/3 récits publics`;
+    case 'voix_des_salons':
+      return `${stats.distinctSalonsCount}/2 salons distincts`;
+  }
 }
 
 export function ProfileSettingsPanel({
   reposts,
+  memberStories = [],
+  existingExchanges = [],
+  themeMode = 'light',
+  onToggleTheme,
   onSavedSuccess,
 }: ProfileSettingsPanelProps) {
   const { user, profile, privateInfo } = useAuth();
+  const [settingsTab, setSettingsTab] = useState<'profile' | 'achievements'>('profile');
 
   const [displayName, setDisplayName] = useState('');
   const [avatarUrl, setAvatarUrl] = useState('');
@@ -185,36 +224,203 @@ export function ProfileSettingsPanel({
   };
 
   const safeAvatarUrl = sanitizeMediaUrl(avatarUrl);
+  const engagementStats = useMemo(
+    () => computeMemberEngagementStats(memberStories, existingExchanges, user.uid),
+    [memberStories, existingExchanges, user.uid]
+  );
+  const earnedEngagement = useMemo(
+    () => new Set<EngagementBadgeId>(computeMemberEngagementBadges(engagementStats)),
+    [engagementStats]
+  );
+  const manualBadges = getProfileBadges(profile);
+  const isUserAdmin = Boolean(profile?.isAdmin || isModerationAdminEmail(user.email));
 
   return (
-    <section className="max-w-3xl bg-white dark:bg-[#1A1815] border border-stone-200 dark:border-stone-800 rounded-lg p-4 sm:p-8">
-      <h2 className="font-display text-2xl font-medium text-stone-900 dark:text-stone-100 mb-1">
-        Paramètres du profil & musique préférée
-      </h2>
-      <p className="text-xs text-stone-600 dark:text-stone-400 mb-4 leading-relaxed">
-        Ces informations s’affichent sur votre page de profil pour aider les autres membres à mieux vous connaître. Votre e-mail reste strictement privé.
-      </p>
-
-      {(profile?.isAdmin ||
-        isModerationAdminEmail(user.email) ||
-        (profile?.badges && profile.badges.length > 0)) && (
-        <div className="mb-5 p-3.5 rounded-md border border-stone-200 dark:border-stone-800 bg-[#FBF9F5] dark:bg-stone-900 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-          <div className="space-y-1">
-            <p className="text-xs font-medium text-stone-800 dark:text-stone-200">
-              Vos badges distinctifs sur Lisière
-            </p>
-            <RoleBadgesRow
-              isAdmin={Boolean(profile?.isAdmin || isModerationAdminEmail(user.email))}
-              profileBadges={profile?.badges}
-            />
-          </div>
-          <p className="text-[11px] text-stone-500 dark:text-stone-400">
-            Attribués par l’administration du site.
+    <section className="max-w-3xl bg-white dark:bg-[#1A1815] border border-stone-200 dark:border-stone-800 rounded-xl p-4 sm:p-8 space-y-6">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-stone-200 dark:border-stone-800">
+        <div>
+          <h2 className="font-display text-2xl font-medium text-stone-900 dark:text-stone-100">
+            Paramètres
+          </h2>
+          <p className="text-xs text-stone-600 dark:text-stone-400 mt-0.5">
+            Profil, apparence, confidentialité et accomplissements.
           </p>
         </div>
-      )}
 
-      <form onSubmit={handleSaveProfile} className="space-y-5">
+        <div
+          role="tablist"
+          aria-label="Catégories de paramètres"
+          className="inline-flex items-center gap-1 p-1 bg-stone-100 dark:bg-stone-900 rounded-lg self-start sm:self-auto"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={settingsTab === 'profile'}
+            onClick={() => setSettingsTab('profile')}
+            className={`min-h-[36px] px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
+              settingsTab === 'profile'
+                ? 'bg-white dark:bg-stone-800 text-stone-900 dark:text-stone-100 shadow-xs'
+                : 'text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-100'
+            }`}
+          >
+            Profil &amp; réglages
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={settingsTab === 'achievements'}
+            onClick={() => setSettingsTab('achievements')}
+            className={`min-h-[36px] px-3 py-1.5 text-xs font-medium rounded-md transition-colors inline-flex items-center gap-1.5 whitespace-nowrap ${
+              settingsTab === 'achievements'
+                ? 'bg-white dark:bg-stone-800 text-stone-900 dark:text-stone-100 shadow-xs'
+                : 'text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-100'
+            }`}
+          >
+            <Award className="w-3.5 h-3.5" />
+            <span>Accomplissements</span>
+          </button>
+        </div>
+      </div>
+
+      {settingsTab === 'achievements' ? (
+        <div className="space-y-6">
+          {/* Automatic Engagement Badges (earned & locked with progress) */}
+          <div className="space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-xs font-semibold text-stone-800 dark:text-stone-200 inline-flex items-center gap-1.5">
+                <Sparkles className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
+                <span>Badges d’engagement</span>
+              </p>
+              <span className="text-xs text-stone-500 dark:text-stone-400 tabular-nums">
+                {earnedEngagement.size}/{ENGAGEMENT_BADGE_DEFINITIONS.length} obtenus
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {ENGAGEMENT_BADGE_DEFINITIONS.map((def) => {
+                const unlocked = earnedEngagement.has(def.id);
+                const progressText = getEngagementProgressLabel(def.id, engagementStats);
+                return (
+                  <div
+                    key={def.id}
+                    className={`rounded-lg border p-4 flex flex-col justify-between gap-2.5 ${
+                      unlocked
+                        ? 'border-stone-300 dark:border-stone-700 bg-[#FBF9F5] dark:bg-stone-900'
+                        : 'border-stone-200/80 dark:border-stone-800 bg-stone-50/70 dark:bg-stone-950/60 opacity-85'
+                    }`}
+                  >
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <EngagementBadgeChip badgeId={def.id} iconOnly />
+                          <span className="text-sm font-medium text-stone-900 dark:text-stone-100 truncate">
+                            {def.label}
+                          </span>
+                        </div>
+                        <span
+                          className={`text-[11px] font-semibold whitespace-nowrap ${
+                            unlocked
+                              ? 'text-emerald-700 dark:text-emerald-400'
+                              : 'text-stone-500 dark:text-stone-400'
+                          }`}
+                        >
+                          {unlocked ? 'Obtenu' : 'À débloquer'}
+                        </span>
+                      </div>
+                      <p className="text-xs text-stone-600 dark:text-stone-400 leading-relaxed">
+                        {def.description}
+                      </p>
+                    </div>
+                    <div className="pt-2 border-t border-stone-200/70 dark:border-stone-800 flex items-center justify-between gap-2 text-[11px] text-stone-500 dark:text-stone-400 tabular-nums">
+                      <span>{def.criteriaLabel}</span>
+                      <span className="font-medium text-stone-700 dark:text-stone-300">
+                        {progressText}
+                      </span>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Editorial Distinctions */}
+          <div className="space-y-3 pt-4 border-t border-stone-200 dark:border-stone-800">
+            <p className="text-xs font-semibold text-stone-800 dark:text-stone-200">
+              Distinctions de la maison (attribuées par l’équipe)
+            </p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {MEMBER_BADGE_DEFINITIONS.map((def) => {
+                const unlocked =
+                  manualBadges.includes(def.id) ||
+                  (def.id === 'administrateur' && isUserAdmin);
+                return (
+                  <div
+                    key={def.id}
+                    className={`rounded-lg border p-3.5 flex items-start gap-3 ${
+                      unlocked
+                        ? 'border-stone-300 dark:border-stone-700 bg-[#FBF9F5] dark:bg-stone-900'
+                        : 'border-stone-200/80 dark:border-stone-800 bg-stone-50/60 dark:bg-stone-950/60 opacity-75'
+                    }`}
+                  >
+                    <ProfileBadgeChip badgeId={def.id} iconOnly />
+                    <div className="min-w-0 flex-1 space-y-0.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-sm font-medium text-stone-900 dark:text-stone-100 truncate">
+                          {def.label}
+                        </span>
+                        {unlocked ? (
+                          <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 dark:text-emerald-400 whitespace-nowrap">
+                            <Check className="w-3 h-3" />
+                            <span>Obtenu</span>
+                          </span>
+                        ) : (
+                          <span className="text-[11px] text-stone-500 dark:text-stone-400 whitespace-nowrap">
+                            Non obtenu
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-xs text-stone-600 dark:text-stone-400 leading-relaxed">
+                        {def.description}
+                      </p>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      ) : (
+        <form onSubmit={handleSaveProfile} className="space-y-5">
+          {onToggleTheme && (
+            <div className="p-4 bg-[#FBF9F5] dark:bg-stone-900 border border-stone-200 dark:border-stone-800 rounded-md flex items-center justify-between gap-3">
+              <div>
+                <p className="text-xs font-semibold text-stone-800 dark:text-stone-200">
+                  Apparence de l’application
+                </p>
+                <p className="text-xs text-stone-500 dark:text-stone-400">
+                  {themeMode === 'dark' ? 'Thème sombre activé' : 'Thème clair activé'}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={onToggleTheme}
+                aria-pressed={themeMode === 'dark'}
+                className="min-h-[38px] px-3.5 py-1.5 rounded-md border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-800 text-xs font-medium text-stone-800 dark:text-amber-300 inline-flex items-center gap-2 whitespace-nowrap hover:border-[#1B365D]"
+              >
+                {themeMode === 'dark' ? (
+                  <>
+                    <Sun className="w-4 h-4" />
+                    <span>Passer en clair</span>
+                  </>
+                ) : (
+                  <>
+                    <Moon className="w-4 h-4" />
+                    <span>Passer en sombre</span>
+                  </>
+                )}
+              </button>
+            </div>
+          )}
         {/* Profile Photo Uploader */}
         <div className="p-4 bg-[#FBF9F5] dark:bg-stone-900 border border-stone-200 dark:border-stone-800 rounded-md flex flex-col sm:flex-row sm:items-center gap-4">
           {safeAvatarUrl && !avatarPreviewFailed ? (
@@ -627,6 +833,7 @@ export function ProfileSettingsPanel({
           {savingProfile ? 'Enregistrement…' : 'Enregistrer mon profil'}
         </button>
       </form>
+      )}
     </section>
   );
 }

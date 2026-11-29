@@ -17,6 +17,7 @@ export type StorySignatureFilter = 'all' | 'named' | 'anonymous';
 export type StoryOriginFilter = 'all' | 'hors-salon' | 'salons-publics';
 export type StoryNovelGenreFilter = 'all' | NovelGenre;
 export type StorySeriesStatusFilter = 'all' | 'en-cours' | 'termine';
+export type StoryTimeframeFilter = 'all' | 'week' | 'month';
 export type StorySearchScope = 'all' | 'title' | 'content' | 'author' | 'salon';
 
 export interface StoryFilterState {
@@ -26,6 +27,7 @@ export interface StoryFilterState {
   seriesStatus: StorySeriesStatusFilter;
   duration: StoryDurationFilter;
   signature: StorySignatureFilter;
+  timeframe: StoryTimeframeFilter;
   theme: 'all' | StoryThemeId;
   origin: StoryOriginFilter;
   search: string;
@@ -44,6 +46,7 @@ export function createDefaultStoryFilterState(
     seriesStatus: 'all',
     duration: 'all',
     signature: 'all',
+    timeframe: 'all',
     theme: 'all',
     origin: 'all',
     search: '',
@@ -59,6 +62,7 @@ export function countActiveStoryFilters(state: StoryFilterState): number {
   if (state.seriesStatus !== 'all') count += 1;
   if (state.duration !== 'all') count += 1;
   if (state.signature !== 'all') count += 1;
+  if (state.timeframe !== 'all') count += 1;
   if (state.theme !== 'all') count += 1;
   if (state.origin !== 'all') count += 1;
   if (state.searchScope !== 'all') count += 1;
@@ -601,10 +605,22 @@ export function sortStories(
 export function filterAndSortStories(stories: Story[], state: StoryFilterState): Story[] {
   const hasSearch = state.search.trim().length > 0;
   const relevanceScores = hasSearch ? new WeakMap<Story, number>() : undefined;
+  const nowMs = Date.now();
+  const timeframeCutoffMs =
+    state.timeframe === 'week'
+      ? nowMs - 7 * 24 * 60 * 60 * 1000
+      : state.timeframe === 'month'
+        ? nowMs - 30 * 24 * 60 * 60 * 1000
+        : 0;
 
   const filtered = stories.filter((story) => {
     const fmt: StoryFormat = story.storyFormat ?? 'confession';
     if (state.format !== 'all' && fmt !== state.format) return false;
+
+    if (timeframeCutoffMs > 0) {
+      const ts = getStoryTimestampMs(story);
+      if (!ts || ts < timeframeCutoffMs) return false;
+    }
 
     if (state.novelGenre !== 'all') {
       if (fmt !== 'roman') return false;

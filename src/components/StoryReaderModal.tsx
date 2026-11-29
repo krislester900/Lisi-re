@@ -50,6 +50,7 @@ import { checkNovelPlagiarism } from '../lib/plagiarismCheck';
 import { isModerationAdminEmail } from '../lib/moderationLabels';
 import { MatureContentBadge } from './MatureContentBadge';
 import { AudioListeningScreen } from './AudioListeningScreen';
+import { AudioReadingSetupModal } from './AudioReadingSetupModal';
 import {
   AudioDescriptionContext,
   ReadingAudioDescriptionBar,
@@ -59,7 +60,6 @@ import { ReadingMusicPanel, useReadingAudioEngine } from './ReadingMusicPanel';
 import type { ReportDraft } from './ReportModal';
 import { RoleBadgesRow } from './RoleBadge';
 import { NovelCoverArt } from './NovelCoverArt';
-import { StoryFormatKicker } from './StoryFormatKicker';
 import {
   addStoryChapter,
   addStoryEcho,
@@ -258,6 +258,8 @@ export function StoryReaderModal({
   const storyParagraphsRef = React.useRef<HTMLDivElement | null>(null);
   const [showMusicPanel, setShowMusicPanel] = useState(false);
   const [showAudioDescriptionPanel, setShowAudioDescriptionPanel] = useState(false);
+  const [showAudioSetupModal, setShowAudioSetupModal] = useState(false);
+  const [audioSetupDefaultCar, setAudioSetupDefaultCar] = useState(false);
   const [showAudioScreen, setShowAudioScreen] = useState(false);
   const [paragraphFocusMode, setParagraphFocusMode] = useState(false);
   const [focusedParagraphIdx, setFocusedParagraphIdx] = useState<number | null>(null);
@@ -619,7 +621,9 @@ export function StoryReaderModal({
     if (!story) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        if (showSharePanel) {
+        if (showAudioSetupModal) {
+          setShowAudioSetupModal(false);
+        } else if (showSharePanel) {
           setShowSharePanel(false);
         } else if (pendingSelection) {
           window.getSelection()?.removeAllRanges();
@@ -643,6 +647,7 @@ export function StoryReaderModal({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [
     story,
+    showAudioSetupModal,
     showSharePanel,
     zenMode,
     showMusicPanel,
@@ -1451,7 +1456,7 @@ export function StoryReaderModal({
         className={`overflow-hidden flex flex-col transition-all duration-200 motion-reduce:transition-none ${
           zenMode
             ? `relative w-full h-full max-w-none border-0 rounded-none ${zenSurfaceClass}`
-            : 'relative bg-[#FBF9F5] dark:bg-stone-950 w-full max-w-4xl h-[100dvh] sm:h-auto sm:max-h-[92vh] border-0 sm:border sm:border-stone-300 dark:sm:border-stone-800 sm:rounded-lg my-auto'
+            : 'relative bg-[#FBF9F5] dark:bg-stone-950 w-full max-w-4xl h-[100dvh] sm:h-auto sm:max-h-[92vh] border-0 sm:border sm:border-stone-200 dark:sm:border-stone-800 sm:rounded-2xl shadow-2xl my-auto'
         }`}
       >
         {audioController.renderHiddenStreams()}
@@ -1486,56 +1491,26 @@ export function StoryReaderModal({
             <header
               className={`border-b px-3 sm:px-6 pt-[max(0.625rem,env(safe-area-inset-top))] pb-2.5 flex items-center justify-between gap-2 backdrop-blur-sm shrink-0 ${zenControlBarClass}`}
             >
-              <div className="min-w-0 flex-1 flex items-center gap-1.5 sm:gap-2 overflow-hidden">
-                <span className="hidden sm:inline text-[11px] uppercase tracking-widest opacity-65 whitespace-nowrap shrink-0">
-                  Mode lecture zen
-                </span>
-                <span className="hidden sm:inline opacity-35 shrink-0" aria-hidden="true">·</span>
-                <span
-                  className={`min-w-0 inline-flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wider ${
-                    zenTheme === 'night'
-                      ? 'text-amber-200/90'
-                      : isRoman
-                        ? 'text-[#1B365D]'
-                        : 'text-[#9A3B29]'
-                  }`}
-                >
-                  {isRoman ? (
-                    <BookOpen className="w-3 h-3 shrink-0" />
-                  ) : (
-                    <Feather className="w-3 h-3 shrink-0" />
-                  )}
-                  {isRoman ? (
-                    <>
-                      <span className="sm:hidden truncate">Roman</span>
-                      <span className="hidden sm:inline whitespace-nowrap">Roman à chapitres</span>
-                    </>
-                  ) : (
-                    <span className="truncate">Confession</span>
-                  )}
-                </span>
+              <div className="min-w-0 flex-1 flex items-center gap-2 overflow-hidden">
                 {isRoman && totalChapters > 1 && (
-                  <>
-                    <span className="opacity-35 shrink-0" aria-hidden="true">·</span>
-                    <span className="text-[11px] opacity-75 tabular-nums whitespace-nowrap shrink-0">
-                      Ch. {activeChapterIdx + 1}/{totalChapters}
-                    </span>
-                  </>
+                  <span className="text-[11px] opacity-75 tabular-nums whitespace-nowrap shrink-0">
+                    Ch. {activeChapterIdx + 1}/{totalChapters}
+                  </span>
+                )}
+                {isRoman && totalChapters > 1 && currentStoryQuotes.length > 0 && (
+                  <span className="opacity-35 shrink-0" aria-hidden="true">·</span>
                 )}
                 {currentStoryQuotes.length > 0 && (
-                  <>
-                    <span className="opacity-35 hidden sm:inline shrink-0" aria-hidden="true">·</span>
-                    <button
-                      type="button"
-                      onClick={() => setShowStoryQuotesDrawer((prev) => !prev)}
-                      className="hidden sm:inline-flex items-center gap-1 text-[11px] opacity-85 hover:opacity-100 underline underline-offset-2 whitespace-nowrap tabular-nums shrink-0"
-                    >
-                      <Highlighter className="w-3 h-3" />
-                      <span>
-                        {currentStoryQuotes.length} citation{currentStoryQuotes.length > 1 ? 's' : ''}
-                      </span>
-                    </button>
-                  </>
+                  <button
+                    type="button"
+                    onClick={() => setShowStoryQuotesDrawer((prev) => !prev)}
+                    className="inline-flex items-center gap-1 text-[11px] opacity-85 hover:opacity-100 underline underline-offset-2 whitespace-nowrap tabular-nums shrink-0"
+                  >
+                    <Highlighter className="w-3 h-3" />
+                    <span>
+                      {currentStoryQuotes.length} citation{currentStoryQuotes.length > 1 ? 's' : ''}
+                    </span>
+                  </button>
                 )}
               </div>
 
@@ -1618,9 +1593,14 @@ export function StoryReaderModal({
                 <button
                   type="button"
                   onClick={() => {
-                    setShowAudioDescriptionPanel((prev) => !prev);
                     setShowMusicPanel(false);
                     setShowZenAppearance(false);
+                    if (audioDescController.isPlaying) {
+                      setShowAudioDescriptionPanel((prev) => !prev);
+                    } else {
+                      setAudioSetupDefaultCar(false);
+                      setShowAudioSetupModal(true);
+                    }
                   }}
                   aria-label="Lecture audio, voix et audiodescription"
                   aria-expanded={showAudioDescriptionPanel}
@@ -1798,6 +1778,10 @@ export function StoryReaderModal({
                   controller={audioDescController}
                   paragraphFocusMode={paragraphFocusMode}
                   onToggleParagraphFocusMode={() => setParagraphFocusMode((p) => !p)}
+                  onOpenSetup={() => {
+                    setAudioSetupDefaultCar(false);
+                    setShowAudioSetupModal(true);
+                  }}
                   onOpenListeningScreen={() => {
                     setShowAudioDescriptionPanel(false);
                     setShowAudioScreen(true);
@@ -1811,9 +1795,9 @@ export function StoryReaderModal({
           </>
         ) : (
           <>
-            <div className="px-4 sm:px-6 pt-[max(0.75rem,env(safe-area-inset-top))] pb-3 sm:py-3.5 border-b border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 space-y-2 shrink-0">
+            <div className="px-4 sm:px-6 pt-[max(0.75rem,env(safe-area-inset-top))] pb-3 border-b border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 shrink-0">
               <div className="flex items-center justify-between gap-2">
-                <div className="min-w-0 flex-1 overflow-hidden">
+                <div className="min-w-0 flex-1 flex items-center gap-2 overflow-hidden">
                   {hasOriginSalon ? (
                     <button
                       type="button"
@@ -1836,12 +1820,6 @@ export function StoryReaderModal({
                     >
                       <span className="truncate">{originSalonLabel}</span>
                       <ArrowUpRight className="w-3 h-3 shrink-0 opacity-80 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform" />
-                      <span
-                        role="tooltip"
-                        className="pointer-events-none opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity duration-150 hidden sm:block absolute left-0 top-full mt-1.5 z-30 whitespace-nowrap rounded bg-stone-900 px-2.5 py-1 text-[11px] font-normal text-[#FBF9F5] shadow-md"
-                      >
-                        Salon d’origine · Cliquer pour y entrer
-                      </span>
                     </button>
                   ) : onOpenPeleMele ? (
                     <button
@@ -1855,18 +1833,18 @@ export function StoryReaderModal({
                     >
                       <span className="truncate">{originSalonLabel}</span>
                       <ArrowUpRight className="w-3 h-3 shrink-0 opacity-75" />
-                      <span
-                        role="tooltip"
-                        className="pointer-events-none opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity duration-150 hidden sm:block absolute left-0 top-full mt-1.5 z-30 whitespace-nowrap rounded bg-stone-900 px-2.5 py-1 text-[11px] font-normal text-[#FBF9F5] shadow-md"
-                      >
-                        Hors salon · Voir Histoires pêle-mêle
-                      </span>
                     </button>
                   ) : (
                     <span className="inline-flex items-center px-2.5 py-1 rounded border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 text-[#1B365D] dark:text-amber-300 text-[11px] font-medium truncate max-w-full">
                       {originSalonLabel}
                     </span>
                   )}
+                  {(story.customSalonVisibility === 'private' || story.visibility === 'private') && (
+                    <span className="hidden sm:inline text-[11px] text-[#1E3A8A] dark:text-amber-300 font-medium whitespace-nowrap shrink-0">
+                      {story.customSalonVisibility === 'private' ? 'Salon privé' : 'Brouillon'}
+                    </span>
+                  )}
+                  <MatureContentBadge minAge={story.minAge} isMature={story.isMature} />
                 </div>
 
                 <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
@@ -1899,27 +1877,6 @@ export function StoryReaderModal({
                       )}
                     </button>
                   )}
-                  {!isReadingBlocked && (
-                    <button
-                      type="button"
-                      onClick={() => setShowAudioDescriptionPanel((prev) => !prev)}
-                      aria-label="Lecture audio, voix et audiodescription"
-                      aria-expanded={showAudioDescriptionPanel}
-                      className={`min-h-[38px] px-2.5 sm:px-3 py-1.5 rounded-md border text-xs font-medium inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
-                        showAudioDescriptionPanel || audioDescController.isPlaying
-                          ? 'border-[#1B365D] bg-[#1B365D] text-white'
-                          : 'border-stone-200 dark:border-stone-700 bg-[#FBF9F5] dark:bg-stone-800 text-stone-700 dark:text-stone-200 hover:text-stone-900 dark:hover:text-white hover:border-stone-400'
-                      }`}
-                    >
-                      {audioDescController.isPlaying ? (
-                        <AudioLines className="w-3.5 h-3.5" />
-                      ) : (
-                        <Headphones className="w-3.5 h-3.5" />
-                      )}
-                      <span className="hidden md:inline">Lecture audio</span>
-                    </button>
-                  )}
-
                   <button
                     type="button"
                     onClick={() => setShowMusicPanel((prev) => !prev)}
@@ -1942,25 +1899,6 @@ export function StoryReaderModal({
                         : 'Musique'}
                     </span>
                   </button>
-                  {canSharePublicLink && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (onShareStory) onShareStory(story);
-                        else setShowSharePanel((prev) => !prev);
-                      }}
-                      aria-label="Partager ce récit"
-                      aria-expanded={onShareStory ? undefined : showSharePanel}
-                      className={`min-h-[38px] px-2.5 sm:px-3 py-1.5 rounded-md border text-xs font-medium inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
-                        showSharePanel
-                          ? 'border-[#1B365D] bg-[#1B365D] text-white'
-                          : 'border-stone-200 dark:border-stone-700 bg-[#FBF9F5] dark:bg-stone-800 text-stone-700 dark:text-stone-200 hover:text-stone-900 dark:hover:text-white hover:border-stone-400'
-                      }`}
-                    >
-                      <Share2 className="w-3.5 h-3.5" />
-                      <span className="hidden sm:inline">Partager</span>
-                    </button>
-                  )}
                   {!isReadingBlocked && (
                     <button
                       type="button"
@@ -1970,8 +1908,7 @@ export function StoryReaderModal({
                       className="min-h-[38px] px-2.5 sm:px-3 py-1.5 rounded-md border border-[#1B365D]/35 dark:border-amber-400/40 bg-[#F3F6FA] dark:bg-stone-800 text-xs font-medium text-[#1B365D] dark:text-amber-300 hover:bg-[#1B365D] hover:text-white dark:hover:bg-amber-600 dark:hover:text-white inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
                     >
                       <Maximize2 className="w-3.5 h-3.5" />
-                      <span className="sm:hidden">Zen</span>
-                      <span className="hidden sm:inline">Mode lecture zen</span>
+                      <span>Zen</span>
                     </button>
                   )}
                   <button
@@ -1983,38 +1920,6 @@ export function StoryReaderModal({
                     <X className="w-5 h-5" />
                   </button>
                 </div>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-stone-500 dark:text-stone-400">
-                <StoryFormatKicker story={story} showDetails={true} />
-                {isRoman && totalChapters > 1 && (
-                  <>
-                    <span aria-hidden="true">·</span>
-                    <span className="tabular-nums text-stone-700 dark:text-stone-300 font-medium">
-                      Chap. {activeChapterIdx + 1}/{totalChapters}
-                    </span>
-                  </>
-                )}
-                <span aria-hidden="true">·</span>
-                <span className="whitespace-nowrap tabular-nums">{displayedMinutes} min de lecture</span>
-                <span aria-hidden="true">·</span>
-                <span className="whitespace-nowrap tabular-nums text-[#1B365D] dark:text-amber-300 font-medium">
-                  {roundedScrollProgress} % lu
-                </span>
-                {story.customSalonVisibility === 'private' ? (
-                  <>
-                    <span aria-hidden="true">·</span>
-                    <span className="text-[#1E3A8A] dark:text-amber-300">Salon privé</span>
-                  </>
-                ) : (
-                  story.visibility === 'private' && (
-                    <>
-                      <span aria-hidden="true">·</span>
-                      <span className="text-[#1E3A8A] dark:text-amber-300">Brouillon privé</span>
-                    </>
-                  )
-                )}
-                <MatureContentBadge minAge={story.minAge} isMature={story.isMature} />
               </div>
             </div>
 
@@ -2042,20 +1947,12 @@ export function StoryReaderModal({
         >
           <article className={zenMode ? 'max-w-[62ch] mx-auto' : 'max-w-prose mx-auto'}>
             {(() => {
-              const readingOriginLabel =
-                story.customSalonName ||
-                (story.storyScope === 'pelemele' && !story.customSalonId
-                  ? 'Hors salon · Pêle-mêle'
-                  : THEME_MAP[story.theme]?.salonName);
-
-              const categoryBanner = (
+              const categoryBanner = !zenMode ? (
                 <div
                   className={`flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] uppercase tracking-widest font-semibold ${
-                    zenMode && zenTheme === 'night'
-                      ? 'text-amber-300/90'
-                      : isRoman
-                        ? 'text-[#1B365D] dark:text-[#93B4E2]'
-                        : 'text-[#9A3B29] dark:text-[#E59887]'
+                    isRoman
+                      ? 'text-[#1B365D] dark:text-[#93B4E2]'
+                      : 'text-[#9A3B29] dark:text-[#E59887]'
                   }`}
                 >
                   <span className="inline-flex items-center gap-1.5">
@@ -2064,60 +1961,36 @@ export function StoryReaderModal({
                     ) : (
                       <Feather className="w-3.5 h-3.5 shrink-0" />
                     )}
-                    <span>
-                      Catégorie · {isRoman ? 'Roman à chapitres' : 'Confession'}
-                    </span>
+                    <span>{isRoman ? 'Roman' : 'Confession'}</span>
                   </span>
                   {isRoman && story.novelGenre && (
                     <>
                       <span aria-hidden="true" className="opacity-45">
                         ·
                       </span>
-                      <span
-                        className={
-                          zenMode && zenTheme === 'night'
-                            ? 'text-stone-300'
-                            : 'text-stone-700 dark:text-stone-300'
-                        }
-                      >
+                      <span className="text-stone-700 dark:text-stone-300">
                         {NOVEL_GENRE_LABELS[story.novelGenre]}
                       </span>
                     </>
                   )}
-                  {isRoman ? (
+                  {isRoman && totalChapters > 1 && (
                     <>
                       <span aria-hidden="true" className="opacity-45">
                         ·
                       </span>
-                      <span
-                        className={`tabular-nums ${
-                          zenMode && zenTheme === 'night'
-                            ? 'text-stone-300'
-                            : 'text-stone-600 dark:text-stone-400'
-                        }`}
-                      >
-                        Chapitre {activeChapterIdx + 1} sur {totalChapters}
-                      </span>
-                    </>
-                  ) : (
-                    <>
-                      <span aria-hidden="true" className="opacity-45">
-                        ·
-                      </span>
-                      <span
-                        className={
-                          zenMode && zenTheme === 'night'
-                            ? 'text-stone-300'
-                            : 'text-stone-600 dark:text-stone-400'
-                        }
-                      >
-                        Texte unique
-                        {readingOriginLabel ? ` · ${readingOriginLabel}` : ''}
+                      <span className="tabular-nums text-stone-600 dark:text-stone-400">
+                        Ch. {activeChapterIdx + 1}/{totalChapters}
                       </span>
                     </>
                   )}
+                  <span aria-hidden="true" className="opacity-45">
+                    ·
+                  </span>
+                  <span className="tabular-nums text-stone-500 dark:text-stone-400 font-normal normal-case tracking-normal">
+                    {displayedMinutes} min
+                  </span>
                 </div>
-              );
+              ) : null;
 
               if (!zenMode && isRoman) {
                 return (
@@ -2133,7 +2006,7 @@ export function StoryReaderModal({
                       {categoryBanner}
                       {story.promptQuestion && (
                         <p className="text-xs text-stone-500 dark:text-stone-400 italic">
-                          En réponse au fil : « {story.promptQuestion} »
+                          « {story.promptQuestion} »
                         </p>
                       )}
                       <h1
@@ -2143,21 +2016,17 @@ export function StoryReaderModal({
                       >
                         {story.title}
                       </h1>
-                      <p className="text-xs text-stone-500 dark:text-stone-400 tabular-nums">
-                        {SERIES_STATUS_LABELS[story.seriesStatus ?? 'en-cours']} ·{' '}
-                        {RELEASE_CADENCE_LABELS[story.releaseCadence ?? 'hebdomadaire']}
-                      </p>
                     </div>
                   </div>
                 );
               }
 
               return (
-                <div className={zenMode ? 'mb-8 sm:mb-10 space-y-3' : 'mb-4 space-y-2.5'}>
+                <div className={zenMode ? 'mb-8 sm:mb-10' : 'mb-4 space-y-2'}>
                   {categoryBanner}
                   {!zenMode && story.promptQuestion && (
                     <p className="text-xs text-stone-500 dark:text-stone-400 italic">
-                      En réponse au fil : « {story.promptQuestion} »
+                      « {story.promptQuestion} »
                     </p>
                   )}
 
@@ -2227,6 +2096,7 @@ export function StoryReaderModal({
                           }
                           engagementBadges={engagementByAuthor.get(story.authorId)?.badges}
                           compact
+                          iconOnly
                         />
                         {!isAuthor && (
                           <button
@@ -2370,79 +2240,77 @@ export function StoryReaderModal({
                   </div>
                 )}
 
-                {/* Quick Zen Reading, Audio Description & Focus Animation Bar */}
+                {/* Audio Description, Listening Screen & Focus Animation Bar */}
                 {!isReadingBlocked && (
                   <div className="space-y-2.5">
-                    <div className="flex flex-wrap items-center justify-between gap-2.5 bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 rounded-md px-3.5 py-2.5">
-                      <div className="flex items-center gap-2 text-xs text-stone-600 dark:text-stone-400">
-                        <Maximize2 className="w-3.5 h-3.5 text-[#1B365D] dark:text-amber-300 shrink-0" />
-                        <span>Lire au calme, écouter en voiture ou animer le fil</span>
-                      </div>
-                      <div className="flex flex-wrap items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setParagraphFocusMode((prev) => !prev)}
+                        aria-pressed={paragraphFocusMode}
+                        className={`min-h-[34px] px-2.5 py-1 rounded-md border text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap transition-colors ${
+                          paragraphFocusMode
+                            ? 'border-[#1B365D] dark:border-amber-400 bg-[#F3F6FA] dark:bg-stone-800 text-[#1B365D] dark:text-amber-300'
+                            : 'border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 text-stone-700 dark:text-stone-300 hover:border-[#1B365D]'
+                        }`}
+                      >
+                        <Eye className="w-3.5 h-3.5" />
+                        <span>Focus</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (audioDescController.isPlaying) {
+                            setShowAudioDescriptionPanel((prev) => !prev);
+                          } else {
+                            setAudioSetupDefaultCar(false);
+                            setShowAudioSetupModal(true);
+                          }
+                        }}
+                        aria-expanded={showAudioDescriptionPanel}
+                        className={`min-h-[34px] px-2.5 py-1 rounded-md border text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap transition-colors ${
+                          showAudioDescriptionPanel || audioDescController.isPlaying
+                            ? 'border-[#1B365D] dark:border-amber-500 bg-[#1B365D] dark:bg-amber-600 text-white'
+                            : 'border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 text-stone-800 dark:text-stone-200 hover:border-[#1B365D] hover:text-[#1B365D]'
+                        }`}
+                      >
+                        <Headphones className="w-3.5 h-3.5" />
+                        <span>
+                          {audioDescController.isPlaying ? 'Audio actif' : 'Lecture audio'}
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (audioDescController.isPlaying) {
+                            setShowAudioScreen(true);
+                          } else {
+                            setAudioSetupDefaultCar(true);
+                            setShowAudioSetupModal(true);
+                          }
+                        }}
+                        className="min-h-[34px] px-2.5 py-1 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 text-xs font-medium text-stone-800 dark:text-stone-200 hover:border-[#1B365D] hover:text-[#1B365D] inline-flex items-center gap-1.5 whitespace-nowrap transition-colors"
+                      >
+                        <CarFront className="w-3.5 h-3.5" />
+                        <span>Écoute</span>
+                      </button>
+                      {authorPinnedMusic && !audioController.isPlaying && (
                         <button
                           type="button"
-                          onClick={() => setParagraphFocusMode((prev) => !prev)}
-                          aria-pressed={paragraphFocusMode}
-                          className={`min-h-[32px] px-2.5 py-1 rounded border text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap transition-colors ${
-                            paragraphFocusMode
-                              ? 'border-[#1B365D] dark:border-amber-400 bg-[#F3F6FA] dark:bg-stone-800 text-[#1B365D] dark:text-amber-300'
-                              : 'border-stone-200 dark:border-stone-700 bg-[#FBF9F5] dark:bg-stone-950 text-stone-700 dark:text-stone-300 hover:border-[#1B365D]'
-                          }`}
+                          onClick={() =>
+                            void audioController.playAuthorMusic(
+                              authorPinnedMusic,
+                              publicAuthorLabel
+                            )
+                          }
+                          className="min-h-[34px] px-2.5 py-1 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 text-xs font-medium text-stone-800 dark:text-stone-200 hover:border-[#1B365D] hover:text-[#1B365D] inline-flex items-center gap-1.5 whitespace-nowrap"
                         >
-                          <Eye className="w-3 h-3" />
-                          <span>Focus animé</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setShowAudioDescriptionPanel((prev) => !prev)}
-                          aria-expanded={showAudioDescriptionPanel}
-                          className={`min-h-[32px] px-2.5 py-1 rounded border text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap transition-colors ${
-                            showAudioDescriptionPanel || audioDescController.isPlaying
-                              ? 'border-[#1B365D] dark:border-amber-500 bg-[#1B365D] dark:bg-amber-600 text-white'
-                              : 'border-stone-200 dark:border-stone-700 bg-[#FBF9F5] dark:bg-stone-950 text-stone-800 dark:text-stone-200 hover:border-[#1B365D] hover:text-[#1B365D]'
-                          }`}
-                        >
-                          <Headphones className="w-3.5 h-3.5" />
-                          <span>
-                            {audioDescController.isPlaying
-                              ? 'Lecture audio active'
-                              : 'Lecture audio'}
+                          <Play className="w-3 h-3 fill-current" />
+                          <span className="max-w-[140px] truncate">
+                            {authorPinnedMusic.title}
                           </span>
                         </button>
-                        <button
-                          type="button"
-                          onClick={() => setShowAudioScreen(true)}
-                          className="min-h-[32px] px-2.5 py-1 rounded border border-stone-200 dark:border-stone-700 bg-[#FBF9F5] dark:bg-stone-950 text-xs font-medium text-stone-800 dark:text-stone-200 hover:border-[#1B365D] hover:text-[#1B365D] inline-flex items-center gap-1.5 whitespace-nowrap transition-colors"
-                        >
-                          <CarFront className="w-3.5 h-3.5" />
-                          <span>Écran d’écoute</span>
-                        </button>
-                        {authorPinnedMusic && !audioController.isPlaying && (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              void audioController.playAuthorMusic(
-                                authorPinnedMusic,
-                                publicAuthorLabel
-                              )
-                            }
-                            className="min-h-[32px] px-2.5 py-1 rounded border border-stone-200 dark:border-stone-700 bg-[#FBF9F5] dark:bg-stone-950 text-xs font-medium text-stone-800 dark:text-stone-200 hover:border-[#1B365D] hover:text-[#1B365D] inline-flex items-center gap-1.5 whitespace-nowrap"
-                          >
-                            <Play className="w-3 h-3 fill-current" />
-                            <span className="max-w-[160px] truncate">
-                              Son : {authorPinnedMusic.title}
-                            </span>
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          onClick={() => setZenMode(true)}
-                          className="min-h-[32px] px-3 py-1 rounded bg-[#1B365D] dark:bg-amber-600 text-white hover:bg-[#132744] dark:hover:bg-amber-500 text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap"
-                        >
-                          <Maximize2 className="w-3 h-3" />
-                          <span>Mode lecture zen</span>
-                        </button>
-                      </div>
+                      )}
                     </div>
 
                     {showAudioDescriptionPanel && (
@@ -2450,6 +2318,10 @@ export function StoryReaderModal({
                         controller={audioDescController}
                         paragraphFocusMode={paragraphFocusMode}
                         onToggleParagraphFocusMode={() => setParagraphFocusMode((p) => !p)}
+                        onOpenSetup={() => {
+                          setAudioSetupDefaultCar(false);
+                          setShowAudioSetupModal(true);
+                        }}
                         onOpenListeningScreen={() => {
                           setShowAudioDescriptionPanel(false);
                           setShowAudioScreen(true);
@@ -2460,15 +2332,8 @@ export function StoryReaderModal({
                   </div>
                 )}
 
-                {/* Highlighting Guide & Saved Quotes Summary for this Story */}
-                <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-stone-600 dark:text-stone-400 px-1">
-                  <span className="inline-flex items-center gap-1.5">
-                    <Highlighter className="w-3.5 h-3.5 text-amber-700 dark:text-amber-400 shrink-0" />
-                    <span>
-                      Sélectionnez un passage dans le récit pour le surligner et l’ajouter à vos citations favorites.
-                    </span>
-                  </span>
-                  {currentStoryQuotes.length > 0 && (
+                {currentStoryQuotes.length > 0 && (
+                  <div className="flex items-center justify-end text-xs">
                     <button
                       type="button"
                       onClick={() => setShowStoryQuotesDrawer((prev) => !prev)}
@@ -2476,12 +2341,11 @@ export function StoryReaderModal({
                     >
                       <Quote className="w-3.5 h-3.5" />
                       <span>
-                        {currentStoryQuotes.length} passage{currentStoryQuotes.length > 1 ? 's' : ''}{' '}
-                        surligné{currentStoryQuotes.length > 1 ? 's' : ''}
+                        {currentStoryQuotes.length} citation{currentStoryQuotes.length > 1 ? 's' : ''}
                       </span>
                     </button>
-                  )}
-                </div>
+                  </div>
+                )}
 
                 {showStoryQuotesDrawer && currentStoryQuotes.length > 0 && (
                   <div className="bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 rounded-md p-4 space-y-3">
@@ -3853,7 +3717,7 @@ export function StoryReaderModal({
         </div>
         {showSharePanel && canSharePublicLink && (
           <div
-            className="absolute inset-0 z-40 bg-stone-900/45 dark:bg-black/65 flex items-center justify-center p-4"
+            className="absolute inset-0 z-40 bg-stone-950/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-5"
             onClick={() => setShowSharePanel(false)}
           >
             <div
@@ -3861,102 +3725,130 @@ export function StoryReaderModal({
               aria-modal="true"
               aria-labelledby="share-story-dialog-title"
               onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-md rounded-lg border border-stone-300 dark:border-stone-700 bg-[#FBF9F5] dark:bg-stone-900 p-5 sm:p-6 shadow-xl space-y-5 text-stone-900 dark:text-stone-100"
+              className="w-full sm:max-w-md rounded-t-2xl sm:rounded-2xl border border-stone-200 dark:border-stone-800 bg-[#FBF9F5] dark:bg-[#171412] shadow-2xl overflow-hidden text-stone-900 dark:text-stone-100"
             >
-              <div className="flex items-start justify-between gap-3">
-                <div className="space-y-1 min-w-0">
-                  <p className="text-[11px] uppercase tracking-widest text-stone-500 dark:text-stone-400">
-                    Lien direct & réseaux
-                  </p>
-                  <h2
-                    id="share-story-dialog-title"
-                    className="font-display text-xl font-medium text-stone-900 dark:text-stone-100 leading-snug"
-                  >
-                    Partager « {story.title} »
-                  </h2>
-                  <p className="text-xs text-stone-500 dark:text-stone-400">
-                    {isAnonymousStory
-                      ? 'Auteur anonyme — le lien préserve strictement l’anonymat.'
-                      : `Par ${story.authorName}`}
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setShowSharePanel(false)}
-                  aria-label="Fermer la fenêtre de partage"
-                  className="min-h-[34px] min-w-[34px] inline-flex items-center justify-center rounded-md text-stone-500 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-100 hover:bg-stone-100 dark:hover:bg-stone-800 shrink-0"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-
-              <div className="space-y-2">
-                <label
-                  htmlFor="direct-story-share-url"
-                  className="block text-xs font-medium text-stone-700 dark:text-stone-300"
-                >
-                  Lien direct vers le récit
-                </label>
-                <div className="flex items-stretch gap-2">
-                  <input
-                    id="direct-story-share-url"
-                    type="text"
-                    readOnly
-                    value={directStoryUrl}
-                    onFocus={(e) => e.currentTarget.select()}
-                    className="flex-1 min-w-0 px-3 py-2 text-xs bg-white dark:bg-stone-950 border border-stone-300 dark:border-stone-700 rounded-md text-stone-800 dark:text-stone-100 select-all"
-                  />
+              <div className="px-5 py-4 border-b border-stone-200 dark:border-stone-800 bg-white dark:bg-[#141210] space-y-2.5">
+                <div
+                  aria-hidden="true"
+                  className="w-10 h-1 rounded-full bg-stone-300 dark:bg-stone-700 mx-auto sm:hidden"
+                />
+                <div className="flex items-start justify-between gap-3">
+                  <div className="space-y-0.5 min-w-0">
+                    <p className="text-[11px] uppercase tracking-widest text-stone-500 dark:text-stone-400">
+                      Lien direct &amp; réseaux
+                    </p>
+                    <h2
+                      id="share-story-dialog-title"
+                      className="font-display text-lg sm:text-xl font-medium text-stone-900 dark:text-stone-100 leading-snug"
+                    >
+                      Partager « {story.title} »
+                    </h2>
+                    <p className="text-xs text-stone-500 dark:text-stone-400">
+                      {isAnonymousStory
+                        ? 'Auteur anonyme — le lien préserve strictement l’anonymat.'
+                        : `Par ${story.authorName}`}
+                    </p>
+                  </div>
                   <button
                     type="button"
-                    onClick={() => void handleCopyDirectLink()}
-                    className="min-h-[38px] px-3.5 py-2 rounded-md bg-[#1B365D] dark:bg-amber-600 text-white text-xs font-medium hover:bg-[#132744] dark:hover:bg-amber-500 inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                    onClick={() => setShowSharePanel(false)}
+                    aria-label="Fermer la fenêtre de partage"
+                    className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-xl border border-stone-200 dark:border-stone-700 text-stone-500 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-100 hover:bg-stone-100 dark:hover:bg-stone-800 shrink-0"
                   >
-                    {shareLinkCopied ? (
-                      <>
-                        <Check className="w-3.5 h-3.5" />
-                        <span>Copié</span>
-                      </>
-                    ) : (
-                      <>
-                        <Copy className="w-3.5 h-3.5" />
-                        <span>Copier</span>
-                      </>
-                    )}
+                    <X className="w-4 h-4" />
                   </button>
                 </div>
               </div>
 
-              {canUseNativeShare && (
-                <button
-                  type="button"
-                  onClick={() => void handleNativeShare()}
-                  className="w-full min-h-[40px] px-4 py-2 rounded-md border border-[#1B365D] dark:border-amber-400 bg-[#F3F6FA] dark:bg-stone-800 text-[#1B365D] dark:text-amber-300 text-xs font-medium hover:bg-[#E7EEF7] dark:hover:bg-stone-700 inline-flex items-center justify-center gap-2"
-                >
-                  <Share2 className="w-4 h-4" />
-                  <span>Partager via les applications de l’appareil…</span>
-                </button>
-              )}
-
-              <div className="space-y-2">
-                <p className="text-xs font-medium text-stone-700 dark:text-stone-300">Partager sur un réseau</p>
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                  {socialShareTargets.map((target) => (
-                    <a
-                      key={target.id}
-                      href={target.href}
-                      target={target.isExternal ? '_blank' : undefined}
-                      rel={target.isExternal ? 'noopener noreferrer' : undefined}
-                      className="min-h-[38px] px-3 py-2 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-800 text-xs font-medium text-stone-800 dark:text-stone-200 hover:border-stone-400 inline-flex items-center justify-between gap-1.5"
+              <div className="p-5 sm:p-6 pb-[max(1.25rem,env(safe-area-inset-bottom))] space-y-5">
+                <div className="space-y-2">
+                  <label
+                    htmlFor="direct-story-share-url"
+                    className="block text-xs font-medium text-stone-700 dark:text-stone-300"
+                  >
+                    Lien direct vers le récit
+                  </label>
+                  <div className="flex items-stretch gap-2">
+                    <input
+                      id="direct-story-share-url"
+                      type="text"
+                      readOnly
+                      value={directStoryUrl}
+                      onFocus={(e) => e.currentTarget.select()}
+                      className="flex-1 min-w-0 px-3 py-2 text-xs bg-white dark:bg-stone-950 border border-stone-300 dark:border-stone-700 rounded-xl text-stone-800 dark:text-stone-100 select-all"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => void handleCopyDirectLink()}
+                      className="min-h-[40px] px-3.5 py-2 rounded-xl bg-[#1B365D] dark:bg-amber-600 text-white text-xs font-medium hover:bg-[#132744] dark:hover:bg-amber-500 inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
                     >
-                      <span>{target.label}</span>
-                      <ArrowUpRight className="w-3.5 h-3.5 text-stone-400" />
-                    </a>
-                  ))}
+                      {shareLinkCopied ? (
+                        <>
+                          <Check className="w-3.5 h-3.5" />
+                          <span>Copié</span>
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="w-3.5 h-3.5" />
+                          <span>Copier</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
+                </div>
+
+                {canUseNativeShare && (
+                  <button
+                    type="button"
+                    onClick={() => void handleNativeShare()}
+                    className="w-full min-h-[42px] px-4 py-2 rounded-xl border border-[#1B365D] dark:border-amber-400 bg-[#F3F6FA] dark:bg-stone-800 text-[#1B365D] dark:text-amber-300 text-xs font-medium hover:bg-[#E7EEF7] dark:hover:bg-stone-700 inline-flex items-center justify-center gap-2"
+                  >
+                    <Share2 className="w-4 h-4" />
+                    <span>Partager via les applications de l’appareil…</span>
+                  </button>
+                )}
+
+                <div className="space-y-2">
+                  <p className="text-xs font-medium text-stone-700 dark:text-stone-300">Partager sur un réseau</p>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                    {socialShareTargets.map((target) => (
+                      <a
+                        key={target.id}
+                        href={target.href}
+                        target={target.isExternal ? '_blank' : undefined}
+                        rel={target.isExternal ? 'noopener noreferrer' : undefined}
+                        className="min-h-[40px] px-3 py-2 rounded-xl border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-800 text-xs font-medium text-stone-800 dark:text-stone-200 hover:border-stone-400 inline-flex items-center justify-between gap-1.5"
+                      >
+                        <span>{target.label}</span>
+                        <ArrowUpRight className="w-3.5 h-3.5 text-stone-400" />
+                      </a>
+                    ))}
+                  </div>
                 </div>
               </div>
             </div>
           </div>
         )}
+
+        <AudioReadingSetupModal
+          open={showAudioSetupModal && !isReadingBlocked}
+          onClose={() => setShowAudioSetupModal(false)}
+          storyTitle={story.title}
+          controller={audioDescController}
+          paragraphFocusMode={paragraphFocusMode}
+          defaultOpenListeningScreen={audioSetupDefaultCar}
+          isUpdatingActiveSession={audioDescController.isPlaying}
+          onConfirmLaunch={({ openListeningScreen, paragraphFocus }) => {
+            setParagraphFocusMode(paragraphFocus);
+            setShowAudioSetupModal(false);
+            if (openListeningScreen) {
+              setShowAudioDescriptionPanel(false);
+              setShowAudioScreen(true);
+            } else {
+              setShowAudioDescriptionPanel(true);
+            }
+          }}
+        />
 
         {showAudioScreen && !isReadingBlocked && (
           <AudioListeningScreen
@@ -3968,6 +3860,8 @@ export function StoryReaderModal({
             totalChapters={totalChapters}
             chapterTitle={activeFollowupChapter?.title}
             controller={audioDescController}
+            paragraphFocusMode={paragraphFocusMode}
+            onChangeParagraphFocusMode={setParagraphFocusMode}
             onPrevChapter={() => setActiveChapterIdx((prev) => Math.max(0, prev - 1))}
             onNextChapter={() =>
               setActiveChapterIdx((prev) => Math.min(totalChapters - 1, prev + 1))

@@ -10,6 +10,7 @@ import {
   RotateCcw,
   SkipBack,
   SkipForward,
+  SlidersHorizontal,
   Square,
   Volume2,
   X,
@@ -122,7 +123,7 @@ interface SpeechChunk {
   text: string;
 }
 
-const SPEECH_RATES = [
+export const SPEECH_RATES = [
   { value: 0.85, label: '0,85×' },
   { value: 1, label: '1×' },
   { value: 1.15, label: '1,15×' },
@@ -412,6 +413,14 @@ export interface StoryAudioDescriptionController {
   playFromParagraph: (paragraphIdx: number) => void;
   stepParagraph: (delta: -1 | 1) => void;
   testVoice: (overrideProfileId?: VoiceProfileId) => void;
+  applyAndLaunch: (config: {
+    format: AudioReadingFormat;
+    voiceProfileId: VoiceProfileId;
+    selectedVoiceURI: string;
+    speechRate: number;
+    startPlayback: boolean;
+    keepPosition?: boolean;
+  }) => void;
 }
 
 export function useStoryAudioDescription(
@@ -968,6 +977,53 @@ export function useStoryAudioDescription(
     activeVoiceProfile,
   ]);
 
+  const applyAndLaunch = useCallback(
+    (config: {
+      format: AudioReadingFormat;
+      voiceProfileId: VoiceProfileId;
+      selectedVoiceURI: string;
+      speechRate: number;
+      startPlayback: boolean;
+      keepPosition?: boolean;
+    }) => {
+      const currentPara =
+        config.keepPosition && activeChunkIndex >= 0
+          ? queueRef.current[activeChunkIndex]?.paragraphIndex
+          : null;
+
+      setAudioFormatState(config.format);
+      setVoiceProfileIdState(config.voiceProfileId);
+      setSelectedVoiceURIState(config.selectedVoiceURI);
+      setSpeechRateState(config.speechRate);
+
+      voiceProfileIdRef.current = config.voiceProfileId;
+      voiceUriRef.current = config.selectedVoiceURI;
+      rateRef.current = config.speechRate;
+
+      try {
+        window.localStorage.setItem(STORAGE_FORMAT_KEY, config.format);
+        window.localStorage.setItem(STORAGE_VOICE_PROFILE_KEY, config.voiceProfileId);
+        window.localStorage.setItem(STORAGE_VOICE_URI_KEY, config.selectedVoiceURI);
+        window.localStorage.setItem(STORAGE_RATE_KEY, String(config.speechRate));
+      } catch {
+        // Ignore storage write errors
+      }
+
+      const nextQueue = context ? buildNarrationQueue(context, config.format) : [];
+      queueRef.current = nextQueue;
+
+      if (config.startPlayback && nextQueue.length > 0) {
+        let startIdx = 0;
+        if (currentPara !== null && currentPara !== undefined) {
+          const found = nextQueue.findIndex((c) => c.paragraphIndex === currentPara);
+          if (found !== -1) startIdx = found;
+        }
+        startAtChunk(startIdx);
+      }
+    },
+    [activeChunkIndex, context, startAtChunk]
+  );
+
   return {
     isSupported,
     isPlaying,
@@ -1007,6 +1063,7 @@ export function useStoryAudioDescription(
     playFromParagraph,
     stepParagraph,
     testVoice,
+    applyAndLaunch,
   };
 }
 
@@ -1014,6 +1071,7 @@ interface ReadingAudioDescriptionBarProps {
   controller: StoryAudioDescriptionController;
   paragraphFocusMode: boolean;
   onToggleParagraphFocusMode: () => void;
+  onOpenSetup?: () => void;
   onOpenListeningScreen?: () => void;
   zenNight?: boolean;
   zenSepia?: boolean;
@@ -1024,39 +1082,65 @@ export function ReadingAudioDescriptionBar({
   controller,
   paragraphFocusMode,
   onToggleParagraphFocusMode,
+  onOpenSetup,
   onOpenListeningScreen,
   zenNight = false,
   zenSepia = false,
   onClose,
 }: ReadingAudioDescriptionBarProps) {
+  const formatThemeSurface =
+    !zenNight && !zenSepia
+      ? controller.audioFormat === 'audiodescription'
+        ? 'bg-[#EEF5F1] dark:bg-[#10221D] border-[#C4DDD1] dark:border-[#1F4037] text-[#112621] dark:text-[#E5F2ED]'
+        : controller.audioFormat === 'story'
+          ? 'bg-[#121B2E] border-[#263858] text-slate-100'
+          : 'bg-white dark:bg-stone-900 border-stone-200 dark:border-stone-800 text-stone-900 dark:text-stone-100'
+      : '';
+
   const surfaceClass = zenNight
     ? 'bg-[#211E1B] border-[#38332E] text-[#EAE4D9]'
     : zenSepia
       ? 'bg-[#EFE4CC] border-[#D8C9AA] text-[#2F261D]'
-      : 'bg-white dark:bg-stone-900 border-stone-200 dark:border-stone-800 text-stone-900 dark:text-stone-100';
+      : formatThemeSurface;
+
+  const isDarkStoryTheme = !zenNight && !zenSepia && controller.audioFormat === 'story';
 
   const secondaryBtnClass = zenNight
     ? 'border-[#3D3832] bg-[#2B2723] text-[#EAE4D9] hover:border-amber-300/60'
     : zenSepia
       ? 'border-[#D4C3A1] bg-[#F7EEDB] text-[#2F261D] hover:border-[#8C4D0E]'
-      : 'border-stone-200 dark:border-stone-700 bg-[#FBF9F5] dark:bg-stone-950 text-stone-800 dark:text-stone-200 hover:border-[#1B365D] dark:hover:border-amber-400';
+      : isDarkStoryTheme
+        ? 'border-[#2E4266] bg-[#1A2742] text-slate-100 hover:border-amber-300/60'
+        : controller.audioFormat === 'audiodescription'
+          ? 'border-[#BDD6CA] dark:border-[#24483E] bg-white dark:bg-[#163129] text-[#112621] dark:text-emerald-100 hover:border-[#145344]'
+          : 'border-stone-200 dark:border-stone-700 bg-[#FBF9F5] dark:bg-stone-950 text-stone-800 dark:text-stone-200 hover:border-[#1B365D] dark:hover:border-amber-400';
 
   const primaryBtnClass = zenNight
     ? 'bg-amber-200 text-stone-950 hover:bg-amber-100 border-amber-200'
-    : 'bg-[#1B365D] dark:bg-amber-600 text-white hover:bg-[#132744] dark:hover:bg-amber-500 border-[#1B365D] dark:border-amber-600';
+    : isDarkStoryTheme
+      ? 'bg-amber-300 text-stone-950 hover:bg-amber-200 border-amber-300'
+      : controller.audioFormat === 'audiodescription'
+        ? 'bg-[#145344] dark:bg-emerald-300 text-white dark:text-stone-950 border-[#145344] dark:border-emerald-300 hover:bg-[#0F4236]'
+        : 'bg-[#1B365D] dark:bg-amber-600 text-white hover:bg-[#132744] dark:hover:bg-amber-500 border-[#1B365D] dark:border-amber-600';
+
+  const activeFormatMeta =
+    AUDIO_READING_FORMATS.find((f) => f.id === controller.audioFormat) ??
+    AUDIO_READING_FORMATS[0];
 
   return (
     <section
-      aria-label="Lecteur audio, formats d’écoute et types de voix"
-      className={`rounded-lg border p-3.5 sm:p-4 space-y-3.5 transition-colors ${surfaceClass}`}
+      aria-label="Lecteur audio en cours"
+      className={`rounded-xl border p-3.5 sm:p-4 space-y-3 transition-colors duration-200 ${surfaceClass}`}
     >
-      <div className="flex items-start justify-between gap-3">
-        <div className="flex items-start gap-2.5 min-w-0">
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2 min-w-0">
           <div
-            className={`w-9 h-9 rounded-md flex items-center justify-center shrink-0 ${
-              zenNight
-                ? 'bg-amber-200/15 text-amber-200'
-                : 'bg-[#F3F6FA] dark:bg-stone-800 text-[#1B365D] dark:text-amber-300'
+            className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${
+              zenNight || isDarkStoryTheme
+                ? 'bg-amber-300/15 text-amber-300'
+                : controller.audioFormat === 'audiodescription'
+                  ? 'bg-[#DCEEE5] dark:bg-[#1A3B32] text-[#145344] dark:text-emerald-300'
+                  : 'bg-[#F3F6FA] dark:bg-stone-800 text-[#1B365D] dark:text-amber-300'
             }`}
           >
             {controller.isSpeakingNow ? (
@@ -1067,36 +1151,42 @@ export function ReadingAudioDescriptionBar({
               <Headphones className="w-4 h-4" />
             )}
           </div>
-          <div className="min-w-0 space-y-0.5">
-            <p className="text-xs font-semibold tracking-tight">
-              Lecture audio &amp; audiodescription
-            </p>
-            <p
-              aria-live="polite"
-              className="text-xs opacity-80 leading-snug"
-            >
-              {controller.statusText}
-            </p>
-          </div>
+          <p aria-live="polite" className="text-xs font-semibold tracking-tight truncate">
+            {activeFormatMeta.shortLabel} · {controller.activeVoiceProfile.label} · {controller.speechRate}×
+          </p>
         </div>
 
         <div className="flex items-center gap-1.5 shrink-0">
+          {onOpenSetup && controller.isSupported && (
+            <button
+              type="button"
+              onClick={onOpenSetup}
+              aria-label="Réglages audio"
+              title="Réglages audio"
+              className={`min-h-[36px] px-2.5 py-1 rounded-lg border text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap transition-colors ${secondaryBtnClass}`}
+            >
+              <SlidersHorizontal className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Réglages</span>
+            </button>
+          )}
           {onOpenListeningScreen && controller.isSupported && (
             <button
               type="button"
               onClick={onOpenListeningScreen}
-              className={`min-h-[36px] px-2.5 py-1.5 rounded-md border text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap transition-colors ${secondaryBtnClass}`}
+              aria-label="Écran d’écoute"
+              title="Écran d’écoute"
+              className={`min-h-[36px] px-2.5 py-1 rounded-lg border text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap transition-colors ${secondaryBtnClass}`}
             >
               <CarFront className="w-3.5 h-3.5" />
-              <span>Écran d’écoute</span>
+              <span className="hidden sm:inline">Écran</span>
             </button>
           )}
           {onClose && (
             <button
               type="button"
               onClick={onClose}
-              aria-label="Masquer le panneau audio"
-              className="min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded opacity-70 hover:opacity-100 shrink-0"
+              aria-label="Masquer la barre audio"
+              className="min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-lg opacity-70 hover:opacity-100 shrink-0"
             >
               <X className="w-4 h-4" />
             </button>
@@ -1109,214 +1199,94 @@ export function ReadingAudioDescriptionBar({
           Votre navigateur actuel ne prend pas en charge la synthèse vocale intégrée. Activez le lecteur d’écran de votre appareil pour parcourir le texte structuré.
         </p>
       ) : (
-        <>
-          {/* Transport & Rate */}
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={controller.startOrTogglePlay}
-              className={`min-h-[40px] px-3.5 py-1.5 rounded-md border text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap transition-colors ${primaryBtnClass}`}
-            >
-              {controller.isPlaying && !controller.isPaused ? (
-                <>
-                  <Pause className="w-3.5 h-3.5" />
-                  <span>Pause</span>
-                </>
-              ) : controller.isPlaying && controller.isPaused ? (
-                <>
-                  <Play className="w-3.5 h-3.5 fill-current" />
-                  <span>Reprendre</span>
-                </>
-              ) : (
-                <>
-                  <Volume2 className="w-3.5 h-3.5" />
-                  <span>
-                    {controller.audioFormat === 'audiodescription'
-                      ? 'Écouter l’audiodescription'
-                      : 'Écouter le récit'}
-                  </span>
-                </>
-              )}
-            </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={
+              controller.isPlaying
+                ? controller.startOrTogglePlay
+                : onOpenSetup ?? controller.startOrTogglePlay
+            }
+            className={`min-h-[40px] px-3.5 py-1.5 rounded-lg border text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors ${primaryBtnClass}`}
+          >
+            {controller.isPlaying && !controller.isPaused ? (
+              <>
+                <Pause className="w-3.5 h-3.5" />
+                <span>Pause</span>
+              </>
+            ) : controller.isPlaying && controller.isPaused ? (
+              <>
+                <Play className="w-3.5 h-3.5 fill-current" />
+                <span>Reprendre</span>
+              </>
+            ) : (
+              <>
+                <Volume2 className="w-3.5 h-3.5" />
+                <span>Configurer &amp; lancer</span>
+              </>
+            )}
+          </button>
 
-            <button
-              type="button"
-              onClick={controller.restartWithDescription}
-              title="Relancer depuis le début"
-              aria-label="Relancer la lecture audio depuis le début"
-              className={`min-h-[40px] px-2.5 py-1.5 rounded-md border text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap transition-colors ${secondaryBtnClass}`}
-            >
-              <RotateCcw className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Début</span>
-            </button>
-
-            <div className="inline-flex items-center gap-1">
+          {controller.isPlaying && (
+            <>
               <button
                 type="button"
-                disabled={controller.totalParagraphs === 0}
-                onClick={() => controller.stepParagraph(-1)}
-                aria-label="Paragraphe précédent"
-                title="Paragraphe précédent"
-                className={`min-h-[40px] min-w-[40px] px-2 rounded-md border inline-flex items-center justify-center disabled:opacity-45 transition-colors ${secondaryBtnClass}`}
+                onClick={controller.restartWithDescription}
+                title="Relancer depuis le début"
+                aria-label="Relancer la lecture audio depuis le début"
+                className={`min-h-[40px] px-2.5 py-1.5 rounded-lg border text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap transition-colors ${secondaryBtnClass}`}
               >
-                <SkipBack className="w-3.5 h-3.5" />
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Début</span>
               </button>
-              <button
-                type="button"
-                disabled={controller.totalParagraphs === 0}
-                onClick={() => controller.stepParagraph(1)}
-                aria-label="Paragraphe suivant"
-                title="Paragraphe suivant"
-                className={`min-h-[40px] min-w-[40px] px-2 rounded-md border inline-flex items-center justify-center disabled:opacity-45 transition-colors ${secondaryBtnClass}`}
-              >
-                <SkipForward className="w-3.5 h-3.5" />
-              </button>
-            </div>
 
-            {controller.isPlaying && (
+              <div className="inline-flex items-center gap-1">
+                <button
+                  type="button"
+                  disabled={controller.totalParagraphs === 0}
+                  onClick={() => controller.stepParagraph(-1)}
+                  aria-label="Paragraphe précédent"
+                  title="Paragraphe précédent"
+                  className={`min-h-[40px] min-w-[40px] px-2 rounded-lg border inline-flex items-center justify-center disabled:opacity-45 transition-colors ${secondaryBtnClass}`}
+                >
+                  <SkipBack className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  type="button"
+                  disabled={controller.totalParagraphs === 0}
+                  onClick={() => controller.stepParagraph(1)}
+                  aria-label="Paragraphe suivant"
+                  title="Paragraphe suivant"
+                  className={`min-h-[40px] min-w-[40px] px-2 rounded-lg border inline-flex items-center justify-center disabled:opacity-45 transition-colors ${secondaryBtnClass}`}
+                >
+                  <SkipForward className="w-3.5 h-3.5" />
+                </button>
+              </div>
+
               <button
                 type="button"
                 onClick={controller.stop}
                 aria-label="Arrêter la lecture vocale"
-                className={`min-h-[40px] px-2.5 py-1.5 rounded-md border text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap transition-colors ${secondaryBtnClass}`}
+                className={`min-h-[40px] px-2.5 py-1.5 rounded-lg border text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap transition-colors ${secondaryBtnClass}`}
               >
                 <Square className="w-3 h-3 fill-current" />
                 <span>Arrêter</span>
               </button>
-            )}
+            </>
+          )}
 
-            <div className="flex items-center gap-1 ml-auto">
-              <span className="text-[11px] opacity-70 mr-1 hidden sm:inline">
-                Vitesse :
-              </span>
-              {SPEECH_RATES.map((rateOpt) => {
-                const active = controller.speechRate === rateOpt.value;
-                return (
-                  <button
-                    key={rateOpt.value}
-                    type="button"
-                    aria-pressed={active}
-                    onClick={() => controller.setSpeechRate(rateOpt.value)}
-                    className={`min-h-[36px] px-2 py-1 rounded border text-[11px] font-medium tabular-nums transition-colors ${
-                      active ? primaryBtnClass : secondaryBtnClass
-                    }`}
-                  >
-                    {rateOpt.label}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Audio Formats */}
-          <div className="space-y-1.5 pt-2 border-t border-current/10">
-            <div className="flex items-center justify-between gap-2 text-[11px] opacity-75">
-              <span>Format de lecture audio</span>
-              <span className="truncate">
-                {
-                  AUDIO_READING_FORMATS.find((f) => f.id === controller.audioFormat)
-                    ?.description
-                }
-              </span>
-            </div>
-            <div className="grid grid-cols-3 gap-1.5">
-              {AUDIO_READING_FORMATS.map((fmt) => {
-                const active = controller.audioFormat === fmt.id;
-                return (
-                  <button
-                    key={fmt.id}
-                    type="button"
-                    aria-pressed={active}
-                    onClick={() => controller.setAudioFormat(fmt.id)}
-                    className={`min-h-[36px] px-2 py-1.5 rounded-md border text-[11px] font-medium truncate transition-colors ${
-                      active ? primaryBtnClass : secondaryBtnClass
-                    }`}
-                  >
-                    {fmt.shortLabel}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Voice Types */}
-          <div className="space-y-1.5 pt-2 border-t border-current/10">
-            <div className="flex items-center justify-between gap-2 text-[11px]">
-              <span className="opacity-75">
-                Type de voix · {controller.activeVoiceProfile.description}
-              </span>
-              <button
-                type="button"
-                onClick={() => controller.testVoice()}
-                className="font-medium underline underline-offset-2 opacity-85 hover:opacity-100 whitespace-nowrap shrink-0"
-              >
-                Tester
-              </button>
-            </div>
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
-              {VOICE_PROFILES.map((voiceProfile) => {
-                const active = controller.voiceProfileId === voiceProfile.id;
-                return (
-                  <button
-                    key={voiceProfile.id}
-                    type="button"
-                    aria-pressed={active}
-                    onClick={() => controller.setVoiceProfileId(voiceProfile.id)}
-                    className={`min-h-[38px] px-2.5 py-1.5 rounded-md border text-left transition-colors ${
-                      active ? primaryBtnClass : secondaryBtnClass
-                    }`}
-                  >
-                    <span className="block text-xs font-medium leading-tight">
-                      {voiceProfile.label}
-                    </span>
-                    <span className="block text-[10px] opacity-75 leading-tight">
-                      {voiceProfile.tone}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Focus & Optional System Voice */}
-          <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-current/10 text-xs">
-            <button
-              type="button"
-              aria-pressed={paragraphFocusMode}
-              onClick={onToggleParagraphFocusMode}
-              className={`min-h-[36px] px-2.5 py-1 rounded border text-[11px] font-medium inline-flex items-center gap-1.5 transition-colors ${
-                paragraphFocusMode ? primaryBtnClass : secondaryBtnClass
-              }`}
-            >
-              <Eye className="w-3.5 h-3.5" />
-              <span>Focus paragraphe animé</span>
-            </button>
-
-            {controller.frenchVoices.length > 1 && (
-              <div className="flex items-center gap-1.5 max-w-full">
-                <label
-                  htmlFor="lisiere-speech-voice"
-                  className="text-[11px] opacity-70 shrink-0"
-                >
-                  Voix appareil :
-                </label>
-                <select
-                  id="lisiere-speech-voice"
-                  value={controller.selectedVoiceURI}
-                  onChange={(e) => controller.setSelectedVoiceURI(e.target.value)}
-                  className={`min-h-[36px] max-w-[200px] px-2 py-1 rounded border text-[11px] truncate ${secondaryBtnClass}`}
-                >
-                  <option value="">Automatique (selon le type)</option>
-                  {controller.frenchVoices.map((voice) => (
-                    <option key={voice.voiceURI} value={voice.voiceURI}>
-                      {voice.name} ({voice.lang})
-                    </option>
-                  ))}
-                </select>
-              </div>
-            )}
-          </div>
-        </>
+          <button
+            type="button"
+            aria-pressed={paragraphFocusMode}
+            onClick={onToggleParagraphFocusMode}
+            className={`min-h-[40px] px-3 py-1.5 rounded-lg border text-xs font-medium inline-flex items-center gap-1.5 ml-auto whitespace-nowrap transition-colors ${
+              paragraphFocusMode ? primaryBtnClass : secondaryBtnClass
+            }`}
+          >
+            <Eye className="w-3.5 h-3.5" />
+            <span>Focus animé</span>
+          </button>
+        </div>
       )}
     </section>
   );

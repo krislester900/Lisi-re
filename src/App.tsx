@@ -3,7 +3,6 @@ import {
   AlertTriangle,
   ArrowRight,
   ArrowUpRight,
-  Award,
   Bookmark,
   BookOpen,
   Check,
@@ -17,14 +16,11 @@ import {
   Menu,
   MessageCircle,
   MessageSquareHeart,
-  Moon,
   Plus,
   Repeat2,
   Share2,
   ShieldAlert,
   ShieldCheck,
-  Star,
-  Sun,
   Users,
   X,
 } from 'lucide-react';
@@ -35,7 +31,6 @@ import { AppSidebar } from './components/AppSidebar';
 import { CustomSalonRoomView } from './components/CustomSalonRoomView';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { ExchangesView } from './components/ExchangesView';
-import { ForYouView } from './components/ForYouView';
 import { HeroFigureVideo } from './components/HeroFigureVideo';
 import { JournalSubTab, JournalView } from './components/JournalView';
 import { LaunchIntro } from './components/LaunchIntro';
@@ -121,7 +116,6 @@ import {
 
 type NavTab =
   | 'recits'
-  | 'pour-vous'
   | 'pelemele'
   | 'membres'
   | 'themes'
@@ -134,6 +128,7 @@ const VALID_SALON_IDS = new Set<string>(STORY_THEMES.map((t) => t.id));
 
 function parseLocationPath(pathname: string): {
   tab: NavTab;
+  peleMeleFocus: 'all' | 'pour-vous';
   salonId: StoryThemeId | null;
   customSalonId: string | null;
   memberId: string | null;
@@ -145,6 +140,7 @@ function parseLocationPath(pathname: string): {
     if (VALID_SALON_IDS.has(slug)) {
       return {
         tab: 'recits',
+        peleMeleFocus: 'all',
         salonId: slug as StoryThemeId,
         customSalonId: null,
         memberId: null,
@@ -157,6 +153,7 @@ function parseLocationPath(pathname: string): {
     if (customSlug) {
       return {
         tab: 'recits',
+        peleMeleFocus: 'all',
         salonId: null,
         customSalonId: customSlug,
         memberId: null,
@@ -166,7 +163,8 @@ function parseLocationPath(pathname: string): {
   }
   if (clean === '/pour-vous') {
     return {
-      tab: 'pour-vous',
+      tab: 'pelemele',
+      peleMeleFocus: 'pour-vous',
       salonId: null,
       customSalonId: null,
       memberId: null,
@@ -178,6 +176,7 @@ function parseLocationPath(pathname: string): {
     if (storySlug) {
       return {
         tab: 'pelemele',
+        peleMeleFocus: 'all',
         salonId: null,
         customSalonId: null,
         memberId: null,
@@ -186,16 +185,31 @@ function parseLocationPath(pathname: string): {
     }
   }
   if (clean === '/histoires') {
-    return { tab: 'pelemele', salonId: null, customSalonId: null, memberId: null, storyId: null };
+    return {
+      tab: 'pelemele',
+      peleMeleFocus: 'all',
+      salonId: null,
+      customSalonId: null,
+      memberId: null,
+      storyId: null,
+    };
   }
   if (clean === '/membres' || clean === '/profils') {
-    return { tab: 'membres', salonId: null, customSalonId: null, memberId: null, storyId: null };
+    return {
+      tab: 'membres',
+      peleMeleFocus: 'all',
+      salonId: null,
+      customSalonId: null,
+      memberId: null,
+      storyId: null,
+    };
   }
   if (clean.startsWith('/membres/')) {
     const memberSlug = decodeURIComponent(clean.slice('/membres/'.length));
     if (memberSlug) {
       return {
         tab: 'membres',
+        peleMeleFocus: 'all',
         salonId: null,
         customSalonId: null,
         memberId: memberSlug,
@@ -208,6 +222,7 @@ function parseLocationPath(pathname: string): {
     if (memberSlug) {
       return {
         tab: 'membres',
+        peleMeleFocus: 'all',
         salonId: null,
         customSalonId: null,
         memberId: memberSlug,
@@ -216,11 +231,19 @@ function parseLocationPath(pathname: string): {
     }
   }
   if (clean === '/themes' || clean === '/palmares') {
-    return { tab: 'themes', salonId: null, customSalonId: null, memberId: null, storyId: null };
+    return {
+      tab: 'themes',
+      peleMeleFocus: 'all',
+      salonId: null,
+      customSalonId: null,
+      memberId: null,
+      storyId: null,
+    };
   }
   if (clean === '/passerelles') {
     return {
       tab: 'passerelles',
+      peleMeleFocus: 'all',
       salonId: null,
       customSalonId: null,
       memberId: null,
@@ -228,11 +251,19 @@ function parseLocationPath(pathname: string): {
     };
   }
   if (clean === '/carnet') {
-    return { tab: 'carnet', salonId: null, customSalonId: null, memberId: null, storyId: null };
+    return {
+      tab: 'carnet',
+      peleMeleFocus: 'all',
+      salonId: null,
+      customSalonId: null,
+      memberId: null,
+      storyId: null,
+    };
   }
   if (clean === '/moderation') {
     return {
       tab: 'moderation',
+      peleMeleFocus: 'all',
       salonId: null,
       customSalonId: null,
       memberId: null,
@@ -242,13 +273,21 @@ function parseLocationPath(pathname: string): {
   if (clean === '/confidentialite') {
     return {
       tab: 'confidentialite',
+      peleMeleFocus: 'all',
       salonId: null,
       customSalonId: null,
       memberId: null,
       storyId: null,
     };
   }
-  return { tab: 'recits', salonId: null, customSalonId: null, memberId: null, storyId: null };
+  return {
+    tab: 'recits',
+    peleMeleFocus: 'all',
+    salonId: null,
+    customSalonId: null,
+    memberId: null,
+    storyId: null,
+  };
 }
 
 function buildLocationPath(
@@ -259,7 +298,6 @@ function buildLocationPath(
   storyId: string | null = null
 ): string {
   if (storyId) return `/histoires/${encodeURIComponent(storyId)}`;
-  if (tab === 'pour-vous') return '/pour-vous';
   if (tab === 'pelemele') return '/histoires';
   if (tab === 'membres') {
     return memberId ? `/profils/${encodeURIComponent(memberId)}` : '/profils';
@@ -279,8 +317,6 @@ function SalonApp({ introActive }: { introActive: boolean }) {
     user,
     profile,
     viewerAge,
-    favoriteThemes,
-    favoriteAuthors,
     needsAgeOnboarding,
     dismissAgeOnboarding,
     authError,
@@ -289,6 +325,9 @@ function SalonApp({ introActive }: { introActive: boolean }) {
   } = useAuth();
   const initialRoute = useMemo(() => parseLocationPath(window.location.pathname), []);
   const [activeTab, setActiveTab] = useState<NavTab>(initialRoute.tab);
+  const [peleMeleFocus, setPeleMeleFocus] = useState<'all' | 'pour-vous'>(
+    initialRoute.peleMeleFocus
+  );
   const [highlightedTab, setHighlightedTab] = useState<NavTab>(initialRoute.tab);
   const [activeSalonId, setActiveSalonId] = useState<StoryThemeId | null>(initialRoute.salonId);
   const [activeCustomSalonId, setActiveCustomSalonId] = useState<string | null>(
@@ -864,6 +903,7 @@ function SalonApp({ introActive }: { introActive: boolean }) {
         return;
       }
       setReadingStory(null);
+      setPeleMeleFocus(parsed.peleMeleFocus);
       applyRouteChangeWithFade(
         parsed.tab,
         parsed.salonId,
@@ -891,8 +931,6 @@ function SalonApp({ introActive }: { introActive: boolean }) {
     } else if (activeTab === 'recits' && activeSalonId) {
       const salon = THEME_MAP[activeSalonId];
       nextTitle = `${salon.salonName} — Lisière`;
-    } else if (activeTab === 'pour-vous') {
-      nextTitle = 'Pour vous — Lisière';
     } else if (activeTab === 'pelemele') {
       nextTitle = 'Histoires pêle-mêle — Lisière';
     } else if (activeTab === 'membres') {
@@ -1062,31 +1100,6 @@ function SalonApp({ introActive }: { introActive: boolean }) {
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             <button
               type="button"
-              onClick={() => setThemeMode((prev) => (prev === 'dark' ? 'light' : 'dark'))}
-              aria-pressed={themeMode === 'dark'}
-              aria-label={themeMode === 'dark' ? 'Passer en mode clair' : 'Passer en mode sombre'}
-              title={themeMode === 'dark' ? 'Mode clair' : 'Mode sombre'}
-              className="min-h-[36px] min-w-[36px] sm:min-h-[38px] sm:min-w-[38px] md:px-2.5 inline-flex items-center justify-center gap-1.5 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 text-stone-700 dark:text-amber-300 hover:border-stone-400 dark:hover:border-stone-500 transition-colors shrink-0"
-            >
-              {themeMode === 'dark' ? (
-                <Sun className="w-4 h-4" />
-              ) : (
-                <Moon className="w-4 h-4" />
-              )}
-              <span className="hidden md:inline text-xs font-medium text-stone-700 dark:text-stone-200">
-                {themeMode === 'dark' ? 'Clair' : 'Sombre'}
-              </span>
-            </button>
-
-            <div className="hidden sm:flex">
-              <PWAInstallButton
-                variant="header"
-                onOpenMobileGuide={() => setShowMobileAppModal(true)}
-              />
-            </div>
-
-            <button
-              type="button"
               onClick={() => {
                 setMobileMenuOpen(false);
                 void openComposer();
@@ -1164,8 +1177,11 @@ function SalonApp({ introActive }: { introActive: boolean }) {
           pendingModerationCount={pendingModerationCount}
           storyCountsBySalon={storyCountsBySalon}
           customSalons={customSalons}
+          themeMode={themeMode}
+          onToggleTheme={() => setThemeMode((prev) => (prev === 'dark' ? 'light' : 'dark'))}
           onNavigateTab={(tab) => {
             if (tab === 'membres') setProfilesSubTab('directory');
+            if (tab === 'pelemele') setPeleMeleFocus('all');
             navigateTo(tab, null, null, null);
           }}
           onEnterSalon={(id) => enterSalon(id)}
@@ -1403,94 +1419,14 @@ function SalonApp({ introActive }: { introActive: boolean }) {
           />
         )}
 
-        {((activeTab === 'recits' && activeSalonId === null && activeCustomSalonId === null) ||
-          activeTab === 'pour-vous' ||
-          activeTab === 'pelemele' ||
-          activeTab === 'themes') && (
-          <div className="max-w-6xl mx-auto px-4 sm:px-6 pt-4 sm:pt-6">
-            <nav
-              aria-label="Onglets de lecture et découverte"
-              className="flex items-center gap-1 sm:gap-2 border-b border-stone-200 dark:border-stone-800 overflow-x-auto"
-            >
-              <button
-                type="button"
-                onClick={() => enterSalon(null)}
-                aria-current={activeTab === 'recits' ? 'page' : undefined}
-                className={`min-h-[42px] px-3 sm:px-4 py-2 text-sm font-medium inline-flex items-center gap-2 whitespace-nowrap shrink-0 border-b-2 -mb-px transition-colors ${
-                  activeTab === 'recits'
-                    ? 'border-[#1B365D] dark:border-amber-400 text-[#1B365D] dark:text-amber-300'
-                    : 'border-transparent text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-100 hover:border-stone-300 dark:hover:border-stone-700'
-                }`}
-              >
-                <Home className="w-4 h-4 shrink-0" />
-                <span>Salons</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => navigateTo('pour-vous')}
-                aria-current={activeTab === 'pour-vous' ? 'page' : undefined}
-                className={`min-h-[42px] px-3 sm:px-4 py-2 text-sm font-medium inline-flex items-center gap-2 whitespace-nowrap shrink-0 border-b-2 -mb-px transition-colors ${
-                  activeTab === 'pour-vous'
-                    ? 'border-[#1B365D] dark:border-amber-400 text-[#1B365D] dark:text-amber-300'
-                    : 'border-transparent text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-100 hover:border-stone-300 dark:hover:border-stone-700'
-                }`}
-              >
-                <Star
-                  className={`w-4 h-4 shrink-0 ${
-                    activeTab === 'pour-vous' ? 'fill-[#1B365D]/15 dark:fill-amber-400/20' : ''
-                  }`}
-                />
-                <span>Pour vous</span>
-                {user && favoriteThemes.length + favoriteAuthors.length > 0 && (
-                  <span
-                    className={`px-1.5 py-0.5 text-[11px] rounded tabular-nums ${
-                      activeTab === 'pour-vous'
-                        ? 'bg-[#1B365D]/10 dark:bg-amber-950/50 text-[#1B365D] dark:text-amber-300'
-                        : 'bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-400'
-                    }`}
-                  >
-                    {favoriteThemes.length + favoriteAuthors.length}
-                  </span>
-                )}
-              </button>
-
-              <button
-                type="button"
-                onClick={() => navigateTo('pelemele')}
-                aria-current={activeTab === 'pelemele' ? 'page' : undefined}
-                className={`min-h-[42px] px-3 sm:px-4 py-2 text-sm font-medium inline-flex items-center gap-2 whitespace-nowrap shrink-0 border-b-2 -mb-px transition-colors ${
-                  activeTab === 'pelemele'
-                    ? 'border-[#1B365D] dark:border-amber-400 text-[#1B365D] dark:text-amber-300'
-                    : 'border-transparent text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-100 hover:border-stone-300 dark:hover:border-stone-700'
-                }`}
-              >
-                <Compass className="w-4 h-4 shrink-0" />
-                <span>Pêle-mêle</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => navigateTo('themes')}
-                aria-current={activeTab === 'themes' ? 'page' : undefined}
-                className={`min-h-[42px] px-3 sm:px-4 py-2 text-sm font-medium inline-flex items-center gap-2 whitespace-nowrap shrink-0 border-b-2 -mb-px transition-colors ${
-                  activeTab === 'themes'
-                    ? 'border-[#1B365D] dark:border-amber-400 text-[#1B365D] dark:text-amber-300'
-                    : 'border-transparent text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-100 hover:border-stone-300 dark:hover:border-stone-700'
-                }`}
-              >
-                <Award className="w-4 h-4 shrink-0" />
-                <span>Palmarès</span>
-              </button>
-            </nav>
-          </div>
-        )}
-
         {activeTab === 'pelemele' && (
           <PeleMeleStoriesView
             publicStories={regulatedPublicStories}
             customSalons={customSalons}
             storiesLoaded={storiesLoaded}
+            discoverableProfiles={discoverableProfiles}
+            hiddenUserIds={hiddenUserIds}
+            initialFocusMode={peleMeleFocus}
             bookmarkedStoryIds={bookmarkedStoryIds}
             repostedStoryIds={repostedStoryIds}
             onToggleBookmark={(story) => void handleToggleBookmark(story)}
@@ -1500,8 +1436,13 @@ function SalonApp({ introActive }: { introActive: boolean }) {
             onEnterSalon={(id) => enterSalon(id)}
             onEnterCustomSalon={(id) => enterCustomSalon(id)}
             onOpenMemberWall={openMemberWall}
+            onOpenDirectory={() => {
+              setProfilesSubTab('directory');
+              navigateTo('membres', null, null);
+            }}
             onBackToSalons={() => enterSalon(null)}
             onWriteStory={() => void openComposer({ scope: 'pelemele' })}
+            onShowNotice={showNotice}
           />
         )}
 
@@ -1524,6 +1465,8 @@ function SalonApp({ introActive }: { introActive: boolean }) {
             relationships={userRelationships}
             adminUserIds={adminUserIds}
             predefinedSalonModerators={predefinedSalonModerators}
+            themeMode={themeMode}
+            onToggleTheme={() => setThemeMode((prev) => (prev === 'dark' ? 'light' : 'dark'))}
             onSelectMember={(memberId) => navigateTo('membres', null, memberId)}
             onReadStory={(story) => openStoryReader(story)}
             onOpenStoryById={(id) => void handleOpenStoryById(id)}
@@ -1534,32 +1477,6 @@ function SalonApp({ introActive }: { introActive: boolean }) {
             }}
             onStartDirectChat={handleStartDirectChat}
             onOpenReport={setReportDraft}
-          />
-        )}
-
-        {activeTab === 'pour-vous' && (
-          <ForYouView
-            stories={openFeedStories}
-            storiesLoaded={storiesLoaded}
-            customSalons={customSalons}
-            discoverableProfiles={discoverableProfiles}
-            hiddenUserIds={hiddenUserIds}
-            bookmarkedStoryIds={bookmarkedStoryIds}
-            repostedStoryIds={repostedStoryIds}
-            onToggleBookmark={(story) => void handleToggleBookmark(story)}
-            onOpenRepost={(story) => void handleOpenRepost(story)}
-            onShareStory={setSharingStory}
-            onReadStory={(story) => openStoryReader(story)}
-            onEnterSalon={(salonId) => enterSalon(salonId)}
-            onEnterCustomSalon={(customSalonId) => enterCustomSalon(customSalonId)}
-            onOpenPeleMele={() => navigateTo('pelemele')}
-            onOpenMemberWall={openMemberWall}
-            onOpenDirectory={() => {
-              setProfilesSubTab('directory');
-              navigateTo('membres');
-            }}
-            onWriteStory={() => void openComposer()}
-            onShowNotice={showNotice}
           />
         )}
 
@@ -2647,62 +2564,17 @@ function SalonApp({ introActive }: { introActive: boolean }) {
           <div className="flex flex-wrap items-center gap-x-5 gap-y-2.5">
             <button
               type="button"
-              onClick={() => enterSalon(null)}
+              onClick={() => enterSalon('faq')}
               className="hover:text-stone-900 dark:hover:text-stone-100 transition-colors"
             >
-              Salons
-            </button>
-            <button
-              type="button"
-              onClick={() => navigateTo('pour-vous')}
-              className="hover:text-stone-900 dark:hover:text-stone-100 transition-colors"
-            >
-              Pour vous
-            </button>
-            <button
-              type="button"
-              onClick={() => navigateTo('pelemele')}
-              className="hover:text-stone-900 dark:hover:text-stone-100 transition-colors"
-            >
-              Pêle-mêle
-            </button>
-            <button
-              type="button"
-              onClick={() => navigateTo('themes')}
-              className="hover:text-stone-900 dark:hover:text-stone-100 transition-colors"
-            >
-              Palmarès
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setProfilesSubTab('directory');
-                navigateTo('membres', null, null);
-              }}
-              className="hover:text-stone-900 dark:hover:text-stone-100 transition-colors"
-            >
-              Profils
-            </button>
-            <button
-              type="button"
-              onClick={() => navigateTo('passerelles')}
-              className="hover:text-stone-900 dark:hover:text-stone-100 transition-colors"
-            >
-              Passerelles
-            </button>
-            <button
-              type="button"
-              onClick={() => navigateTo('carnet')}
-              className="hover:text-stone-900 dark:hover:text-stone-100 transition-colors"
-            >
-              Mon carnet
+              Salon FAQ &amp; entraide
             </button>
             <button
               type="button"
               onClick={() => navigateTo('confidentialite')}
               className="hover:text-stone-900 dark:hover:text-stone-100 transition-colors font-medium text-stone-700 dark:text-stone-300"
             >
-              Confidentialité
+              Confidentialité &amp; sécurité
             </button>
             <PWAInstallButton
               variant="footer"
@@ -2714,58 +2586,55 @@ function SalonApp({ introActive }: { introActive: boolean }) {
         </div>
       </div>
 
-      {/* Dedicated Mobile Bottom Tab Bar */}
+      {/* Dedicated Mobile Bottom Tab Bar — Essential Daily Destinations */}
       <nav
-        aria-label="Navigation rapide mobile"
+        aria-label="Navigation essentielle mobile"
         className="lg:hidden fixed bottom-0 inset-x-0 z-30 border-t border-stone-200 dark:border-stone-800 bg-[#FBF9F5]/95 dark:bg-[#12100E]/95 backdrop-blur-sm pb-[env(safe-area-inset-bottom)]"
       >
-        <div className="grid grid-cols-5 h-14">
+        <div className="grid grid-cols-4 h-14">
           <button
             type="button"
             onClick={() => enterSalon(null)}
-            aria-current={
-              highlightedTab === 'recits' ||
-              highlightedTab === 'pour-vous' ||
-              highlightedTab === 'themes'
-                ? 'page'
-                : undefined
-            }
-            className={`flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium transition-colors ${
-              highlightedTab === 'recits' ||
-              highlightedTab === 'pour-vous' ||
-              highlightedTab === 'themes'
+            aria-current={highlightedTab === 'recits' ? 'page' : undefined}
+            className={`flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium whitespace-nowrap transition-colors ${
+              highlightedTab === 'recits'
                 ? 'text-[#1B365D] dark:text-amber-300 font-semibold'
                 : 'text-stone-500 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-100'
             }`}
           >
-            <Home className="w-4 h-4" />
+            <Home className="w-4 h-4 shrink-0" />
             <span>Salons</span>
           </button>
+
           <button
             type="button"
-            onClick={() => navigateTo('pelemele')}
+            onClick={() => {
+              setPeleMeleFocus('all');
+              navigateTo('pelemele');
+            }}
             aria-current={highlightedTab === 'pelemele' ? 'page' : undefined}
-            className={`flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium transition-colors ${
+            className={`flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium whitespace-nowrap transition-colors ${
               highlightedTab === 'pelemele'
                 ? 'text-[#1B365D] dark:text-amber-300 font-semibold'
                 : 'text-stone-500 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-100'
             }`}
           >
-            <Compass className="w-4 h-4" />
+            <Compass className="w-4 h-4 shrink-0" />
             <span>Pêle-mêle</span>
           </button>
+
           <button
             type="button"
             onClick={() => navigateTo('passerelles')}
             aria-current={highlightedTab === 'passerelles' ? 'page' : undefined}
-            className={`relative flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium transition-colors ${
+            className={`relative flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium whitespace-nowrap transition-colors ${
               highlightedTab === 'passerelles'
                 ? 'text-[#1B365D] dark:text-amber-300 font-semibold'
                 : 'text-stone-500 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-100'
             }`}
           >
             <span className="relative">
-              <MessageSquareHeart className="w-4 h-4" />
+              <MessageSquareHeart className="w-4 h-4 shrink-0" />
               {exchanges.length > 0 && (
                 <span
                   aria-hidden="true"
@@ -2775,34 +2644,19 @@ function SalonApp({ introActive }: { introActive: boolean }) {
             </span>
             <span>Passerelles</span>
           </button>
-          <button
-            type="button"
-            onClick={() => {
-              setProfilesSubTab('directory');
-              navigateTo('membres', null, null);
-            }}
-            aria-current={isOtherProfilesActive ? 'page' : undefined}
-            className={`flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium transition-colors ${
-              isOtherProfilesActive
-                ? 'text-[#1B365D] dark:text-amber-300 font-semibold'
-                : 'text-stone-500 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-100'
-            }`}
-          >
-            <Users className="w-4 h-4" />
-            <span>Profils</span>
-          </button>
+
           <button
             type="button"
             onClick={() => navigateTo('carnet')}
             aria-current={highlightedTab === 'carnet' ? 'page' : undefined}
-            className={`relative flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium transition-colors ${
+            className={`relative flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium whitespace-nowrap transition-colors ${
               highlightedTab === 'carnet'
                 ? 'text-[#1B365D] dark:text-amber-300 font-semibold'
                 : 'text-stone-500 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-100'
             }`}
           >
             <span className="relative">
-              <BookOpen className="w-4 h-4" />
+              <BookOpen className="w-4 h-4 shrink-0" />
               {unacknowledgedWarnings.length > 0 && (
                 <span
                   aria-hidden="true"
@@ -2810,7 +2664,7 @@ function SalonApp({ introActive }: { introActive: boolean }) {
                 />
               )}
             </span>
-            <span>Carnet</span>
+            <span>Mon carnet</span>
           </button>
         </div>
       </nav>

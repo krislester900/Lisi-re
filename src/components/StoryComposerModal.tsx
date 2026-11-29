@@ -17,7 +17,6 @@ import {
   ShieldCheck,
   Trash2,
   User as UserIcon,
-  X,
 } from 'lucide-react';
 import {
   AGE_RATING_OPTIONS,
@@ -62,6 +61,7 @@ import {
   StoryThemeId,
   StoryVisibility,
 } from '../types/story';
+import { AppModal } from './AppModal';
 import { MatureContentBadge } from './MatureContentBadge';
 import { NovelCoverArt } from './NovelCoverArt';
 
@@ -766,92 +766,248 @@ export function StoryComposerModal({
     },
   ];
 
+  const composerTheme = (() => {
+    if (storyFormat === 'roman') {
+      return {
+        canvas:
+          'bg-[#F3F6FA] dark:bg-[#121722] text-stone-900 dark:text-stone-100 border-[#CBD6E6] dark:border-[#243249]',
+        header:
+          'bg-[#FAFBFD] dark:bg-[#0E131D] border-[#CBD6E6] dark:border-[#243249]',
+        footer:
+          'bg-[#FAFBFD] dark:bg-[#0E131D] border-[#CBD6E6] dark:border-[#243249]',
+        rail: 'bg-[#E6ECF5] dark:bg-[#1B2436]',
+        primaryBtn:
+          'bg-[#1B365D] dark:bg-[#3B629B] hover:bg-[#132744] dark:hover:bg-[#2F5082]',
+      };
+    }
+    if (storyScope === 'pelemele' && !selectedCustomSalon) {
+      return {
+        canvas:
+          'bg-[#FAF8F2] dark:bg-[#191713] text-stone-900 dark:text-stone-100 border-[#E2D9C8] dark:border-[#342E24]',
+        header:
+          'bg-[#FFFDF9] dark:bg-[#14120F] border-[#E2D9C8] dark:border-[#342E24]',
+        footer:
+          'bg-[#FFFDF9] dark:bg-[#14120F] border-[#E2D9C8] dark:border-[#342E24]',
+        rail: 'bg-stone-200/70 dark:bg-stone-800',
+        primaryBtn:
+          'bg-[#57493A] dark:bg-amber-600 hover:bg-[#43372B] dark:hover:bg-amber-500',
+      };
+    }
+    if (selectedCustomSalon) {
+      const toneMap = {
+        ink: {
+          canvas: 'bg-[#F4F7FB] dark:bg-[#131822] text-stone-900 dark:text-stone-100 border-[#CBD6E6] dark:border-[#24324A]',
+          header: 'bg-[#FAFCFF] dark:bg-[#10151E] border-[#CBD6E6] dark:border-[#24324A]',
+          footer: 'bg-[#FAFCFF] dark:bg-[#10151E] border-[#CBD6E6] dark:border-[#24324A]',
+          rail: 'bg-[#E5ECF6] dark:bg-[#1B2435]',
+          primaryBtn: 'bg-[#1B365D] dark:bg-[#3B629B] hover:bg-[#132744] dark:hover:bg-[#2F5082]',
+        },
+        ochre: {
+          canvas: 'bg-[#FCF8EE] dark:bg-[#1D1912] text-stone-900 dark:text-stone-100 border-[#E8D8B2] dark:border-[#3A3020]',
+          header: 'bg-[#FFFDF7] dark:bg-[#18140E] border-[#E8D8B2] dark:border-[#3A3020]',
+          footer: 'bg-[#FFFDF7] dark:bg-[#18140E] border-[#E8D8B2] dark:border-[#3A3020]',
+          rail: 'bg-[#F3E9D0] dark:bg-[#292217]',
+          primaryBtn: 'bg-[#8C4D0E] dark:bg-amber-600 hover:bg-[#703D0A] dark:hover:bg-amber-500',
+        },
+        terracotta: {
+          canvas: 'bg-[#FDF4F1] dark:bg-[#1E1413] text-stone-900 dark:text-stone-100 border-[#EAD0C7] dark:border-[#3F2522]',
+          header: 'bg-[#FFF9F7] dark:bg-[#18100F] border-[#EAD0C7] dark:border-[#3F2522]',
+          footer: 'bg-[#FFF9F7] dark:bg-[#18100F] border-[#EAD0C7] dark:border-[#3F2522]',
+          rail: 'bg-[#F5E0DA] dark:bg-[#2B1B19]',
+          primaryBtn: 'bg-[#9A3B29] dark:bg-rose-700 hover:bg-[#7D2E20] dark:hover:bg-rose-600',
+        },
+        sage: {
+          canvas: 'bg-[#F0F7F3] dark:bg-[#111D19] text-stone-900 dark:text-stone-100 border-[#C6DDD1] dark:border-[#223A31]',
+          header: 'bg-[#F8FCFA] dark:bg-[#0E1814] border-[#C6DDD1] dark:border-[#223A31]',
+          footer: 'bg-[#F8FCFA] dark:bg-[#0E1814] border-[#C6DDD1] dark:border-[#223A31]',
+          rail: 'bg-[#DCECE3] dark:bg-[#192B24]',
+          primaryBtn: 'bg-[#1F5C48] dark:bg-emerald-700 hover:bg-[#174637] dark:hover:bg-emerald-600',
+        },
+        sand: {
+          canvas: 'bg-[#FBF8F2] dark:bg-[#1A1814] text-stone-900 dark:text-stone-100 border-[#E2D9CA] dark:border-[#332E26]',
+          header: 'bg-white dark:bg-[#151310] border-[#E2D9CA] dark:border-[#332E26]',
+          footer: 'bg-white dark:bg-[#151310] border-[#E2D9CA] dark:border-[#332E26]',
+          rail: 'bg-stone-200/75 dark:bg-stone-800',
+          primaryBtn: 'bg-[#57493A] dark:bg-amber-600 hover:bg-[#43372B] dark:hover:bg-amber-500',
+        },
+      };
+      return toneMap[selectedCustomSalon.accentTone] ?? toneMap.ink;
+    }
+    const salonMap: Record<
+      StoryThemeId,
+      { canvas: string; header: string; footer: string; rail: string; primaryBtn: string }
+    > = {
+      creation: {
+        canvas: 'bg-[#F3F6FA] dark:bg-[#121822] text-stone-900 dark:text-stone-100 border-[#CBD6E6] dark:border-[#24324A]',
+        header: 'bg-[#FAFCFF] dark:bg-[#0E131C] border-[#CBD6E6] dark:border-[#24324A]',
+        footer: 'bg-[#FAFCFF] dark:bg-[#0E131C] border-[#CBD6E6] dark:border-[#24324A]',
+        rail: 'bg-[#E5ECF6] dark:bg-[#1A2436]',
+        primaryBtn: 'bg-[#1B365D] dark:bg-[#3B629B] hover:bg-[#132744] dark:hover:bg-[#2F5082]',
+      },
+      rencontres: {
+        canvas: 'bg-[#FCF7EE] dark:bg-[#1D1811] text-stone-900 dark:text-stone-100 border-[#EAD7B6] dark:border-[#3A2F1F]',
+        header: 'bg-[#FFFDF8] dark:bg-[#18140D] border-[#EAD7B6] dark:border-[#3A2F1F]',
+        footer: 'bg-[#FFFDF8] dark:bg-[#18140D] border-[#EAD7B6] dark:border-[#3A2F1F]',
+        rail: 'bg-[#F4E8D2] dark:bg-[#2A2217]',
+        primaryBtn: 'bg-[#8C4D0E] dark:bg-amber-600 hover:bg-[#6E3C0A] dark:hover:bg-amber-500',
+      },
+      solitudes: {
+        canvas: 'bg-[#F7F4FA] dark:bg-[#17141F] text-stone-900 dark:text-stone-100 border-[#DDD3EA] dark:border-[#2E2740]',
+        header: 'bg-[#FCFAFF] dark:bg-[#121019] border-[#DDD3EA] dark:border-[#2E2740]',
+        footer: 'bg-[#FCFAFF] dark:bg-[#121019] border-[#DDD3EA] dark:border-[#2E2740]',
+        rail: 'bg-[#EAE2F4] dark:bg-[#221D30]',
+        primaryBtn: 'bg-[#4E3872] dark:bg-violet-600 hover:bg-[#3D2B5A] dark:hover:bg-violet-500',
+      },
+      'premiers-elans': {
+        canvas: 'bg-[#FDF5F3] dark:bg-[#1E1414] text-stone-900 dark:text-stone-100 border-[#ECCFC9] dark:border-[#3C2524]',
+        header: 'bg-[#FFFAF9] dark:bg-[#181010] border-[#ECCFC9] dark:border-[#3C2524]',
+        footer: 'bg-[#FFFAF9] dark:bg-[#181010] border-[#ECCFC9] dark:border-[#3C2524]',
+        rail: 'bg-[#F5E2DE] dark:bg-[#2B1C1B]',
+        primaryBtn: 'bg-[#8F3A2B] dark:bg-rose-700 hover:bg-[#722D21] dark:hover:bg-rose-600',
+      },
+      quotidien: {
+        canvas: 'bg-[#F2F7F4] dark:bg-[#111C18] text-stone-900 dark:text-stone-100 border-[#C9DED2] dark:border-[#223930]',
+        header: 'bg-[#F9FCFA] dark:bg-[#0E1713] border-[#C9DED2] dark:border-[#223930]',
+        footer: 'bg-[#F9FCFA] dark:bg-[#0E1713] border-[#C9DED2] dark:border-[#223930]',
+        rail: 'bg-[#E0EDE5] dark:bg-[#192A23]',
+        primaryBtn: 'bg-[#215A46] dark:bg-emerald-700 hover:bg-[#184535] dark:hover:bg-emerald-600',
+      },
+      faq: {
+        canvas: 'bg-[#FBF8F1] dark:bg-[#1A1711] text-stone-900 dark:text-stone-100 border-[#E6DAC2] dark:border-[#362F21]',
+        header: 'bg-[#FFFDF9] dark:bg-[#15120D] border-[#E6DAC2] dark:border-[#362F21]',
+        footer: 'bg-[#FFFDF9] dark:bg-[#15120D] border-[#E6DAC2] dark:border-[#362F21]',
+        rail: 'bg-[#EFE6D4] dark:bg-[#262016]',
+        primaryBtn: 'bg-[#6F5328] dark:bg-amber-600 hover:bg-[#57401E] dark:hover:bg-amber-500',
+      },
+    };
+    return salonMap[theme] ?? salonMap.creation;
+  })();
+
+  const composerKicker = editingStory
+    ? 'Modifier un texte'
+    : isAppendMode
+      ? 'Suite de roman'
+      : 'Table d’écriture';
+  const composerTitle = editingStory
+    ? 'Relire et ajuster votre publication'
+    : isAppendMode
+      ? 'Ajouter un chapitre'
+      : 'Publier une confession ou un roman';
+
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-stone-900/50 dark:bg-black/70 p-0 sm:p-6"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="composer-title"
-    >
-      <form
-        onSubmit={handleSubmit}
-        className="w-full max-w-3xl h-[100dvh] sm:h-auto sm:max-h-[90vh] bg-[#FBF9F5] dark:bg-stone-950 sm:border sm:border-stone-300 dark:sm:border-stone-800 sm:rounded-lg flex flex-col overflow-hidden"
-      >
-        {/* Sticky Modal Header */}
-        <div className="shrink-0 bg-white dark:bg-stone-900 border-b border-stone-200 dark:border-stone-800 px-4 sm:px-6 pt-3.5 pb-3 space-y-3">
-          <div className="flex items-start justify-between gap-3">
-            <div className="min-w-0">
-              <p className="text-[11px] uppercase tracking-widest text-stone-500 dark:text-stone-400">
-                {editingStory
-                  ? 'Modifier un texte'
-                  : isAppendMode
-                    ? 'Suite de roman'
-                    : 'Table d’écriture'}
-              </p>
-              <h2
-                id="composer-title"
-                className="font-display text-lg sm:text-xl font-medium text-stone-900 dark:text-stone-100 leading-snug truncate"
+    <AppModal
+      open={isOpen}
+      onClose={onClose}
+      asForm
+      onSubmit={handleSubmit}
+      size="3xl"
+      fullHeightOnMobile
+      disableClose={submitting}
+      titleId="composer-title"
+      closeLabel="Fermer la table d’écriture"
+      kicker={composerKicker}
+      title={composerTitle}
+      subtitle={`${destinationSummaryLabel} · ${
+        storyFormat === 'roman' ? 'Format roman' : 'Format confession'
+      }`}
+      bodyRef={scrollBodyRef}
+      canvasClassName={composerTheme.canvas}
+      headerClassName={composerTheme.header}
+      footerClassName={composerTheme.footer}
+      bodyClassName="px-4 sm:px-6 py-5 space-y-5"
+      headerExtra={
+        <nav
+          aria-label="Étapes de publication"
+          className={`grid grid-cols-3 gap-1.5 p-1 rounded-xl ${composerTheme.rail}`}
+        >
+          {stepsMeta.map((item) => {
+            const isCurrent = step === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => handleGoToStep(item.id)}
+                aria-current={isCurrent ? 'step' : undefined}
+                className={`min-h-[38px] px-2 py-1.5 rounded-lg text-xs font-medium transition-colors inline-flex items-center justify-center gap-1.5 truncate ${
+                  isCurrent
+                    ? 'bg-white dark:bg-stone-900 text-stone-900 dark:text-stone-100 shadow-sm font-semibold'
+                    : 'text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-white'
+                }`}
               >
-                {editingStory
-                  ? 'Relire et ajuster votre publication'
-                  : isAppendMode
-                    ? 'Ajouter un chapitre'
-                    : 'Publier une confession ou un roman'}
-              </h2>
-            </div>
+                {item.done && !isCurrent && (
+                  <Check className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400 shrink-0" />
+                )}
+                <span className="truncate">{item.shortLabel}</span>
+              </button>
+            );
+          })}
+        </nav>
+      }
+      footer={
+        <div className="flex items-center justify-between gap-3">
+          {step === 1 ? (
             <button
               type="button"
               onClick={onClose}
-              aria-label="Fermer la table d’écriture"
-              className="min-h-[38px] min-w-[38px] inline-flex items-center justify-center rounded-md text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-100 hover:bg-stone-100 dark:hover:bg-stone-800 transition-colors shrink-0"
+              className="min-h-[42px] px-3.5 py-2 text-sm font-medium text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-100 transition-colors whitespace-nowrap rounded-xl"
             >
-              <X className="w-5 h-5" />
+              Annuler
             </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => handleGoToStep((step - 1) as ComposerStep)}
+              className="min-h-[42px] px-4 py-2 text-sm font-medium text-stone-700 dark:text-stone-200 bg-stone-100 dark:bg-stone-800 rounded-xl hover:bg-stone-200 dark:hover:bg-stone-700 transition-colors inline-flex items-center gap-1.5 whitespace-nowrap"
+            >
+              <ArrowLeft className="w-4 h-4" />
+              <span>Précédent</span>
+            </button>
+          )}
+
+          <div className="flex items-center gap-2.5">
+            {step < 3 ? (
+              <button
+                type="button"
+                onClick={handleNextStep}
+                className={`min-h-[42px] px-5 py-2 text-sm font-semibold text-white rounded-xl transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shadow-sm ${composerTheme.primaryBtn}`}
+              >
+                <span>{step === 1 ? 'Passer à l’écriture' : 'Options & publication'}</span>
+                <ArrowRight className="w-4 h-4" />
+              </button>
+            ) : (
+              <button
+                type="submit"
+                disabled={submitting}
+                className={`min-h-[42px] px-5 py-2 text-sm font-semibold text-white rounded-xl disabled:opacity-60 transition-colors whitespace-nowrap shadow-sm ${composerTheme.primaryBtn}`}
+              >
+                {submitting
+                  ? botCheckBusy
+                    ? 'Vérification par le bot…'
+                    : 'Enregistrement…'
+                  : isAppendMode
+                    ? `Publier le chapitre ${(selectedNovel?.chapterCount ?? 1) + 1}`
+                    : editingStory
+                      ? 'Enregistrer'
+                      : isPrivateCustomSalon
+                        ? 'Publier en privé'
+                        : visibility === 'public'
+                          ? 'Publier dans le salon'
+                          : 'Garder dans mon carnet'}
+              </button>
+            )}
           </div>
-
-          {/* 3-Step Navigable Rail */}
-          <nav
-            aria-label="Étapes de publication"
-            className="grid grid-cols-3 gap-1.5 p-1 bg-stone-100 dark:bg-stone-800 rounded-md"
-          >
-            {stepsMeta.map((item) => {
-              const isCurrent = step === item.id;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => handleGoToStep(item.id)}
-                  aria-current={isCurrent ? 'step' : undefined}
-                  className={`min-h-[34px] px-2 py-1 rounded text-xs font-medium transition-colors inline-flex items-center justify-center gap-1.5 truncate ${
-                    isCurrent
-                      ? 'bg-white dark:bg-stone-900 text-stone-900 dark:text-stone-100 shadow-sm'
-                      : 'text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-100'
-                  }`}
-                >
-                  {item.done && !isCurrent && (
-                    <Check className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400 shrink-0" />
-                  )}
-                  <span className="truncate">{item.shortLabel}</span>
-                </button>
-              );
-            })}
-          </nav>
         </div>
-
-        {/* Scrollable Step Body */}
-        <div
-          ref={scrollBodyRef}
-          className="flex-1 min-h-0 overflow-y-auto px-4 sm:px-6 py-5 space-y-5"
-        >
-          {/* STEP 1: FORMAT & DESTINATION */}
-          {step === 1 && (
-            <div className="space-y-5">
-              {/* Format Selector */}
-              <div className="space-y-2">
-                <span className="block text-xs uppercase tracking-widest text-stone-500 dark:text-stone-400">
-                  Quel format souhaitez-vous écrire ?
-                </span>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+      }
+    >
+      {/* STEP 1: FORMAT & DESTINATION */}
+      {step === 1 && (
+        <div className="space-y-5">
+          {/* 01 · Format Selector */}
+          <div className="space-y-2.5">
+            <span className="block text-[11px] uppercase tracking-widest font-semibold text-stone-600 dark:text-stone-300">
+              01 · Format d’écriture
+            </span>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   {(
                     [
                       { id: 'confession', icon: Feather },
@@ -989,11 +1145,11 @@ export function StoryComposerModal({
                 </div>
               )}
 
-              {/* Destination Selector (for new story / editing) */}
+              {/* 02 · Destination Selector (for new story / editing) */}
               {!isAppendMode && (
                 <div className="space-y-3">
-                  <span className="block text-xs uppercase tracking-widest text-stone-500 dark:text-stone-400">
-                    Où publier cette histoire ?
+                  <span className="block text-[11px] uppercase tracking-widest font-semibold text-stone-600 dark:text-stone-300">
+                    02 · Lieu de publication
                   </span>
 
                   {editingStory?.customSalonId ? (
@@ -1210,10 +1366,13 @@ export function StoryComposerModal({
                 </div>
               )}
 
-              {/* Roman Genre, Cadence, Status & Cover Art */}
+              {/* 03 · Roman Genre, Cadence, Status & Cover Art */}
               {!isAppendMode && storyFormat === 'roman' && (
                 <div className="space-y-4">
-                  <div className="bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 rounded-md p-4 space-y-3">
+                  <span className="block text-[11px] uppercase tracking-widest font-semibold text-stone-600 dark:text-stone-300">
+                    03 · Cadre &amp; couverture du roman
+                  </span>
+                  <div className="bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 rounded-xl p-4 space-y-3">
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
                       <div>
                         <label
@@ -1983,68 +2142,11 @@ export function StoryComposerModal({
           {error && (
             <p
               role="alert"
-              className="text-sm text-red-800 dark:text-red-300 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900/60 rounded-md px-4 py-2.5"
+              className="text-sm text-red-800 dark:text-red-300 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900/60 rounded-xl px-4 py-2.5"
             >
               {error}
             </p>
           )}
-        </div>
-
-        {/* Sticky Bottom Footer Navigation */}
-        <div className="shrink-0 bg-white dark:bg-stone-900 border-t border-stone-200 dark:border-stone-800 px-4 sm:px-6 py-3 flex items-center justify-between gap-3">
-          {step === 1 ? (
-            <button
-              type="button"
-              onClick={onClose}
-              className="min-h-[40px] px-3.5 py-2 text-sm font-medium text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-100 transition-colors whitespace-nowrap"
-            >
-              Annuler
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={() => handleGoToStep((step - 1) as ComposerStep)}
-              className="min-h-[40px] px-3.5 py-2 text-sm font-medium text-stone-700 dark:text-stone-200 bg-stone-100 dark:bg-stone-800 rounded-md hover:bg-stone-200 dark:hover:bg-stone-700 transition-colors inline-flex items-center gap-1.5 whitespace-nowrap"
-            >
-              <ArrowLeft className="w-4 h-4" />
-              <span>Précédent</span>
-            </button>
-          )}
-
-          <div className="flex items-center gap-2.5">
-            {step < 3 ? (
-              <button
-                type="button"
-                onClick={handleNextStep}
-                className="min-h-[40px] px-5 py-2 text-sm font-medium text-white bg-[#1E3A8A] dark:bg-[#3B629B] rounded-md hover:bg-[#172D6B] dark:hover:bg-[#2F5082] transition-colors inline-flex items-center gap-1.5 whitespace-nowrap"
-              >
-                <span>{step === 1 ? 'Passer à l’écriture' : 'Options & publication'}</span>
-                <ArrowRight className="w-4 h-4" />
-              </button>
-            ) : (
-              <button
-                type="submit"
-                disabled={submitting}
-                className="min-h-[40px] px-5 py-2 text-sm font-medium text-white bg-[#1E3A8A] dark:bg-[#3B629B] rounded-md hover:bg-[#172D6B] dark:hover:bg-[#2F5082] disabled:opacity-60 transition-colors whitespace-nowrap"
-              >
-                {submitting
-                  ? botCheckBusy
-                    ? 'Vérification par le bot…'
-                    : 'Enregistrement…'
-                  : isAppendMode
-                    ? `Publier le chapitre ${(selectedNovel?.chapterCount ?? 1) + 1}`
-                    : editingStory
-                      ? 'Enregistrer'
-                      : isPrivateCustomSalon
-                        ? 'Publier en privé'
-                        : visibility === 'public'
-                          ? 'Publier dans le salon'
-                          : 'Garder dans mon carnet'}
-              </button>
-            )}
-          </div>
-        </div>
-      </form>
-    </div>
+    </AppModal>
   );
 }
