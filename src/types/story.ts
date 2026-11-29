@@ -16,6 +16,8 @@ export type ReleaseCadence = 'unique' | 'hebdomadaire' | 'bihebdomadaire' | 'lib
 
 export type SeriesStatus = 'complet' | 'en-cours' | 'termine';
 
+export type ThemeTrackSource = 'online' | 'device';
+
 export type NovelGenre =
   | 'contemporain'
   | 'drame'
@@ -157,6 +159,10 @@ export interface Story {
   isMature?: boolean;
   matureReason?: string;
   charterAttested?: boolean;
+  themeTrackTitle?: string;
+  themeTrackArtist?: string;
+  themeTrackUrl?: string;
+  themeTrackSource?: ThemeTrackSource;
   readingMinutes: number;
   resonanceCount: number;
   echoCount: number;
@@ -269,6 +275,10 @@ export interface Chapter {
   title: string;
   content: string;
   authorNote: string;
+  themeTrackTitle?: string;
+  themeTrackArtist?: string;
+  themeTrackUrl?: string;
+  themeTrackSource?: ThemeTrackSource;
   readingMinutes: number;
   createdAt: Timestamp | null;
   updatedAt: Timestamp | null;
@@ -546,6 +556,9 @@ export const FIELD_LIMITS = {
   chapterTitle: { min: 2, max: 140 },
   chapterContent: { min: 20, max: 12000 },
   chapterNote: { max: 400 },
+  themeTrackTitle: { max: 120 },
+  themeTrackArtist: { max: 100 },
+  themeTrackUrl: { max: 1000 },
   promptQuestion: { max: 240 },
   matureReason: { max: 180 },
   echoContent: { min: 2, max: 1500 },

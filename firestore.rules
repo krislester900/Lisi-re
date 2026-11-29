@@ -117,6 +117,7 @@ service cloud.firestore {
           url == ''
           || url.matches('^https?://[^\\s<>"\'`]+$')
           || url.matches('^/api/music/(audius|deezer)/stream/[a-zA-Z0-9_%\\-]+$')
+          || url.matches('^/api/music/uploaded/[a-zA-Z0-9_%\\-]+$')
           || url.matches('^spotify:(track|album|playlist|episode):[a-zA-Z0-9]+$')
         );
     }
@@ -322,6 +323,7 @@ service cloud.firestore {
           'releaseCadence', 'seriesStatus',
           'chapterCount', 'lastChapterId', 'promptQuestion', 'visibility', 'isAnonymous',
           'minAge', 'isMature', 'matureReason', 'charterAttested',
+          'themeTrackTitle', 'themeTrackArtist', 'themeTrackUrl', 'themeTrackSource',
           'readingMinutes', 'resonanceCount', 'echoCount', 'lastEchoId',
           'viewCount', 'lastViewId', 'createdAt', 'updatedAt'
         ])
@@ -351,6 +353,10 @@ service cloud.firestore {
         && (!('isMature' in data) || data.isMature is bool)
         && (!('matureReason' in data) || (data.matureReason is string && data.matureReason.size() <= 180))
         && (!('charterAttested' in data) || data.charterAttested is bool)
+        && (!('themeTrackTitle' in data) || (data.themeTrackTitle is string && data.themeTrackTitle.size() <= 120))
+        && (!('themeTrackArtist' in data) || (data.themeTrackArtist is string && data.themeTrackArtist.size() <= 100))
+        && (!('themeTrackUrl' in data) || (data.themeTrackUrl is string && data.themeTrackUrl.size() <= 1000 && isValidSafeMusicUrl(data.themeTrackUrl)))
+        && (!('themeTrackSource' in data) || data.themeTrackSource in ['online', 'device'])
         && data.readingMinutes is int && data.readingMinutes >= 1 && data.readingMinutes <= 60
         && data.resonanceCount is int && data.resonanceCount >= 0
         && data.echoCount is int && data.echoCount >= 0
@@ -370,6 +376,7 @@ service cloud.firestore {
         && data.keys().hasOnly([
           'chapterId', 'storyId', 'authorId', 'storyVisibility',
           'chapterNumber', 'title', 'content', 'authorNote',
+          'themeTrackTitle', 'themeTrackArtist', 'themeTrackUrl', 'themeTrackSource',
           'readingMinutes', 'createdAt', 'updatedAt'
         ])
         && isValidId(data.chapterId)
@@ -380,6 +387,10 @@ service cloud.firestore {
         && data.title is string && data.title.size() >= 2 && data.title.size() <= 140
         && data.content is string && data.content.size() >= 20 && data.content.size() <= 12000
         && data.authorNote is string && data.authorNote.size() <= 400
+        && (!('themeTrackTitle' in data) || (data.themeTrackTitle is string && data.themeTrackTitle.size() <= 120))
+        && (!('themeTrackArtist' in data) || (data.themeTrackArtist is string && data.themeTrackArtist.size() <= 100))
+        && (!('themeTrackUrl' in data) || (data.themeTrackUrl is string && data.themeTrackUrl.size() <= 1000 && isValidSafeMusicUrl(data.themeTrackUrl)))
+        && (!('themeTrackSource' in data) || data.themeTrackSource in ['online', 'device'])
         && data.readingMinutes is int && data.readingMinutes >= 1 && data.readingMinutes <= 60
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
@@ -1192,7 +1203,9 @@ service cloud.firestore {
               'authorName', 'title', 'excerpt', 'content', 'theme', 'storyScope',
               'storyFormat', 'novelGenre', 'coverUrl', 'plagiarismAttested',
               'releaseCadence', 'seriesStatus', 'minAge', 'isMature', 'matureReason',
-              'charterAttested', 'promptQuestion', 'visibility', 'isAnonymous', 'readingMinutes', 'updatedAt'
+              'charterAttested', 'themeTrackTitle', 'themeTrackArtist', 'themeTrackUrl',
+              'themeTrackSource', 'promptQuestion', 'visibility', 'isAnonymous',
+              'readingMinutes', 'updatedAt'
             ])
           )
           ||
@@ -1315,7 +1328,8 @@ service cloud.firestore {
           && incoming().createdAt == existing().createdAt
           && incoming().updatedAt == request.time
           && incoming().diff(existing()).affectedKeys().hasOnly([
-            'title', 'content', 'authorNote', 'readingMinutes', 'storyVisibility', 'updatedAt'
+            'title', 'content', 'authorNote', 'themeTrackTitle', 'themeTrackArtist',
+            'themeTrackUrl', 'themeTrackSource', 'readingMinutes', 'storyVisibility', 'updatedAt'
           ]);
         allow delete: if isVerifiedUser()
           && isValidId(storyId)

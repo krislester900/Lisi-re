@@ -463,15 +463,18 @@ export function useReadingAudioEngine(storyOpen: boolean): ReadingAudioControlle
         return;
       }
 
-      // 2. YouTube search tracks or link-based tracks (YouTube / SoundCloud / Spotify / Deezer / MP3)
+      // 2. YouTube search tracks or link-based tracks (YouTube / SoundCloud / Spotify / Deezer / MP3 / Uploaded)
       if ((track.source === 'youtube' || track.source === 'link') && track.externalUrl) {
         const parsed = parseMusicSource(track.externalUrl);
         if (parsed.type === 'audio' && parsed.originalUrl && audioElementRef.current) {
           audioElementRef.current.src = parsed.originalUrl;
-          await audioElementRef.current.play().catch(() => {
-            setPlaybackError('Lecture audio directe bloquée par la source.');
-          });
-          setIsPlaying(true);
+          try {
+            await audioElementRef.current.play();
+            setIsPlaying(true);
+          } catch {
+            setPlaybackError('Lecture audio directe bloquée par le navigateur.');
+            setIsPlaying(false);
+          }
           return;
         }
         setIsPlaying(true);
@@ -688,6 +691,12 @@ export function useReadingAudioEngine(storyOpen: boolean): ReadingAudioControlle
       (parsed!.type === 'youtube' || parsed!.type === 'soundcloud') &&
       Boolean(parsed!.embedUrl);
 
+    const hasMiniAudioEmbed =
+      Boolean(activeTrack) &&
+      Boolean(parsed) &&
+      (parsed!.type === 'spotify' || parsed!.type === 'deezer') &&
+      Boolean(parsed!.embedUrl);
+
     return (
       <>
         <audio
@@ -698,7 +707,7 @@ export function useReadingAudioEngine(storyOpen: boolean): ReadingAudioControlle
           onLoadedMetadata={(e) => setDurationMs((e.currentTarget.duration || 0) * 1000)}
           onEnded={() => setIsPlaying(false)}
           onError={() => {
-            if (activeTrack?.streamUrl) {
+            if (activeTrack?.streamUrl || activeTrack?.externalUrl) {
               setPlaybackError('Lecture audio indisponible pour ce lien.');
               setIsPlaying(false);
             }
@@ -722,7 +731,7 @@ export function useReadingAudioEngine(storyOpen: boolean): ReadingAudioControlle
               <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 border-b border-white/10 bg-[#1F1E1C]">
                 <div className="flex items-center gap-1.5 min-w-0">
                   <Disc3
-                    className={`w-3.5 h-3.5 text-amber-300 shrink-0 ${
+                    className={`w-3.5 h-3.5 text-sky-300 shrink-0 ${
                       isPlaying ? 'lisiere-disc-spin' : ''
                     }`}
                   />
@@ -736,7 +745,7 @@ export function useReadingAudioEngine(storyOpen: boolean): ReadingAudioControlle
                     onClick={() => setEmbedBackground(true)}
                     aria-label="Jouer en arrière-plan derrière la lecture"
                     title="Mettre en arrière-plan"
-                    className="px-1.5 py-1 rounded text-[11px] text-amber-200 hover:text-white hover:bg-white/10 inline-flex items-center gap-1 whitespace-nowrap"
+                    className="px-1.5 py-1 rounded text-[11px] text-sky-200 hover:text-white hover:bg-white/10 inline-flex items-center gap-1 whitespace-nowrap"
                   >
                     <EyeOff className="w-3 h-3" />
                     <span>Arrière-plan</span>
@@ -802,6 +811,45 @@ export function useReadingAudioEngine(storyOpen: boolean): ReadingAudioControlle
               allowFullScreen
               referrerPolicy="strict-origin-when-cross-origin"
               className="block w-full border-0 bg-black"
+            />
+          </div>
+        )}
+
+        {hasMiniAudioEmbed && parsed?.embedUrl && (
+          <div
+            aria-label="Lecteur musical intégré"
+            className="fixed bottom-3 right-3 sm:bottom-5 sm:right-5 z-[60] w-[280px] sm:w-[320px] rounded-xl border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900 text-stone-900 dark:text-stone-100 shadow-2xl overflow-hidden"
+          >
+            <div className="flex items-center justify-between gap-2 px-3 py-1.5 border-b border-stone-200 dark:border-stone-800 bg-[#FBF9F5] dark:bg-stone-950">
+              <div className="flex items-center gap-1.5 min-w-0">
+                <Disc3
+                  className={`w-3.5 h-3.5 text-[#1B365D] dark:text-sky-300 shrink-0 ${
+                    isPlaying ? 'lisiere-disc-spin' : ''
+                  }`}
+                />
+                <span className="text-[11px] font-medium truncate">
+                  {activeTrack?.title || (parsed.type === 'spotify' ? 'Spotify' : 'Deezer')}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => void stopTrack()}
+                aria-label="Fermer et arrêter la musique"
+                title="Couper le son"
+                className="p-1 rounded text-stone-500 dark:text-stone-400 hover:text-stone-900 dark:hover:text-white hover:bg-stone-200/70 dark:hover:bg-stone-800"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+            <iframe
+              key={parsed.embedUrl}
+              title={`Lecteur ${activeTrack?.title || 'musique'}`}
+              src={parsed.embedUrl}
+              width="100%"
+              height={80}
+              allow="autoplay *; encrypted-media *; fullscreen *; clipboard-write"
+              loading="lazy"
+              className="block w-full border-0"
             />
           </div>
         )}
@@ -1196,21 +1244,12 @@ export function ReadingMusicPanel({
             </div>
           )}
 
-          {isPlaying &&
-            parsedActiveEmbed &&
+          {parsedActiveEmbed &&
             (parsedActiveEmbed.type === 'spotify' || parsedActiveEmbed.type === 'deezer') &&
             parsedActiveEmbed.embedUrl && (
-              <div className="rounded overflow-hidden border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900">
-                <iframe
-                  title={`Lecteur ${activeTrack.title}`}
-                  src={parsedActiveEmbed.embedUrl}
-                  width="100%"
-                  height={80}
-                  allow="autoplay *; encrypted-media *; fullscreen *; clipboard-write"
-                  loading="lazy"
-                  className="block w-full border-0"
-                />
-              </div>
+              <p className="text-[11px] text-stone-500 dark:text-stone-400 leading-relaxed">
+                Lecteur {parsedActiveEmbed.type === 'spotify' ? 'Spotify' : 'Deezer'} affiché en bas de l’écran.
+              </p>
             )}
         </div>
       )}

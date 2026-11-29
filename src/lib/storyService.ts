@@ -75,6 +75,7 @@ import {
   StoryThemeId,
   StoryViewEvent,
   StoryVisibility,
+  ThemeTrackSource,
   UserRelationship,
   UserRelationshipKind,
   WallAccentTone,
@@ -763,11 +764,24 @@ export interface StoryInput {
   isMature?: boolean;
   matureReason?: string;
   charterAttested?: boolean;
+  themeTrackTitle?: string;
+  themeTrackArtist?: string;
+  themeTrackUrl?: string;
+  themeTrackSource?: ThemeTrackSource;
 }
 
 function sanitizeAgeRating(raw?: AgeRating): AgeRating {
   if (raw === 13 || raw === 16 || raw === 18) return raw;
   return 0;
+}
+
+function isAllowedPersistedMusicUrl(url: string): boolean {
+  if (!url) return true;
+  if (/^https?:\/\/[^\s<>"'`]+$/i.test(url)) return true;
+  if (/^\/api\/music\/(audius|deezer)\/stream\/[a-zA-Z0-9_%-]+$/.test(url)) return true;
+  if (/^\/api\/music\/uploaded\/[a-zA-Z0-9_%-]+$/.test(url)) return true;
+  if (/^spotify:(track|album|playlist|episode):[a-zA-Z0-9]+$/.test(url)) return true;
+  return false;
 }
 
 function buildValidatedStoryFields(input: StoryInput, authorName: string) {
@@ -877,6 +891,29 @@ function buildValidatedStoryFields(input: StoryInput, authorName: string) {
     }
   } else if (input.coverUrl !== undefined) {
     result.coverUrl = '';
+  }
+
+  if (
+    input.themeTrackUrl !== undefined ||
+    input.themeTrackTitle !== undefined ||
+    input.themeTrackArtist !== undefined
+  ) {
+    const cleanTrackUrl = clampString(input.themeTrackUrl ?? '', FIELD_LIMITS.themeTrackUrl.max);
+    if (!isAllowedPersistedMusicUrl(cleanTrackUrl)) {
+      throw new Error('Le lien audio du thème musical est invalide ou non sécurisé.');
+    }
+    const cleanTrackTitle = clampString(
+      input.themeTrackTitle ?? '',
+      FIELD_LIMITS.themeTrackTitle.max
+    );
+    const cleanTrackArtist = clampString(
+      input.themeTrackArtist ?? '',
+      FIELD_LIMITS.themeTrackArtist.max
+    );
+    result.themeTrackUrl = cleanTrackUrl;
+    result.themeTrackTitle = cleanTrackUrl ? cleanTrackTitle || 'Son à thème' : '';
+    result.themeTrackArtist = cleanTrackUrl ? cleanTrackArtist : '';
+    result.themeTrackSource = input.themeTrackSource === 'device' ? 'device' : 'online';
   }
 
   return result;
@@ -1114,6 +1151,10 @@ export async function addStoryChapter(params: {
   content: string;
   authorNote: string;
   nextSeriesStatus?: SeriesStatus;
+  themeTrackTitle?: string;
+  themeTrackArtist?: string;
+  themeTrackUrl?: string;
+  themeTrackSource?: ThemeTrackSource;
 }): Promise<string> {
   assertValidId(params.story.storyId, 'storyId');
   assertValidId(params.authorId, 'authorId');
@@ -1157,9 +1198,22 @@ export async function addStoryChapter(params: {
   const nextSeriesStatus: SeriesStatus =
     params.nextSeriesStatus ?? params.story.seriesStatus ?? 'en-cours';
 
+  const cleanTrackUrl = clampString(params.themeTrackUrl ?? '', FIELD_LIMITS.themeTrackUrl.max);
+  if (!isAllowedPersistedMusicUrl(cleanTrackUrl)) {
+    throw new Error('Le lien audio du thème musical est invalide ou non sécurisé.');
+  }
+  const cleanTrackTitle = clampString(
+    params.themeTrackTitle ?? '',
+    FIELD_LIMITS.themeTrackTitle.max
+  );
+  const cleanTrackArtist = clampString(
+    params.themeTrackArtist ?? '',
+    FIELD_LIMITS.themeTrackArtist.max
+  );
+
   try {
     const batch = writeBatch(db);
-    batch.set(chapterRef, {
+    const chapterData: Record<string, unknown> = {
       chapterId,
       storyId: params.story.storyId,
       authorId: params.authorId,
@@ -1171,7 +1225,14 @@ export async function addStoryChapter(params: {
       readingMinutes,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
-    });
+    };
+    if (cleanTrackUrl) {
+      chapterData.themeTrackUrl = cleanTrackUrl;
+      chapterData.themeTrackTitle = cleanTrackTitle || 'Son à thème';
+      chapterData.themeTrackArtist = cleanTrackArtist;
+      chapterData.themeTrackSource = params.themeTrackSource === 'device' ? 'device' : 'online';
+    }
+    batch.set(chapterRef, chapterData);
     batch.update(storyRef, {
       chapterCount: currentCount + 1,
       lastChapterId: chapterId,

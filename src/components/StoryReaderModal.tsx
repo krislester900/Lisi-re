@@ -35,6 +35,7 @@ import {
   Trash2,
   User as UserIcon,
   UserCheck,
+  VolumeX,
   X,
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
@@ -48,9 +49,15 @@ import {
 import { buildEngagementBadgesByUser } from '../lib/memberBadges';
 import { checkNovelPlagiarism } from '../lib/plagiarismCheck';
 import { isModerationAdminEmail } from '../lib/moderationLabels';
+import { parseMusicSource } from '../lib/storageService';
+import { AppModal } from './AppModal';
 import { MatureContentBadge } from './MatureContentBadge';
 import { AudioListeningScreen } from './AudioListeningScreen';
 import { AudioReadingSetupModal } from './AudioReadingSetupModal';
+import {
+  ChapterMusicThemePicker,
+  ChapterThemeMusicSelection,
+} from './ChapterMusicThemePicker';
 import {
   AudioDescriptionContext,
   ReadingAudioDescriptionBar,
@@ -209,12 +216,17 @@ export function StoryReaderModal({
   const [chapterTitle, setChapterTitle] = useState('');
   const [chapterContent, setChapterContent] = useState('');
   const [chapterNote, setChapterNote] = useState('');
+  const [inlineChapterThemeTrack, setInlineChapterThemeTrack] =
+    useState<ChapterThemeMusicSelection | null>(null);
   const [markCompleted, setMarkCompleted] = useState(false);
   const [chapterPlagiarismAttested, setChapterPlagiarismAttested] = useState(false);
   const [chapterBusy, setChapterBusy] = useState(false);
   const [chapterError, setChapterError] = useState<string | null>(null);
   const [statusToggleBusy, setStatusToggleBusy] = useState(false);
   const [statusToggleError, setStatusToggleError] = useState<string | null>(null);
+  const [themeDecisionByKey, setThemeDecisionByKey] = useState<
+    Record<string, 'accepted' | 'declined'>
+  >({});
 
   // Reader anti-plagiarism reporting state (for public novels)
   const [showReportForm, setShowReportForm] = useState(false);
@@ -337,10 +349,12 @@ export function StoryReaderModal({
     setChapterTitle('');
     setChapterContent('');
     setChapterNote('');
+    setInlineChapterThemeTrack(null);
     setMarkCompleted(false);
     setChapterPlagiarismAttested(false);
     setChapterError(null);
     setStatusToggleError(null);
+    setThemeDecisionByKey({});
     setShowReportForm(false);
     setReportReason('oeuvre-publiee');
     setReportDetails('');
@@ -617,11 +631,101 @@ export function StoryReaderModal({
     };
   }, [story?.storyId, story?.visibility, echoes, profilesByUserId]);
 
+  const activeFollowupChapterForEffects =
+    story && story.storyFormat === 'roman' && activeChapterIdx > 0
+      ? chapters[activeChapterIdx - 1] ?? null
+      : null;
+
+  const activeChapterThemeTrack = useMemo<ChapterThemeMusicSelection | null>(() => {
+    if (!story) return null;
+    const rawUrl = activeFollowupChapterForEffects
+      ? activeFollowupChapterForEffects.themeTrackUrl
+      : story.themeTrackUrl;
+    if (!rawUrl || !rawUrl.trim()) return null;
+    const rawTitle = activeFollowupChapterForEffects
+      ? activeFollowupChapterForEffects.themeTrackTitle
+      : story.themeTrackTitle;
+    const rawArtist = activeFollowupChapterForEffects
+      ? activeFollowupChapterForEffects.themeTrackArtist
+      : story.themeTrackArtist;
+    const rawSource = activeFollowupChapterForEffects
+      ? activeFollowupChapterForEffects.themeTrackSource
+      : story.themeTrackSource;
+    return {
+      title: rawTitle?.trim() || 'Son à thème',
+      artist: rawArtist?.trim() || '',
+      mediaUrl: rawUrl.trim(),
+      source: rawSource === 'device' ? 'device' : 'online',
+    };
+  }, [story, activeFollowupChapterForEffects]);
+
+  const activeChapterThemeKey =
+    story && activeChapterThemeTrack
+      ? `${story.storyId}:ch${activeChapterIdx + 1}:${activeChapterThemeTrack.mediaUrl}`
+      : null;
+
+  const isAuthorCheckForEffects = Boolean(story && user && user.uid === story.authorId);
+  const complianceCheckForEffects = story ? evaluateStoryFormatCompliance(story) : null;
+  const blockedRetroForEffects = Boolean(
+    story &&
+      story.visibility === 'public' &&
+      complianceCheckForEffects &&
+      !complianceCheckForEffects.compliant &&
+      !isAuthorCheckForEffects
+  );
+  const ageReasonForEffects = story
+    ? getStoryAgeAccessBlockReason(
+        story,
+        viewerAge,
+        Boolean(user),
+        isAuthorCheckForEffects
+      )
+    : null;
+  const needsMatureGateForEffects = Boolean(
+    story &&
+      !blockedRetroForEffects &&
+      ageReasonForEffects === null &&
+      !isAuthorCheckForEffects &&
+      shouldShowMatureWarning(story) &&
+      !matureAcknowledged
+  );
+  const isReadingBlockedForEffects = Boolean(
+    blockedRetroForEffects || ageReasonForEffects !== null || needsMatureGateForEffects
+  );
+
+  const showThemeMusicPrompt = Boolean(
+    story &&
+      !isReadingBlockedForEffects &&
+      !zenMode &&
+      !showChapterForm &&
+      !showAudioSetupModal &&
+      !showAudioScreen &&
+      activeChapterThemeTrack &&
+      activeChapterThemeKey &&
+      !themeDecisionByKey[activeChapterThemeKey]
+  );
+
+  useEffect(() => {
+    if (!story) return;
+    if (
+      audioController.activeTrack?.id.startsWith('chapter_theme_') &&
+      (!activeChapterThemeKey ||
+        audioController.activeTrack.id !== `chapter_theme_${activeChapterThemeKey}`)
+    ) {
+      void audioController.stopTrack();
+    }
+  }, [story, activeChapterThemeKey, audioController]);
+
   useEffect(() => {
     if (!story) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        if (showAudioSetupModal) {
+        if (showThemeMusicPrompt && activeChapterThemeKey) {
+          setThemeDecisionByKey((prev) => ({
+            ...prev,
+            [activeChapterThemeKey]: 'declined',
+          }));
+        } else if (showAudioSetupModal) {
           setShowAudioSetupModal(false);
         } else if (showSharePanel) {
           setShowSharePanel(false);
@@ -647,6 +751,8 @@ export function StoryReaderModal({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [
     story,
+    showThemeMusicPrompt,
+    activeChapterThemeKey,
     showAudioSetupModal,
     showSharePanel,
     zenMode,
@@ -1102,10 +1208,15 @@ export function StoryReaderModal({
         content: chapterContent,
         authorNote: chapterNote,
         nextSeriesStatus,
+        themeTrackTitle: inlineChapterThemeTrack?.title,
+        themeTrackArtist: inlineChapterThemeTrack?.artist,
+        themeTrackUrl: inlineChapterThemeTrack?.mediaUrl,
+        themeTrackSource: inlineChapterThemeTrack?.source,
       });
       setChapterTitle('');
       setChapterContent('');
       setChapterNote('');
+      setInlineChapterThemeTrack(null);
       setChapterPlagiarismAttested(false);
       setShowChapterForm(false);
       setActiveChapterIdx(nextNum - 1);
@@ -1848,6 +1959,40 @@ export function StoryReaderModal({
                 </div>
 
                 <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+                  {audioController.activeTrack && (
+                    <div className="inline-flex items-center gap-1 rounded-md border border-[#1B365D]/30 dark:border-sky-500/40 bg-[#F3F6FA] dark:bg-stone-800 p-0.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => void audioController.togglePlayPause()}
+                        aria-label={
+                          audioController.isPlaying
+                            ? 'Mettre la musique en pause'
+                            : 'Reprendre la musique'
+                        }
+                        title={audioController.isPlaying ? 'Pause' : 'Lecture'}
+                        className="min-h-[34px] min-w-[34px] px-2 rounded text-xs font-medium text-[#1B365D] dark:text-sky-200 hover:bg-white dark:hover:bg-stone-700 inline-flex items-center gap-1.5 transition-colors"
+                      >
+                        {audioController.isPlaying ? (
+                          <Pause className="w-3.5 h-3.5" />
+                        ) : (
+                          <Play className="w-3.5 h-3.5 fill-current" />
+                        )}
+                        <span className="max-w-[100px] truncate hidden md:inline">
+                          {audioController.activeTrack.title}
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void audioController.stopTrack()}
+                        aria-label="Couper la musique"
+                        title="Couper le son"
+                        className="min-h-[34px] px-2 rounded text-xs font-medium text-stone-700 dark:text-stone-300 hover:text-red-700 dark:hover:text-red-300 hover:bg-white dark:hover:bg-stone-700 inline-flex items-center gap-1 transition-colors whitespace-nowrap"
+                      >
+                        <VolumeX className="w-3.5 h-3.5" />
+                        <span className="hidden sm:inline">Couper</span>
+                      </button>
+                    </div>
+                  )}
                   {audioController.isExternalEmbedActive && (
                     <button
                       type="button"
@@ -1894,9 +2039,7 @@ export function StoryReaderModal({
                       <Music2 className="w-3.5 h-3.5" />
                     )}
                     <span className="max-w-[130px] truncate hidden sm:inline">
-                      {audioController.isPlaying && audioController.activeTrack
-                        ? audioController.activeTrack.title
-                        : 'Musique'}
+                      {audioController.activeTrack ? 'Changer' : 'Musique'}
                     </span>
                   </button>
                   {!isReadingBlocked && (
@@ -2294,7 +2437,50 @@ export function StoryReaderModal({
                         <CarFront className="w-3.5 h-3.5" />
                         <span>Écoute</span>
                       </button>
-                      {authorPinnedMusic && !audioController.isPlaying && (
+                      {activeChapterThemeTrack &&
+                        activeChapterThemeKey &&
+                        !audioController.activeTrack && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const parsed = parseMusicSource(activeChapterThemeTrack.mediaUrl);
+                              const safeArtist =
+                                activeChapterThemeTrack.artist ||
+                                (isAnonymousStory ? 'Proposé par l’auteur' : story.authorName);
+                              setThemeDecisionByKey((prev) => ({
+                                ...prev,
+                                [activeChapterThemeKey]: 'accepted',
+                              }));
+                              void audioController.playTrack(
+                                parsed.type === 'audio' && parsed.originalUrl
+                                  ? {
+                                      id: `chapter_theme_${activeChapterThemeKey}`,
+                                      title: activeChapterThemeTrack.title,
+                                      artist: safeArtist,
+                                      source: 'link',
+                                      externalUrl: parsed.originalUrl,
+                                      streamUrl: parsed.originalUrl,
+                                    }
+                                  : {
+                                      id: `chapter_theme_${activeChapterThemeKey}`,
+                                      title: activeChapterThemeTrack.title,
+                                      artist: safeArtist,
+                                      source: parsed.type === 'youtube' ? 'youtube' : 'link',
+                                      externalUrl: activeChapterThemeTrack.mediaUrl,
+                                    }
+                              );
+                            }}
+                            className="min-h-[34px] px-2.5 py-1 rounded-md border border-[#1B365D]/35 dark:border-sky-500/40 bg-[#F3F6FA] dark:bg-stone-800 text-xs font-medium text-[#1B365D] dark:text-sky-300 hover:bg-[#E7EEF7] dark:hover:bg-stone-700 inline-flex items-center gap-1.5 whitespace-nowrap"
+                          >
+                            <Music2 className="w-3.5 h-3.5" />
+                            <span className="max-w-[150px] truncate">
+                              {activeChapterThemeTrack.title}
+                            </span>
+                          </button>
+                        )}
+                      {authorPinnedMusic &&
+                        !audioController.activeTrack &&
+                        authorPinnedMusic.mediaUrl !== activeChapterThemeTrack?.mediaUrl && (
                         <button
                           type="button"
                           onClick={() =>
@@ -2670,6 +2856,15 @@ export function StoryReaderModal({
                     </span>
                   </div>
                 </div>
+                <ChapterMusicThemePicker
+                  authorId={user?.uid ?? story.authorId}
+                  value={inlineChapterThemeTrack}
+                  onChange={setInlineChapterThemeTrack}
+                  label={`Son à thème du chapitre ${totalChapters + 1} (facultatif)`}
+                  helperText="Choisissez une musique en ligne ou depuis votre téléphone."
+                  compact
+                />
+
                 <div>
                   <label htmlFor="chap-note" className="block text-xs font-medium text-stone-700 dark:text-stone-300 mb-1">
                     Mot de fin pour les lecteurs (facultatif)
@@ -3829,6 +4024,138 @@ export function StoryReaderModal({
             </div>
           </div>
         )}
+
+        <AppModal
+          open={showThemeMusicPrompt}
+          onClose={() => {
+            if (!activeChapterThemeKey) return;
+            setThemeDecisionByKey((prev) => ({
+              ...prev,
+              [activeChapterThemeKey]: 'declined',
+            }));
+          }}
+          size="sm"
+          zIndexClass="z-[75]"
+          titleId="theme-music-prompt-title"
+          kicker="Ambiance musicale"
+          title={
+            isRoman
+              ? 'Ce chapitre est proposé avec un son à thème'
+              : 'Ce récit est proposé avec un son à thème'
+          }
+          subtitle={
+            isRoman
+              ? `Chapitre ${activeChapterIdx + 1}${activeFollowupChapter?.title ? ` · ${activeFollowupChapter.title}` : ''}`
+              : story.title
+          }
+          iconSlot={
+            <div className="w-10 h-10 rounded-xl bg-[#1B365D] dark:bg-sky-700 text-white flex items-center justify-center shadow-sm">
+              <Music2 className="w-5 h-5" />
+            </div>
+          }
+          footer={
+            activeChapterThemeTrack && activeChapterThemeKey ? (
+              <div className="space-y-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const parsed = parseMusicSource(activeChapterThemeTrack.mediaUrl);
+                    const safeArtist =
+                      activeChapterThemeTrack.artist ||
+                      (isAnonymousStory ? 'Proposé par l’auteur' : story.authorName);
+                    setThemeDecisionByKey((prev) => ({
+                      ...prev,
+                      [activeChapterThemeKey]: 'accepted',
+                    }));
+                    void audioController.playTrack(
+                      parsed.type === 'audio' && parsed.originalUrl
+                        ? {
+                            id: `chapter_theme_${activeChapterThemeKey}`,
+                            title: activeChapterThemeTrack.title,
+                            artist: safeArtist,
+                            source: 'link',
+                            externalUrl: parsed.originalUrl,
+                            streamUrl: parsed.originalUrl,
+                          }
+                        : {
+                            id: `chapter_theme_${activeChapterThemeKey}`,
+                            title: activeChapterThemeTrack.title,
+                            artist: safeArtist,
+                            source: parsed.type === 'youtube' ? 'youtube' : 'link',
+                            externalUrl: activeChapterThemeTrack.mediaUrl,
+                          }
+                    );
+                  }}
+                  className="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-[#1B365D] dark:bg-sky-700 text-white hover:bg-[#132744] dark:hover:bg-sky-600 text-xs font-semibold inline-flex items-center justify-center gap-2 transition-colors whitespace-nowrap"
+                >
+                  <Play className="w-3.5 h-3.5 fill-current" />
+                  <span>OK · Lancer avec le son</span>
+                </button>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setThemeDecisionByKey((prev) => ({
+                        ...prev,
+                        [activeChapterThemeKey]: 'declined',
+                      }));
+                      if (audioController.activeTrack?.id.startsWith('chapter_theme_')) {
+                        void audioController.stopTrack();
+                      }
+                    }}
+                    className="min-h-[44px] px-3 py-2 rounded-xl border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900 text-stone-700 dark:text-stone-200 hover:border-stone-500 text-xs font-medium inline-flex items-center justify-center whitespace-nowrap"
+                  >
+                    Non · Lire sans son
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setThemeDecisionByKey((prev) => ({
+                        ...prev,
+                        [activeChapterThemeKey]: 'declined',
+                      }));
+                      if (audioController.activeTrack?.id.startsWith('chapter_theme_')) {
+                        void audioController.stopTrack();
+                      }
+                      setZenMode(true);
+                      setShowMusicPanel(true);
+                    }}
+                    className="min-h-[44px] px-3 py-2 rounded-xl border border-[#1B365D]/35 dark:border-sky-500/40 bg-[#F3F6FA] dark:bg-stone-800 text-[#1B365D] dark:text-sky-300 hover:bg-[#E7EEF7] dark:hover:bg-stone-700 text-xs font-medium inline-flex items-center justify-center whitespace-nowrap"
+                  >
+                    Choisir mon son (Zen)
+                  </button>
+                </div>
+              </div>
+            ) : undefined
+          }
+        >
+          {activeChapterThemeTrack && (
+            <div className="space-y-3">
+              <div className="rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 p-4 space-y-1">
+                <p className="font-display text-base font-medium text-stone-900 dark:text-stone-100 leading-snug">
+                  {activeChapterThemeTrack.title}
+                </p>
+                <p className="text-xs text-stone-600 dark:text-stone-400">
+                  <span>
+                    {activeChapterThemeTrack.artist ||
+                      (isAnonymousStory ? 'Proposé par l’auteur' : story.authorName)}
+                  </span>
+                  <span aria-hidden="true"> · </span>
+                  <span>
+                    {activeChapterThemeTrack.source === 'device'
+                      ? 'Audio de l’auteur'
+                      : 'Musique en ligne'}
+                  </span>
+                </p>
+              </div>
+              <p className="text-xs text-stone-600 dark:text-stone-400 leading-relaxed">
+                Vous pourrez couper ou mettre la musique en pause à tout moment pendant votre lecture, ou passer en mode lecture zen pour choisir votre propre morceau.
+              </p>
+            </div>
+          )}
+        </AppModal>
 
         <AudioReadingSetupModal
           open={showAudioSetupModal && !isReadingBlocked}

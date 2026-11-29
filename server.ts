@@ -2,6 +2,7 @@
 import 'dotenv/config';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import express, { type Request, type Response } from 'express';
@@ -1238,6 +1239,174 @@ export function createApiApp(): express.Express {
       res.status(502).json({
         error: 'Erreur lors de la recherche musicale.',
       });
+    }
+  });
+
+  const STORY_AUDIO_DIR = path.join(os.tmpdir(), 'lisiere-story-audio');
+  const ALLOWED_AUDIO_MIME_MAP: Record<string, string> = {
+    'audio/mpeg': 'audio/mpeg',
+    'audio/mp3': 'audio/mpeg',
+    'audio/mp4': 'audio/mp4',
+    'audio/x-m4a': 'audio/mp4',
+    'audio/m4a': 'audio/mp4',
+    'audio/wav': 'audio/wav',
+    'audio/x-wav': 'audio/wav',
+    'audio/wave': 'audio/wav',
+    'audio/ogg': 'audio/ogg',
+    'audio/opus': 'audio/ogg',
+    'audio/aac': 'audio/aac',
+    'audio/flac': 'audio/flac',
+    'audio/x-flac': 'audio/flac',
+    'audio/webm': 'audio/webm',
+  };
+  const AUDIO_EXT_MIME_MAP: Record<string, string> = {
+    '.mp3': 'audio/mpeg',
+    '.m4a': 'audio/mp4',
+    '.mp4': 'audio/mp4',
+    '.wav': 'audio/wav',
+    '.ogg': 'audio/ogg',
+    '.opus': 'audio/ogg',
+    '.aac': 'audio/aac',
+    '.flac': 'audio/flac',
+    '.webm': 'audio/webm',
+  };
+
+  app.post(
+    '/api/music/upload',
+    express.raw({ type: ['audio/*', 'application/octet-stream'], limit: '15mb' }),
+    async (req: Request, res: Response) => {
+      const authHeader =
+        typeof req.headers.authorization === 'string' ? req.headers.authorization : '';
+      const bearerToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+      if (!bearerToken) {
+        res.status(401).json({ error: 'Authentification requise pour importer un son.' });
+        return;
+      }
+
+      const caller = await verifyFirebaseIdToken(bearerToken);
+      if (!caller) {
+        res.status(401).json({ error: 'Session expirée ou jeton Firebase invalide.' });
+        return;
+      }
+      if (!caller.emailVerified) {
+        res.status(403).json({
+          error: 'Veuillez vérifier votre adresse e-mail avant d’importer un fichier audio.',
+        });
+        return;
+      }
+
+      const rawBody = req.body;
+      if (!Buffer.isBuffer(rawBody) || rawBody.length < 512) {
+        res.status(400).json({ error: 'Fichier audio vide ou invalide.' });
+        return;
+      }
+      if (rawBody.length > 15 * 1024 * 1024) {
+        res.status(413).json({ error: 'Le fichier audio dépasse la limite de 15 Mo.' });
+        return;
+      }
+
+      const rawMime = (req.headers['content-type'] || '').split(';')[0].trim().toLowerCase();
+      const rawNameHeader =
+        typeof req.headers['x-audio-filename'] === 'string'
+          ? decodeURIComponent(req.headers['x-audio-filename']).trim()
+          : '';
+      const extMatch = rawNameHeader.toLowerCase().match(/\.(mp3|m4a|mp4|wav|ogg|opus|aac|flac|webm)$/);
+      const resolvedContentType =
+        ALLOWED_AUDIO_MIME_MAP[rawMime] ||
+        (extMatch ? AUDIO_EXT_MIME_MAP[`.${extMatch[1]}`] : undefined);
+
+      if (!resolvedContentType) {
+        res.status(400).json({
+          error: 'Format audio non pris en charge (MP3, M4A, WAV, OGG, AAC, FLAC ou WebM uniquement).',
+        });
+        return;
+      }
+
+      try {
+        await fs.promises.mkdir(STORY_AUDIO_DIR, { recursive: true });
+        const audioId = `aud_${crypto.randomBytes(12).toString('hex')}`;
+        const binPath = path.join(STORY_AUDIO_DIR, `${audioId}.bin`);
+        const metaPath = path.join(STORY_AUDIO_DIR, `${audioId}.json`);
+        await fs.promises.writeFile(binPath, rawBody);
+        await fs.promises.writeFile(
+          metaPath,
+          JSON.stringify({
+            contentType: resolvedContentType,
+            size: rawBody.length,
+            uploaderId: caller.uid,
+            createdAt: Date.now(),
+          }),
+          'utf8'
+        );
+        res.status(201).json({
+          audioId,
+          url: `/api/music/uploaded/${audioId}`,
+        });
+      } catch {
+        res.status(500).json({ error: 'Impossible d’enregistrer le fichier audio sur le serveur.' });
+      }
+    }
+  );
+
+  app.get('/api/music/uploaded/:audioId', async (req: Request, res: Response) => {
+    const audioId = (req.params.audioId || '').trim();
+    if (!/^[a-zA-Z0-9_-]{8,64}$/.test(audioId)) {
+      res.status(400).json({ error: 'Identifiant audio invalide.' });
+      return;
+    }
+
+    const binPath = path.join(STORY_AUDIO_DIR, `${audioId}.bin`);
+    const metaPath = path.join(STORY_AUDIO_DIR, `${audioId}.json`);
+    if (!fs.existsSync(binPath)) {
+      res.status(404).json({ error: 'Son introuvable ou expiré.' });
+      return;
+    }
+
+    try {
+      const stat = await fs.promises.stat(binPath);
+      let contentType = 'audio/mpeg';
+      try {
+        const metaRaw = await fs.promises.readFile(metaPath, 'utf8');
+        const meta = JSON.parse(metaRaw) as { contentType?: string };
+        if (meta.contentType && ALLOWED_AUDIO_MIME_MAP[meta.contentType]) {
+          contentType = ALLOWED_AUDIO_MIME_MAP[meta.contentType];
+        }
+      } catch {
+        // Fallback to audio/mpeg
+      }
+
+      const fileSize = stat.size;
+      const rangeHeader = typeof req.headers.range === 'string' ? req.headers.range : '';
+      res.setHeader('Content-Type', contentType);
+      res.setHeader('Accept-Ranges', 'bytes');
+      res.setHeader('Cache-Control', 'public, max-age=3600');
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+
+      if (rangeHeader) {
+        const match = rangeHeader.match(/^bytes=(\d*)-(\d*)$/);
+        if (!match) {
+          res.status(416).setHeader('Content-Range', `bytes */${fileSize}`).end();
+          return;
+        }
+        const start = match[1] ? Number(match[1]) : 0;
+        const end = match[2] ? Math.min(fileSize - 1, Number(match[2])) : fileSize - 1;
+        if (!Number.isFinite(start) || !Number.isFinite(end) || start > end || start >= fileSize) {
+          res.status(416).setHeader('Content-Range', `bytes */${fileSize}`).end();
+          return;
+        }
+        res.status(206);
+        res.setHeader('Content-Range', `bytes ${start}-${end}/${fileSize}`);
+        res.setHeader('Content-Length', String(end - start + 1));
+        fs.createReadStream(binPath, { start, end }).pipe(res);
+      } else {
+        res.status(200);
+        res.setHeader('Content-Length', String(fileSize));
+        fs.createReadStream(binPath).pipe(res);
+      }
+    } catch {
+      if (!res.headersSent) {
+        res.status(500).json({ error: 'Erreur lors de la lecture du fichier audio.' });
+      }
     }
   });
 

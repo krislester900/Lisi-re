@@ -62,6 +62,10 @@ import {
   StoryVisibility,
 } from '../types/story';
 import { AppModal } from './AppModal';
+import {
+  ChapterMusicThemePicker,
+  ChapterThemeMusicSelection,
+} from './ChapterMusicThemePicker';
 import { MatureContentBadge } from './MatureContentBadge';
 import { NovelCoverArt } from './NovelCoverArt';
 
@@ -148,6 +152,8 @@ export function StoryComposerModal({
   const [showDestinationPicker, setShowDestinationPicker] = useState(false);
   const [showCoverPicker, setShowCoverPicker] = useState(false);
   const [showWritingExtras, setShowWritingExtras] = useState(false);
+  const [showCharterDetails, setShowCharterDetails] = useState(false);
+  const [themeTrack, setThemeTrack] = useState<ChapterThemeMusicSelection | null>(null);
 
   // Append-chapter-to-existing-novel fields
   const [chapterTitle, setChapterTitle] = useState('');
@@ -226,10 +232,21 @@ export function StoryComposerModal({
       setIsMature(Boolean(editingStory.isMature || editMinAge >= 16));
       setMatureReason(editingStory.matureReason ?? '');
       setCharterAttested(editingStory.charterAttested ?? true);
+      setThemeTrack(
+        editingStory.themeTrackUrl
+          ? {
+              title: editingStory.themeTrackTitle || 'Son à thème',
+              artist: editingStory.themeTrackArtist || '',
+              mediaUrl: editingStory.themeTrackUrl,
+              source: editingStory.themeTrackSource === 'device' ? 'device' : 'online',
+            }
+          : null
+      );
       setSelectedCustomSalonId(editingStory.customSalonId ?? null);
       setShowDestinationPicker(false);
       setShowCoverPicker(Boolean(editingStory.coverUrl));
       setShowWritingExtras(false);
+      setShowCharterDetails(false);
       setStep(2);
     } else {
       const nextTheme = initialTheme || 'creation';
@@ -275,10 +292,12 @@ export function StoryComposerModal({
       setChapterTitle('');
       setChapterContent('');
       setChapterNote('');
+      setThemeTrack(null);
       setSelectedCustomSalonId(initialCustomSalonId ?? null);
       setShowDestinationPicker(!initialCustomSalonId);
       setShowCoverPicker(false);
       setShowWritingExtras(false);
+      setShowCharterDetails(false);
       setVisibility(initialCs?.visibility === 'private' ? 'private' : 'public');
       setIsAnonymous(false);
       const defaultSalonAge: AgeRating = initialCs?.minAge ?? 0;
@@ -575,6 +594,14 @@ export function StoryComposerModal({
           content: chapterContent,
           authorNote: chapterNote,
           nextSeriesStatus: appendSeriesStatus,
+          ...(themeTrack?.mediaUrl
+            ? {
+                themeTrackTitle: themeTrack.title,
+                themeTrackArtist: themeTrack.artist,
+                themeTrackUrl: themeTrack.mediaUrl,
+                themeTrackSource: themeTrack.source,
+              }
+            : {}),
         });
         if (onChapterSaved) {
           onChapterSaved(selectedNovel);
@@ -723,6 +750,10 @@ export function StoryComposerModal({
         isMature: finalIsMature,
         matureReason: finalMatureReason,
         charterAttested: true,
+        themeTrackTitle: themeTrack?.mediaUrl ? themeTrack.title : '',
+        themeTrackArtist: themeTrack?.mediaUrl ? themeTrack.artist : '',
+        themeTrackUrl: themeTrack?.mediaUrl ? themeTrack.mediaUrl : '',
+        themeTrackSource: themeTrack?.mediaUrl ? themeTrack.source : ('online' as const),
       };
       if (editingStory) {
         await updateStory(editingStory.storyId, authorName, payload);
@@ -1563,11 +1594,11 @@ export function StoryComposerModal({
             </div>
           )}
 
-          {/* STEP 2: WRITING */}
+          {/* STEP 2: WRITING (Épuré & options bien rangées) */}
           {step === 2 && (
             <div className="space-y-4">
               {/* Compact Context Banner */}
-              <div className="bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 rounded-md px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2">
+              <div className="bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 rounded-xl px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2">
                 <div className="text-xs text-stone-700 dark:text-stone-300 min-w-0">
                   <span className="text-stone-500 dark:text-stone-400">Destination : </span>
                   <strong className="text-stone-900 dark:text-stone-100">{destinationSummaryLabel}</strong>
@@ -1593,9 +1624,9 @@ export function StoryComposerModal({
 
               {isAppendMode && selectedNovel ? (
                 <div className="space-y-4">
-                  <div className="bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 rounded-md p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div>
-                      <p className="text-xs uppercase tracking-widest text-stone-500 dark:text-stone-400">
+                      <p className="text-[11px] uppercase tracking-widest text-stone-500 dark:text-stone-400">
                         Prochain chapitre
                       </p>
                       <p className="font-display text-lg font-medium text-stone-900 dark:text-stone-100">
@@ -1613,7 +1644,7 @@ export function StoryComposerModal({
                         id="append-roman-status"
                         value={appendSeriesStatus}
                         onChange={(e) => setAppendSeriesStatus(e.target.value as SeriesStatus)}
-                        className="w-full min-h-[36px] px-3 py-1 bg-[#FBF9F5] dark:bg-stone-950 border border-stone-200 dark:border-stone-700 rounded-md text-xs text-stone-900 dark:text-stone-100 focus:outline-none focus:border-[#1B365D] dark:focus:border-[#93B4E2]"
+                        className="w-full min-h-[38px] px-3 py-1 bg-[#FBF9F5] dark:bg-stone-950 border border-stone-200 dark:border-stone-700 rounded-lg text-xs text-stone-900 dark:text-stone-100 focus:outline-none focus:border-[#1B365D] dark:focus:border-[#93B4E2]"
                       >
                         {(['en-cours', 'termine'] as SeriesStatus[]).map((st) => (
                           <option key={st} value={st}>
@@ -1624,327 +1655,440 @@ export function StoryComposerModal({
                     </div>
                   </div>
 
-                  <div>
-                    <div className="flex items-baseline justify-between mb-1.5">
-                      <label htmlFor="append-chap-title" className="text-sm font-medium text-stone-800 dark:text-stone-200">
-                        Titre du chapitre {(selectedNovel.chapterCount ?? 1) + 1}
-                      </label>
-                      <span className="text-xs text-stone-500 dark:text-stone-400 tabular-nums">
-                        {chapterTitle.length}/{FIELD_LIMITS.chapterTitle.max}
-                      </span>
-                    </div>
-                    <input
-                      id="append-chap-title"
-                      type="text"
-                      maxLength={FIELD_LIMITS.chapterTitle.max}
-                      value={chapterTitle}
-                      onChange={(e) => setChapterTitle(e.target.value)}
-                      placeholder="Ex. La gare du matin…"
-                      className="w-full px-4 py-2.5 bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-700 rounded-md font-display text-lg text-stone-900 dark:text-stone-100 placeholder:text-stone-400 dark:placeholder:text-stone-500 focus:outline-none focus:border-[#1B365D] dark:focus:border-[#93B4E2]"
-                    />
-                  </div>
-
-                  <div>
-                    <div className="flex items-baseline justify-between mb-1.5">
-                      <label htmlFor="append-chap-content" className="text-sm font-medium text-stone-800 dark:text-stone-200">
-                        Texte du chapitre
-                      </label>
-                      <span className="text-xs text-stone-500 dark:text-stone-400 tabular-nums">
-                        {chapterContent.length}/{FIELD_LIMITS.chapterContent.max} · {readingMinutes} min
-                      </span>
-                    </div>
-                    <textarea
-                      id="append-chap-content"
-                      rows={10}
-                      maxLength={FIELD_LIMITS.chapterContent.max}
-                      value={chapterContent}
-                      onChange={(e) => setChapterContent(e.target.value)}
-                      placeholder="Poursuivez le fil de votre roman (minimum 2 pages / 3 000 caractères)…"
-                      className="w-full px-4 py-3 bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-700 rounded-md text-base leading-relaxed text-stone-800 dark:text-stone-100 placeholder:text-stone-400 dark:placeholder:text-stone-500 focus:outline-none focus:border-[#1B365D] dark:focus:border-[#93B4E2]"
-                    />
-                    <div
-                      className={`mt-2 px-3 py-2 rounded-md border text-xs flex flex-wrap items-center justify-between gap-2 ${
-                        novelLengthEval.ok
-                          ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800/70 text-emerald-900 dark:text-emerald-200'
-                          : 'bg-amber-50/70 dark:bg-sky-950/40 border-amber-200 dark:border-sky-800/70 text-amber-900 dark:text-sky-200'
-                      }`}
-                    >
-                      <span className="font-medium">
-                        {novelLengthEval.ok
-                          ? 'Longueur du chapitre conforme (minimum 2 pages atteint)'
-                          : 'Exigence roman : au moins 2 pages par chapitre (3 000 car.)'}
-                      </span>
-                      <span className="tabular-nums">
-                        {novelLengthEval.estimatedPages.toFixed(1).replace('.', ',')} / 2,0 pages ·{' '}
-                        {novelLengthEval.chars.toLocaleString('fr-FR')} /{' '}
-                        {novelLengthEval.minChars.toLocaleString('fr-FR')} car.
-                      </span>
-                    </div>
-                  </div>
-
-                  <div>
-                    <div className="flex items-baseline justify-between mb-1.5">
-                      <label htmlFor="append-chap-note" className="text-sm font-medium text-stone-800 dark:text-stone-200">
-                        Mot de fin pour les lecteurs (facultatif)
-                      </label>
-                      <span className="text-xs text-stone-500 dark:text-stone-400 tabular-nums">
-                        {chapterNote.length}/{FIELD_LIMITS.chapterNote.max}
-                      </span>
-                    </div>
-                    <input
-                      id="append-chap-note"
-                      type="text"
-                      maxLength={FIELD_LIMITS.chapterNote.max}
-                      value={chapterNote}
-                      onChange={(e) => setChapterNote(e.target.value)}
-                      placeholder="Ex. Rendez-vous la semaine prochaine pour la suite."
-                      className="w-full px-4 py-2 bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-700 rounded-md text-sm text-stone-800 dark:text-stone-100 placeholder:text-stone-400 dark:placeholder:text-stone-500 focus:outline-none focus:border-[#1B365D] dark:focus:border-[#93B4E2]"
-                    />
-                  </div>
-                </div>
-              ) : (
-                <div className="space-y-4">
-                  <div>
-                    <div className="flex items-baseline justify-between mb-1.5">
-                      <label htmlFor="story-title" className="text-sm font-medium text-stone-800 dark:text-stone-200">
-                        {storyFormat === 'roman' ? 'Titre du roman' : 'Titre de la confession'}
-                      </label>
-                      <span className="text-xs text-stone-500 dark:text-stone-400 tabular-nums">
-                        {title.length}/{FIELD_LIMITS.title.max}
-                      </span>
-                    </div>
-                    <input
-                      id="story-title"
-                      type="text"
-                      maxLength={FIELD_LIMITS.title.max}
-                      value={title}
-                      onChange={(e) => setTitle(e.target.value)}
-                      placeholder={
-                        storyFormat === 'roman'
-                          ? 'Ex. Les Lettres de novembre…'
-                          : 'Un titre simple et sincère…'
-                      }
-                      className="w-full px-4 py-2.5 bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-700 rounded-md font-display text-lg text-stone-900 dark:text-stone-100 placeholder:text-stone-400 dark:placeholder:text-stone-500 focus:outline-none focus:border-[#1E3A8A] dark:focus:border-[#93B4E2]"
-                    />
-                  </div>
-
-                  <div>
-                    <div className="flex items-baseline justify-between mb-1.5">
-                      <label htmlFor="story-content" className="text-sm font-medium text-stone-800 dark:text-stone-200">
-                        {storyFormat === 'roman'
-                          ? 'Chapitre 1 — Ouverture du roman'
-                          : 'Votre texte'}
-                      </label>
-                      <span className="text-xs text-stone-500 dark:text-stone-400 tabular-nums">
-                        {content.length}/{FIELD_LIMITS.content.max} · {readingMinutes} min
-                      </span>
-                    </div>
-                    <textarea
-                      id="story-content"
-                      rows={11}
-                      maxLength={FIELD_LIMITS.content.max}
-                      value={content}
-                      onChange={(e) => setContent(e.target.value)}
-                      placeholder={
-                        storyFormat === 'roman'
-                          ? 'Écrivez le premier chapitre de votre roman (minimum 2 pages / 3 000 caractères)…'
-                          : 'Écrivez librement votre histoire, votre souvenir ou votre question (plus de 3 lignes)…'
-                      }
-                      className="w-full px-4 py-3 bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-700 rounded-md text-base leading-relaxed text-stone-800 dark:text-stone-100 placeholder:text-stone-400 dark:placeholder:text-stone-500 focus:outline-none focus:border-[#1E3A8A] dark:focus:border-[#93B4E2]"
-                    />
-                    {storyFormat === 'roman' ? (
-                      <div
-                        className={`mt-2 px-3 py-2 rounded-md border text-xs flex flex-wrap items-center justify-between gap-2 ${
-                          novelLengthEval.ok
-                            ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800/70 text-emerald-900 dark:text-emerald-200'
-                            : 'bg-amber-50/70 dark:bg-sky-950/40 border-amber-200 dark:border-sky-800/70 text-amber-900 dark:text-sky-200'
-                        }`}
-                      >
-                        <span className="font-medium">
-                          {novelLengthEval.ok
-                            ? 'Chapitre 1 conforme : 2 pages minimum atteintes'
-                            : 'Exigence roman : au moins 2 pages par chapitre (3 000 car.)'}
+                  {/* Clean Writing Sheet */}
+                  <div className="bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 rounded-xl p-4 space-y-4">
+                    <div>
+                      <div className="flex items-baseline justify-between mb-1.5">
+                        <label htmlFor="append-chap-title" className="text-xs font-semibold uppercase tracking-wider text-stone-600 dark:text-stone-300">
+                          Titre du chapitre {(selectedNovel.chapterCount ?? 1) + 1}
+                        </label>
+                        <span className="text-[11px] text-stone-500 dark:text-stone-400 tabular-nums">
+                          {chapterTitle.length}/{FIELD_LIMITS.chapterTitle.max}
                         </span>
-                        <span className="tabular-nums">
-                          {novelLengthEval.estimatedPages.toFixed(1).replace('.', ',')} / 2,0 pages ·{' '}
+                      </div>
+                      <input
+                        id="append-chap-title"
+                        type="text"
+                        maxLength={FIELD_LIMITS.chapterTitle.max}
+                        value={chapterTitle}
+                        onChange={(e) => setChapterTitle(e.target.value)}
+                        placeholder="Ex. La gare du matin…"
+                        className="w-full px-3.5 py-2.5 bg-[#FBF9F5] dark:bg-stone-950 border border-stone-200 dark:border-stone-700 rounded-lg font-display text-lg text-stone-900 dark:text-stone-100 placeholder:text-stone-400 dark:placeholder:text-stone-500 focus:outline-none focus:border-[#1B365D] dark:focus:border-[#93B4E2]"
+                      />
+                    </div>
+
+                    <div>
+                      <div className="flex items-baseline justify-between mb-1.5">
+                        <label htmlFor="append-chap-content" className="text-xs font-semibold uppercase tracking-wider text-stone-600 dark:text-stone-300">
+                          Texte du chapitre
+                        </label>
+                        <span className="text-[11px] text-stone-500 dark:text-stone-400 tabular-nums">
+                          {chapterContent.length}/{FIELD_LIMITS.chapterContent.max} · {readingMinutes} min
+                        </span>
+                      </div>
+                      <textarea
+                        id="append-chap-content"
+                        rows={11}
+                        maxLength={FIELD_LIMITS.chapterContent.max}
+                        value={chapterContent}
+                        onChange={(e) => setChapterContent(e.target.value)}
+                        placeholder="Poursuivez le fil de votre roman (minimum 2 pages / 3 000 caractères)…"
+                        className="w-full px-3.5 py-3 bg-[#FBF9F5] dark:bg-stone-950 border border-stone-200 dark:border-stone-700 rounded-lg text-base leading-relaxed text-stone-800 dark:text-stone-100 placeholder:text-stone-400 dark:placeholder:text-stone-500 focus:outline-none focus:border-[#1B365D] dark:focus:border-[#93B4E2]"
+                      />
+                      <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <span
+                          className={`font-medium ${
+                            novelLengthEval.ok
+                              ? 'text-emerald-700 dark:text-emerald-300'
+                              : 'text-stone-600 dark:text-sky-300'
+                          }`}
+                        >
+                          {novelLengthEval.ok
+                            ? 'Longueur conforme (2 pages minimum atteintes)'
+                            : 'Minimum requis : 2 pages (3 000 caractères)'}
+                        </span>
+                        <span className="text-stone-500 dark:text-stone-400 tabular-nums">
+                          {novelLengthEval.estimatedPages.toFixed(1).replace('.', ',')} / 2,0 p. ·{' '}
                           {novelLengthEval.chars.toLocaleString('fr-FR')} /{' '}
                           {novelLengthEval.minChars.toLocaleString('fr-FR')} car.
                         </span>
                       </div>
-                    ) : (
-                      <div
-                        className={`mt-2 px-3 py-2 rounded-md border text-xs flex flex-wrap items-center justify-between gap-2 ${
-                          confessionLengthEval.ok
-                            ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800/70 text-emerald-900 dark:text-emerald-200'
-                            : 'bg-amber-50/70 dark:bg-sky-950/40 border-amber-200 dark:border-sky-800/70 text-amber-900 dark:text-sky-200'
-                        }`}
-                      >
-                        <span className="font-medium">
-                          {confessionLengthEval.ok
-                            ? 'Confession recevable (plus de 3 lignes)'
-                            : 'Exigence confession : plus de 3 lignes (4 lignes/phrases et 160 car. min.)'}
-                        </span>
-                        <span className="tabular-nums">
-                          {confessionLengthEval.lines} / {confessionLengthEval.minLines} lignes ·{' '}
-                          {confessionLengthEval.chars} / {confessionLengthEval.minChars} car.
-                        </span>
-                      </div>
-                    )}
+                    </div>
                   </div>
 
-                  {/* Collapsible Optional Prompt & Excerpt Drawer */}
-                  <div className="bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 rounded-md overflow-hidden">
-                    <div className="px-4 py-2.5 flex flex-wrap items-center justify-between gap-2">
+                  {/* Organized Chapter Options */}
+                  <div className="space-y-3">
+                    <span className="block text-[11px] uppercase tracking-widest font-semibold text-stone-500 dark:text-stone-400">
+                      Options du chapitre (facultatif)
+                    </span>
+
+                    <ChapterMusicThemePicker
+                      authorId={authorId}
+                      value={themeTrack}
+                      onChange={setThemeTrack}
+                      label="Son à thème du chapitre"
+                      helperText="Chercher en ligne ou importer un fichier audio de votre téléphone."
+                    />
+
+                    <div className="bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 rounded-xl overflow-hidden">
                       <button
                         type="button"
                         aria-expanded={showWritingExtras}
                         onClick={() => setShowWritingExtras((prev) => !prev)}
-                        className="text-xs font-medium text-stone-700 dark:text-stone-300 hover:text-stone-900 dark:hover:text-stone-100 inline-flex items-center gap-1.5"
+                        className="w-full px-4 py-3 text-left flex items-center justify-between gap-3 hover:bg-[#FBF9F5] dark:hover:bg-stone-800/60 transition-colors"
                       >
+                        <div className="min-w-0">
+                          <span className="block text-xs font-semibold text-stone-900 dark:text-stone-100">
+                            Mot de fin pour les lecteurs
+                          </span>
+                          <span className="block text-[11px] text-stone-500 dark:text-stone-400 truncate">
+                            {chapterNote.trim() ? chapterNote : 'Ajouter une petite note en fin de chapitre'}
+                          </span>
+                        </div>
                         <ChevronDown
-                          className={`w-4 h-4 text-stone-500 dark:text-stone-400 transition-transform duration-200 ${
+                          className={`w-4 h-4 text-stone-500 dark:text-stone-400 shrink-0 transition-transform duration-200 ${
                             showWritingExtras ? 'rotate-180' : ''
                           }`}
                         />
-                        <span>Amorce &amp; résumé (facultatif)</span>
                       </button>
-
-                      {!editingStory && (
-                        <button
-                          type="button"
-                          onClick={handleInsertStarter}
-                          className="text-xs font-medium text-[#1E3A8A] dark:text-[#93B4E2] hover:underline whitespace-nowrap"
-                        >
-                          + Phrase d’élan
-                        </button>
-                      )}
-                    </div>
-
-                    {showWritingExtras && (
-                      <div className="px-4 pb-4 pt-3 border-t border-stone-100 dark:border-stone-800 space-y-3.5">
-                        <div>
-                          <label
-                            htmlFor="story-prompt"
-                            className="block text-xs font-medium text-stone-700 dark:text-stone-300 mb-1"
-                          >
-                            Question d’amorce
-                          </label>
-                          <textarea
-                            id="story-prompt"
-                            rows={2}
-                            maxLength={FIELD_LIMITS.promptQuestion.max}
-                            value={promptQuestion}
-                            onChange={(e) => setPromptQuestion(e.target.value)}
-                            placeholder="Quelle question accompagne ce texte ?"
-                            className="w-full text-sm leading-relaxed text-stone-800 dark:text-stone-100 bg-[#FBF9F5] dark:bg-stone-950 border border-stone-200 dark:border-stone-700 rounded-md px-3 py-2 focus:outline-none focus:border-[#1E3A8A] dark:focus:border-[#93B4E2] placeholder:text-stone-400 dark:placeholder:text-stone-500 resize-none"
-                          />
-                        </div>
-
-                        <div>
-                          <div className="flex items-baseline justify-between mb-1">
-                            <label htmlFor="story-excerpt" className="text-xs font-medium text-stone-700 dark:text-stone-300">
-                              {storyFormat === 'roman'
-                                ? 'Synopsis court'
-                                : 'Accroche dans le salon'}
+                      {showWritingExtras && (
+                        <div className="px-4 pb-4 pt-3 border-t border-stone-100 dark:border-stone-800">
+                          <div className="flex items-baseline justify-between mb-1.5">
+                            <label htmlFor="append-chap-note" className="text-xs font-medium text-stone-700 dark:text-stone-300">
+                              Note d’auteur
                             </label>
                             <span className="text-[11px] text-stone-500 dark:text-stone-400 tabular-nums">
-                              {excerpt.length}/{FIELD_LIMITS.excerpt.max}
+                              {chapterNote.length}/{FIELD_LIMITS.chapterNote.max}
                             </span>
                           </div>
-                          <textarea
-                            id="story-excerpt"
-                            rows={2}
-                            maxLength={FIELD_LIMITS.excerpt.max}
-                            value={excerpt}
-                            onChange={(e) => setExcerpt(e.target.value)}
-                            placeholder="Laissé vide, les premières lignes seront utilisées."
-                            className="w-full px-3 py-2 bg-[#FBF9F5] dark:bg-stone-950 border border-stone-200 dark:border-stone-700 rounded-md text-sm text-stone-800 dark:text-stone-100 placeholder:text-stone-400 dark:placeholder:text-stone-500 focus:outline-none focus:border-[#1E3A8A] dark:focus:border-[#93B4E2] resize-none"
+                          <input
+                            id="append-chap-note"
+                            type="text"
+                            maxLength={FIELD_LIMITS.chapterNote.max}
+                            value={chapterNote}
+                            onChange={(e) => setChapterNote(e.target.value)}
+                            placeholder="Ex. Rendez-vous la semaine prochaine pour la suite."
+                            className="w-full px-3 py-2 bg-[#FBF9F5] dark:bg-stone-950 border border-stone-200 dark:border-stone-700 rounded-lg text-sm text-stone-800 dark:text-stone-100 placeholder:text-stone-400 dark:placeholder:text-stone-500 focus:outline-none focus:border-[#1B365D] dark:focus:border-[#93B4E2]"
                           />
                         </div>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                <div className="space-y-4">
+                  {/* Clean Writing Sheet */}
+                  <div className="bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 rounded-xl p-4 space-y-4">
+                    <div>
+                      <div className="flex items-baseline justify-between mb-1.5">
+                        <label htmlFor="story-title" className="text-xs font-semibold uppercase tracking-wider text-stone-600 dark:text-stone-300">
+                          {storyFormat === 'roman' ? 'Titre du roman' : 'Titre de la confession'}
+                        </label>
+                        <span className="text-[11px] text-stone-500 dark:text-stone-400 tabular-nums">
+                          {title.length}/{FIELD_LIMITS.title.max}
+                        </span>
                       </div>
-                    )}
+                      <input
+                        id="story-title"
+                        type="text"
+                        maxLength={FIELD_LIMITS.title.max}
+                        value={title}
+                        onChange={(e) => setTitle(e.target.value)}
+                        placeholder={
+                          storyFormat === 'roman'
+                            ? 'Ex. Les Lettres de novembre…'
+                            : 'Un titre simple et sincère…'
+                        }
+                        className="w-full px-3.5 py-2.5 bg-[#FBF9F5] dark:bg-stone-950 border border-stone-200 dark:border-stone-700 rounded-lg font-display text-lg text-stone-900 dark:text-stone-100 placeholder:text-stone-400 dark:placeholder:text-stone-500 focus:outline-none focus:border-[#1E3A8A] dark:focus:border-[#93B4E2]"
+                      />
+                    </div>
+
+                    <div>
+                      <div className="flex items-baseline justify-between mb-1.5">
+                        <label htmlFor="story-content" className="text-xs font-semibold uppercase tracking-wider text-stone-600 dark:text-stone-300">
+                          {storyFormat === 'roman'
+                            ? 'Chapitre 1 — Ouverture du roman'
+                            : 'Votre texte'}
+                        </label>
+                        <span className="text-[11px] text-stone-500 dark:text-stone-400 tabular-nums">
+                          {content.length}/{FIELD_LIMITS.content.max} · {readingMinutes} min
+                        </span>
+                      </div>
+                      <textarea
+                        id="story-content"
+                        rows={11}
+                        maxLength={FIELD_LIMITS.content.max}
+                        value={content}
+                        onChange={(e) => setContent(e.target.value)}
+                        placeholder={
+                          storyFormat === 'roman'
+                            ? 'Écrivez le premier chapitre de votre roman (minimum 2 pages / 3 000 caractères)…'
+                            : 'Écrivez librement votre histoire, votre souvenir ou votre question (plus de 3 lignes)…'
+                        }
+                        className="w-full px-3.5 py-3 bg-[#FBF9F5] dark:bg-stone-950 border border-stone-200 dark:border-stone-700 rounded-lg text-base leading-relaxed text-stone-800 dark:text-stone-100 placeholder:text-stone-400 dark:placeholder:text-stone-500 focus:outline-none focus:border-[#1E3A8A] dark:focus:border-[#93B4E2]"
+                      />
+                      <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+                        {storyFormat === 'roman' ? (
+                          <>
+                            <span
+                              className={`font-medium ${
+                                novelLengthEval.ok
+                                  ? 'text-emerald-700 dark:text-emerald-300'
+                                  : 'text-stone-600 dark:text-sky-300'
+                              }`}
+                            >
+                              {novelLengthEval.ok
+                                ? 'Chapitre 1 conforme (2 pages min.)'
+                                : 'Minimum requis : 2 pages (3 000 car.)'}
+                            </span>
+                            <span className="text-stone-500 dark:text-stone-400 tabular-nums">
+                              {novelLengthEval.estimatedPages.toFixed(1).replace('.', ',')} / 2,0 p. ·{' '}
+                              {novelLengthEval.chars.toLocaleString('fr-FR')} /{' '}
+                              {novelLengthEval.minChars.toLocaleString('fr-FR')} car.
+                            </span>
+                          </>
+                        ) : (
+                          <>
+                            <span
+                              className={`font-medium ${
+                                confessionLengthEval.ok
+                                  ? 'text-emerald-700 dark:text-emerald-300'
+                                  : 'text-stone-600 dark:text-sky-300'
+                              }`}
+                            >
+                              {confessionLengthEval.ok
+                                ? 'Longueur recevable (plus de 3 lignes)'
+                                : 'Minimum requis : 4 lignes et 160 car.'}
+                            </span>
+                            <span className="text-stone-500 dark:text-stone-400 tabular-nums">
+                              {confessionLengthEval.lines} / {confessionLengthEval.minLines} lignes ·{' '}
+                              {confessionLengthEval.chars} / {confessionLengthEval.minChars} car.
+                            </span>
+                          </>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Organized Optional Enhancements */}
+                  <div className="space-y-3">
+                    <span className="block text-[11px] uppercase tracking-widest font-semibold text-stone-500 dark:text-stone-400">
+                      Options d’accompagnement (facultatif)
+                    </span>
+
+                    <ChapterMusicThemePicker
+                      authorId={authorId}
+                      value={themeTrack}
+                      onChange={setThemeTrack}
+                      label={
+                        storyFormat === 'roman'
+                          ? 'Son à thème du chapitre 1'
+                          : 'Son à thème du récit'
+                      }
+                      helperText="Chercher en ligne ou importer un fichier audio depuis votre téléphone."
+                    />
+
+                    {/* Collapsible Prompt & Excerpt Drawer */}
+                    <div className="bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 rounded-xl overflow-hidden">
+                      <div className="px-4 py-3 flex flex-wrap items-center justify-between gap-2">
+                        <button
+                          type="button"
+                          aria-expanded={showWritingExtras}
+                          onClick={() => setShowWritingExtras((prev) => !prev)}
+                          className="text-xs font-semibold text-stone-800 dark:text-stone-200 hover:text-stone-950 dark:hover:text-white inline-flex items-center gap-2"
+                        >
+                          <ChevronDown
+                            className={`w-4 h-4 text-stone-500 dark:text-stone-400 transition-transform duration-200 ${
+                              showWritingExtras ? 'rotate-180' : ''
+                            }`}
+                          />
+                          <span>
+                            {storyFormat === 'roman'
+                              ? 'Amorce & synopsis court'
+                              : 'Question d’amorce & accroche'}
+                          </span>
+                        </button>
+
+                        {!editingStory && (
+                          <button
+                            type="button"
+                            onClick={handleInsertStarter}
+                            className="text-xs font-medium text-[#1E3A8A] dark:text-[#93B4E2] hover:underline whitespace-nowrap"
+                          >
+                            + Phrase d’élan
+                          </button>
+                        )}
+                      </div>
+
+                      {showWritingExtras && (
+                        <div className="px-4 pb-4 pt-3 border-t border-stone-100 dark:border-stone-800 space-y-3.5">
+                          <div>
+                            <label
+                              htmlFor="story-prompt"
+                              className="block text-xs font-medium text-stone-700 dark:text-stone-300 mb-1"
+                            >
+                              Question d’amorce
+                            </label>
+                            <textarea
+                              id="story-prompt"
+                              rows={2}
+                              maxLength={FIELD_LIMITS.promptQuestion.max}
+                              value={promptQuestion}
+                              onChange={(e) => setPromptQuestion(e.target.value)}
+                              placeholder="Quelle question accompagne ce texte ?"
+                              className="w-full text-sm leading-relaxed text-stone-800 dark:text-stone-100 bg-[#FBF9F5] dark:bg-stone-950 border border-stone-200 dark:border-stone-700 rounded-lg px-3 py-2 focus:outline-none focus:border-[#1E3A8A] dark:focus:border-[#93B4E2] placeholder:text-stone-400 dark:placeholder:text-stone-500 resize-none"
+                            />
+                          </div>
+
+                          <div>
+                            <div className="flex items-baseline justify-between mb-1">
+                              <label htmlFor="story-excerpt" className="text-xs font-medium text-stone-700 dark:text-stone-300">
+                                {storyFormat === 'roman'
+                                  ? 'Synopsis court'
+                                  : 'Accroche dans le salon'}
+                              </label>
+                              <span className="text-[11px] text-stone-500 dark:text-stone-400 tabular-nums">
+                                {excerpt.length}/{FIELD_LIMITS.excerpt.max}
+                              </span>
+                            </div>
+                            <textarea
+                              id="story-excerpt"
+                              rows={2}
+                              maxLength={FIELD_LIMITS.excerpt.max}
+                              value={excerpt}
+                              onChange={(e) => setExcerpt(e.target.value)}
+                              placeholder="Laissé vide, les premières lignes seront utilisées."
+                              className="w-full px-3 py-2 bg-[#FBF9F5] dark:bg-stone-950 border border-stone-200 dark:border-stone-700 rounded-lg text-sm text-stone-800 dark:text-stone-100 placeholder:text-stone-400 dark:placeholder:text-stone-500 focus:outline-none focus:border-[#1E3A8A] dark:focus:border-[#93B4E2] resize-none"
+                            />
+                          </div>
+                        </div>
+                      )}
+                    </div>
                   </div>
                 </div>
               )}
             </div>
           )}
 
-          {/* STEP 3: ANONYMITY, ANTI-PLAGIARISM & VISIBILITY */}
+          {/* STEP 3: ORGANIZED PUBLICATION SETTINGS */}
           {step === 3 && (
-            <div className="space-y-5">
-              {/* Ready-to-publish recap card */}
-              <div className="bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 rounded-md p-4 space-y-2">
-                <p className="text-[11px] uppercase tracking-widest text-stone-500 dark:text-stone-400">
-                  Récapitulatif avant envoi
-                </p>
-                <div className="flex flex-wrap items-baseline justify-between gap-2">
-                  <h3 className="font-display text-lg font-medium text-stone-900 dark:text-stone-100">
-                    {activeTitleValue.trim() || 'Sans titre'}
-                  </h3>
-                  <span className="text-xs text-stone-500 dark:text-stone-400 tabular-nums">
+            <div className="space-y-4">
+              {/* Group 1: Recap, Visibility & Anonymity */}
+              <div className="bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 rounded-xl p-4 space-y-4">
+                <div className="flex flex-wrap items-baseline justify-between gap-2 pb-3 border-b border-stone-100 dark:border-stone-800">
+                  <div className="min-w-0 space-y-0.5">
+                    <p className="text-[11px] uppercase tracking-widest text-stone-500 dark:text-stone-400">
+                      Récapitulatif
+                    </p>
+                    <h3 className="font-display text-lg font-medium text-stone-900 dark:text-stone-100 truncate">
+                      {activeTitleValue.trim() || 'Sans titre'}
+                    </h3>
+                    <p className="text-xs text-stone-600 dark:text-stone-400">
+                      {destinationSummaryLabel}
+                      {themeTrack?.mediaUrl ? ` · Son : ${themeTrack.title}` : ''}
+                    </p>
+                  </div>
+                  <span className="text-xs text-stone-500 dark:text-stone-400 tabular-nums shrink-0">
                     {readingMinutes} min de lecture
                   </span>
                 </div>
-                <p className="text-xs text-stone-600 dark:text-stone-400">
-                  Publication dans : <strong className="text-stone-900 dark:text-stone-100">{destinationSummaryLabel}</strong>
-                </p>
-              </div>
 
-              {/* Anonymity Toggle */}
-              {!isAppendMode && (
-                <div className="bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 rounded-md p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                  <div className="space-y-1 min-w-0">
-                    <div className="flex items-center gap-2">
-                      {isAnonymous ? (
-                        <EyeOff className="w-4 h-4 text-[#1B365D] dark:text-[#93B4E2] shrink-0" />
-                      ) : (
-                        <UserIcon className="w-4 h-4 text-stone-500 dark:text-stone-400 shrink-0" />
-                      )}
-                      <span className="text-sm font-medium text-stone-900 dark:text-stone-100">
-                        Publication anonyme ({storyFormat === 'roman' ? 'roman' : 'confession'})
+                {/* Visibility */}
+                <div className="space-y-2">
+                  <span className="block text-xs font-semibold text-stone-800 dark:text-stone-200">
+                    Visibilité
+                  </span>
+                  {isAppendMode ? (
+                    <p className="text-xs text-stone-600 dark:text-stone-400">
+                      Ce chapitre sera ajouté immédiatement à <strong className="text-stone-900 dark:text-stone-100">{selectedNovel?.title}</strong>.
+                    </p>
+                  ) : isPrivateCustomSalon ? (
+                    <div className="inline-flex items-center gap-2 px-3 py-2 bg-stone-100 dark:bg-stone-800 rounded-lg text-xs text-stone-700 dark:text-stone-300">
+                      <Lock className="w-3.5 h-3.5 text-[#1B365D] dark:text-[#93B4E2] shrink-0" />
+                      <span>
+                        Salon privé : visible uniquement par les membres admis de ce salon.
                       </span>
                     </div>
-                    <p className="text-xs text-stone-600 dark:text-stone-400 leading-relaxed">
-                      {isAnonymous
-                        ? `Votre nom (${authorName}) est masqué sur la fiche et dans le salon : le récit s’affiche sous « Auteur anonyme ». Vous pourrez le revendiquer à tout moment depuis Mon carnet ou la lecture.`
-                        : `Votre nom (${authorName}) sera affiché avec un lien vers votre mur personnel.`}
-                    </p>
-                  </div>
-
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={isAnonymous}
-                    aria-label="Publier ce récit en mode anonyme"
-                    onClick={() => setIsAnonymous((prev) => !prev)}
-                    className={`min-h-[40px] px-4 py-2 rounded-md border text-xs font-medium inline-flex items-center gap-2 transition-colors whitespace-nowrap shrink-0 self-start sm:self-center ${
-                      isAnonymous
-                        ? 'bg-[#1B365D] dark:bg-[#3B629B] text-white border-[#1B365D] dark:border-[#3B629B] hover:bg-[#132744] dark:hover:bg-[#2F5082]'
-                        : 'bg-[#FBF9F5] dark:bg-stone-950 text-stone-800 dark:text-stone-200 border-stone-300 dark:border-stone-700 hover:border-stone-500'
-                    }`}
-                  >
-                    <EyeOff className="w-3.5 h-3.5" />
-                    <span>{isAnonymous ? 'Anonyme activé' : 'Publier anonymement'}</span>
-                  </button>
+                  ) : (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setVisibility('public')}
+                        className={`min-h-[42px] px-3.5 py-2 text-xs font-medium rounded-lg border text-left transition-colors ${
+                          visibility === 'public'
+                            ? 'bg-[#F3F6FA] dark:bg-[#1B365D]/30 border-[#1B365D] dark:border-[#93B4E2] text-[#1B365D] dark:text-[#93B4E2] ring-1 ring-[#1B365D] dark:ring-[#93B4E2]'
+                            : 'bg-[#FBF9F5] dark:bg-stone-950 border-stone-200 dark:border-stone-800 text-stone-700 dark:text-stone-300 hover:border-stone-400 dark:hover:border-stone-600'
+                        }`}
+                      >
+                        Partager publiquement
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setVisibility('private')}
+                        className={`min-h-[42px] px-3.5 py-2 text-xs font-medium rounded-lg border text-left transition-colors ${
+                          visibility === 'private'
+                            ? 'bg-[#F3F6FA] dark:bg-[#1B365D]/30 border-[#1B365D] dark:border-[#93B4E2] text-[#1B365D] dark:text-[#93B4E2] ring-1 ring-[#1B365D] dark:ring-[#93B4E2]'
+                            : 'bg-[#FBF9F5] dark:bg-stone-950 border-stone-200 dark:border-stone-800 text-stone-700 dark:text-stone-300 hover:border-stone-400 dark:hover:border-stone-600'
+                        }`}
+                      >
+                        Garder en brouillon privé
+                      </button>
+                    </div>
+                  )}
                 </div>
-              )}
 
-              {/* Age Classification & Mandatory Mature Warning */}
+                {/* Anonymity Toggle */}
+                {!isAppendMode && (
+                  <div className="pt-3 border-t border-stone-100 dark:border-stone-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div className="space-y-0.5 min-w-0">
+                      <div className="flex items-center gap-2">
+                        {isAnonymous ? (
+                          <EyeOff className="w-4 h-4 text-[#1B365D] dark:text-[#93B4E2] shrink-0" />
+                        ) : (
+                          <UserIcon className="w-4 h-4 text-stone-500 dark:text-stone-400 shrink-0" />
+                        )}
+                        <span className="text-xs font-semibold text-stone-900 dark:text-stone-100">
+                          Publication anonyme
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-stone-500 dark:text-stone-400 leading-relaxed">
+                        {isAnonymous
+                          ? `Votre nom (${authorName}) est masqué : affiché sous « Auteur anonyme ».`
+                          : `Signé sous votre nom (${authorName}).`}
+                      </p>
+                    </div>
+
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={isAnonymous}
+                      aria-label="Publier ce récit en mode anonyme"
+                      onClick={() => setIsAnonymous((prev) => !prev)}
+                      className={`min-h-[40px] px-4 py-2 rounded-lg border text-xs font-medium inline-flex items-center gap-2 transition-colors whitespace-nowrap shrink-0 self-start sm:self-center ${
+                        isAnonymous
+                          ? 'bg-[#1B365D] dark:bg-[#3B629B] text-white border-[#1B365D] dark:border-[#3B629B] hover:bg-[#132744] dark:hover:bg-[#2F5082]'
+                          : 'bg-[#FBF9F5] dark:bg-stone-950 text-stone-800 dark:text-stone-200 border-stone-300 dark:border-stone-700 hover:border-stone-500'
+                      }`}
+                    >
+                      <EyeOff className="w-3.5 h-3.5" />
+                      <span>{isAnonymous ? 'Anonyme activé' : 'Rester anonyme'}</span>
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              {/* Group 2: Age Classification & Mature Content */}
               {!isAppendMode && (
-                <div className="bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 rounded-md p-4 space-y-3">
+                <div className="bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 rounded-xl p-4 space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
                       <ShieldAlert className="w-4 h-4 text-amber-700 dark:text-sky-400 shrink-0" />
-                      <span className="text-xs uppercase tracking-widest text-stone-600 dark:text-stone-400 font-semibold">
-                        Âge conseillé &amp; contenu mature
+                      <span className="text-xs font-semibold text-stone-900 dark:text-stone-100">
+                        Public conseillé &amp; avertissement
                       </span>
                     </div>
                     <MatureContentBadge minAge={minAge} isMature={isMature} />
                   </div>
-
-                  <p className="text-xs text-stone-600 dark:text-stone-400 leading-relaxed">
-                    Permet de ne proposer ce récit qu’aux lecteurs ayant renseigné un âge compatible. Même lorsque l’âge correspond, un avertissement « Contenu mature » s’affiche avant la lecture si vous le signalez.
-                  </p>
 
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                     {AGE_RATING_OPTIONS.map((opt) => {
@@ -1959,14 +2103,14 @@ export function StoryComposerModal({
                               setIsMature(true);
                             }
                           }}
-                          className={`px-3 py-2 rounded-md border text-left transition-colors ${
+                          className={`px-3 py-2 rounded-lg border text-left transition-colors ${
                             active
                               ? 'bg-[#F3F6FA] dark:bg-[#1B365D]/30 border-[#1B365D] dark:border-[#93B4E2] ring-1 ring-[#1B365D] dark:ring-[#93B4E2]'
                               : 'bg-[#FBF9F5] dark:bg-stone-950 border-stone-200 dark:border-stone-800 hover:border-stone-400 dark:hover:border-stone-600'
                           }`}
                         >
                           <p className="text-xs font-semibold text-stone-900 dark:text-stone-100">{opt.shortLabel}</p>
-                          <p className="text-[11px] text-stone-500 dark:text-stone-400 line-clamp-2 mt-0.5">
+                          <p className="text-[11px] text-stone-500 dark:text-stone-400 line-clamp-1 mt-0.5">
                             {opt.description}
                           </p>
                         </button>
@@ -1983,55 +2127,75 @@ export function StoryComposerModal({
                       className="mt-0.5 rounded border-stone-300 dark:border-stone-600 text-[#1B365D] focus:ring-[#1B365D]"
                     />
                     <span className="leading-relaxed">
-                      Afficher un avertissement <strong>« Contenu mature »</strong> avant l’ouverture du texte (thèmes sensibles, deuil, violence psychologique, sexualité ou langage cru).
+                      Afficher un avertissement <strong>« Contenu mature »</strong> avant l’ouverture (thèmes sensibles).
                     </span>
                   </label>
 
                   {(isMature || minAge >= 16) && (
-                    <div>
-                      <label
-                        htmlFor="story-mature-reason"
-                        className="block text-xs font-medium text-stone-700 dark:text-stone-300 mb-1"
-                      >
-                        Précision pour l’avertissement (facultatif)
-                      </label>
-                      <input
-                        id="story-mature-reason"
-                        type="text"
-                        maxLength={FIELD_LIMITS.matureReason.max}
-                        value={matureReason}
-                        onChange={(e) => setMatureReason(e.target.value)}
-                        placeholder="Ex. Aborde la perte d’un proche, la solitude profonde ou des thèmes adultes…"
-                        className="w-full px-3 py-2 bg-[#FBF9F5] dark:bg-stone-950 border border-stone-200 dark:border-stone-700 rounded-md text-xs text-stone-800 dark:text-stone-100 placeholder:text-stone-400 dark:placeholder:text-stone-500 focus:outline-none focus:border-[#1B365D] dark:focus:border-[#93B4E2]"
-                      />
-                    </div>
+                    <input
+                      id="story-mature-reason"
+                      type="text"
+                      aria-label="Précision pour l’avertissement"
+                      maxLength={FIELD_LIMITS.matureReason.max}
+                      value={matureReason}
+                      onChange={(e) => setMatureReason(e.target.value)}
+                      placeholder="Précision facultative (ex. deuil, thèmes adultes…)"
+                      className="w-full px-3 py-2 bg-[#FBF9F5] dark:bg-stone-950 border border-stone-200 dark:border-stone-700 rounded-lg text-xs text-stone-800 dark:text-stone-100 placeholder:text-stone-400 dark:placeholder:text-stone-500 focus:outline-none focus:border-[#1B365D] dark:focus:border-[#93B4E2]"
+                    />
                   )}
                 </div>
               )}
 
-              {/* Anti-Hate Charter & Automated Regulation Bot */}
-              <div className="bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 rounded-md p-4 space-y-3">
-                <div className="flex items-start gap-2.5">
-                  <ShieldCheck className="w-4 h-4 text-[#1B365D] dark:text-[#93B4E2] mt-0.5 shrink-0" />
-                  <div className="space-y-1">
-                    <p className="text-xs uppercase tracking-widest text-[#1B365D] dark:text-[#93B4E2] font-semibold">
-                      Charte anti-haine &amp; bot de régulation Lisière
-                    </p>
-                    <p className="text-xs text-stone-600 dark:text-stone-400 leading-relaxed">
-                      Avant publication, votre texte est vérifié automatiquement par notre bot de régulation afin d’éviter tout propos haineux, offensant ou absurde :
-                    </p>
+              {/* Group 3: Combined Commitments (Charter + Anti-Plagiarism) */}
+              <div className="bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 rounded-xl p-4 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <ShieldCheck className="w-4 h-4 text-[#1B365D] dark:text-[#93B4E2] shrink-0" />
+                    <span className="text-xs font-semibold text-stone-900 dark:text-stone-100">
+                      Charte &amp; engagement d’originalité
+                    </span>
                   </div>
+                  <button
+                    type="button"
+                    onClick={() => setShowCharterDetails((prev) => !prev)}
+                    className="text-[11px] font-medium text-[#1B365D] dark:text-[#93B4E2] hover:underline"
+                  >
+                    {showCharterDetails ? 'Masquer les règles' : 'Lire la charte'}
+                  </button>
                 </div>
 
-                <ul className="space-y-1 pl-6 text-xs text-stone-700 dark:text-stone-300 list-disc">
-                  {CONTENT_CHARTER_RULES.map((rule) => (
-                    <li key={rule} className="leading-relaxed">
-                      {rule}
-                    </li>
-                  ))}
-                </ul>
+                {showCharterDetails && (
+                  <ul className="space-y-1 pl-5 text-xs text-stone-600 dark:text-stone-300 list-disc bg-[#FBF9F5] dark:bg-stone-950 rounded-lg p-3 border border-stone-100 dark:border-stone-800">
+                    {CONTENT_CHARTER_RULES.map((rule) => (
+                      <li key={rule} className="leading-relaxed">
+                        {rule}
+                      </li>
+                    ))}
+                  </ul>
+                )}
 
-                <label className="flex items-start gap-2.5 text-xs text-stone-800 dark:text-stone-200 cursor-pointer pt-1">
+                {storyFormat === 'roman' &&
+                  plagiarismCheck &&
+                  (plagiarismCheck.isSuspicious || plagiarismCheck.isModerateOverlap) &&
+                  !plagiarismCheck.matchedIsOwnStory && (
+                    <div
+                      role="status"
+                      className={`rounded-lg border px-3 py-2 text-xs flex items-start gap-2 ${
+                        plagiarismCheck.isSuspicious
+                          ? 'bg-red-50 dark:bg-red-950/40 border-red-200 dark:border-red-900/60 text-red-900 dark:text-red-200'
+                          : 'bg-amber-50 dark:bg-sky-950/40 border-amber-200 dark:border-sky-800/70 text-amber-900 dark:text-sky-200'
+                      }`}
+                    >
+                      <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+                      <span>
+                        {plagiarismCheck.isSuspicious
+                          ? `Similitude très élevée (${plagiarismCheck.similarityPercent} %) détectée avec « ${plagiarismCheck.matchedStoryTitle} ». Modifiez votre texte pour publier une œuvre originale.`
+                          : `Attention : ${plagiarismCheck.similarityPercent} % de passages proches de « ${plagiarismCheck.matchedStoryTitle} ».`}
+                      </span>
+                    </div>
+                  )}
+
+                <label className="flex items-start gap-2.5 text-xs text-stone-800 dark:text-stone-200 cursor-pointer">
                   <input
                     type="checkbox"
                     checked={charterAttested}
@@ -2039,47 +2203,12 @@ export function StoryComposerModal({
                     className="mt-0.5 rounded border-stone-300 dark:border-stone-600 text-[#1B365D] focus:ring-[#1B365D]"
                   />
                   <span className="leading-relaxed">
-                    Je m’engage à respecter la charte de Lisière : aucun propos haineux, discriminatoire ou offensant, et une écriture sincère et construite.
+                    Je respecte la charte anti-haine et de bienveillance de Lisière.
                   </span>
                 </label>
-              </div>
 
-              {/* Anti-Plagiarism Policy (Romans Only) */}
-              {storyFormat === 'roman' && (
-                <div className="bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 rounded-md p-4 space-y-3">
-                  <div className="flex items-start gap-2.5">
-                    <ShieldCheck className="w-4 h-4 text-[#1B365D] dark:text-[#93B4E2] mt-0.5 shrink-0" />
-                    <div className="space-y-1">
-                      <p className="text-xs uppercase tracking-widest text-[#1B365D] dark:text-[#93B4E2] font-semibold">
-                        Politique anti-plagiat des romans
-                      </p>
-                      <p className="text-xs text-stone-600 dark:text-stone-400 leading-relaxed">
-                        Tout roman publié sur Lisière doit être une création originale dont vous détenez les droits. Toute copie d’une œuvre existante ou d’un autre auteur entraîne le retrait du texte.
-                      </p>
-                    </div>
-                  </div>
-
-                  {plagiarismCheck &&
-                    (plagiarismCheck.isSuspicious || plagiarismCheck.isModerateOverlap) &&
-                    !plagiarismCheck.matchedIsOwnStory && (
-                      <div
-                        role="status"
-                        className={`rounded-md border px-3.5 py-2.5 text-xs flex items-start gap-2 ${
-                          plagiarismCheck.isSuspicious
-                            ? 'bg-red-50 dark:bg-red-950/40 border-red-200 dark:border-red-900/60 text-red-900 dark:text-red-200'
-                            : 'bg-amber-50 dark:bg-sky-950/40 border-amber-200 dark:border-sky-800/70 text-amber-900 dark:text-sky-200'
-                        }`}
-                      >
-                        <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
-                        <span>
-                          {plagiarismCheck.isSuspicious
-                            ? `Similitude très élevée (${plagiarismCheck.similarityPercent} %) détectée avec « ${plagiarismCheck.matchedStoryTitle} ». Modifiez votre texte pour publier une œuvre originale.`
-                            : `Attention : ${plagiarismCheck.similarityPercent} % de passages proches de « ${plagiarismCheck.matchedStoryTitle} ». Vérifiez l’originalité avant de publier.`}
-                        </span>
-                      </div>
-                    )}
-
-                  <label className="flex items-start gap-2.5 text-xs text-stone-800 dark:text-stone-200 cursor-pointer pt-1">
+                {storyFormat === 'roman' && (
+                  <label className="flex items-start gap-2.5 text-xs text-stone-800 dark:text-stone-200 cursor-pointer">
                     <input
                       type="checkbox"
                       checked={plagiarismAttested}
@@ -2087,53 +2216,9 @@ export function StoryComposerModal({
                       className="mt-0.5 rounded border-stone-300 dark:border-stone-600 text-[#1B365D] focus:ring-[#1B365D]"
                     />
                     <span className="leading-relaxed">
-                      Je certifie sur l’honneur que {isAppendMode ? 'ce chapitre' : 'ce roman'} est une œuvre originale écrite par mes soins et respecte la charte anti-plagiat de Lisière.
+                      Je certifie que {isAppendMode ? 'ce chapitre' : 'ce roman'} est une création originale écrite par mes soins (politique anti-plagiat).
                     </span>
                   </label>
-                </div>
-              )}
-
-              {/* Visibility */}
-              <div className="bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 rounded-md p-4 space-y-2.5">
-                <p className="text-xs uppercase tracking-widest text-stone-500 dark:text-stone-400">
-                  Visibilité de la publication
-                </p>
-                {isAppendMode ? (
-                  <p className="text-xs text-stone-600 dark:text-stone-400">
-                    Ce chapitre sera ajouté immédiatement à <strong className="text-stone-900 dark:text-stone-100">{selectedNovel?.title}</strong>.
-                  </p>
-                ) : isPrivateCustomSalon ? (
-                  <div className="inline-flex items-center gap-2 px-3 py-2 bg-stone-100 dark:bg-stone-800 rounded-md text-xs text-stone-700 dark:text-stone-300">
-                    <Lock className="w-3.5 h-3.5 text-[#1B365D] dark:text-[#93B4E2] shrink-0" />
-                    <span>
-                      Salon privé : visible uniquement par les membres admis de ce salon.
-                    </span>
-                  </div>
-                ) : (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setVisibility('public')}
-                      className={`min-h-[42px] px-3.5 py-2 text-xs font-medium rounded-md border text-left transition-colors ${
-                        visibility === 'public'
-                          ? 'bg-[#F3F6FA] dark:bg-[#1B365D]/30 border-[#1B365D] dark:border-[#93B4E2] text-[#1B365D] dark:text-[#93B4E2] ring-1 ring-[#1B365D] dark:ring-[#93B4E2]'
-                          : 'bg-[#FBF9F5] dark:bg-stone-950 border-stone-200 dark:border-stone-800 text-stone-700 dark:text-stone-300 hover:border-stone-400 dark:hover:border-stone-600'
-                      }`}
-                    >
-                      Partager dans le salon (public)
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setVisibility('private')}
-                      className={`min-h-[42px] px-3.5 py-2 text-xs font-medium rounded-md border text-left transition-colors ${
-                        visibility === 'private'
-                          ? 'bg-[#F3F6FA] dark:bg-[#1B365D]/30 border-[#1B365D] dark:border-[#93B4E2] text-[#1B365D] dark:text-[#93B4E2] ring-1 ring-[#1B365D] dark:ring-[#93B4E2]'
-                          : 'bg-[#FBF9F5] dark:bg-stone-950 border-stone-200 dark:border-stone-800 text-stone-700 dark:text-stone-300 hover:border-stone-400 dark:hover:border-stone-600'
-                      }`}
-                    >
-                      Enregistrer en brouillon privé
-                    </button>
-                  </div>
                 )}
               </div>
             </div>

@@ -3,6 +3,9 @@
  * plus music link parsing (Spotify, YouTube, SoundCloud, Deezer, direct audio).
  */
 
+import { getDownloadURL, ref, uploadBytes } from 'firebase/storage';
+import { auth, storage } from './firebase';
+import { addLocalAudioFiles } from './localAudioStore';
 import { sanitizeHttpUrl } from './urlSecurity';
 
 const MAX_WALL_DATA_URL_CHARS = 150000;
@@ -208,9 +211,18 @@ export function parseMusicSource(rawUrl: string): ParsedMusicSource {
     };
   }
 
+  const uploadedAudioMatch = url.match(/\/api\/music\/uploaded\/([a-zA-Z0-9_-]+)/i);
+  if (uploadedAudioMatch) {
+    return {
+      type: 'audio',
+      originalUrl: `/api/music/uploaded/${encodeURIComponent(uploadedAudioMatch[1])}`,
+    };
+  }
+
   if (
-    /\.(mp3|wav|ogg|m4a|aac|flac)(\?|$)/i.test(lower) ||
-    /dzcdn\.net\//i.test(lower)
+    /\.(mp3|wav|ogg|m4a|aac|flac|opus|webm)(\?|$)/i.test(lower) ||
+    /dzcdn\.net\//i.test(lower) ||
+    (/firebasestorage\.googleapis\.com\//i.test(lower) && /storyaudio/i.test(lower))
   ) {
     return { type: 'audio', originalUrl: url };
   }
@@ -270,3 +282,113 @@ export function parseMusicSource(rawUrl: string): ParsedMusicSource {
 
   return { type: 'link', originalUrl: url };
 }
+
+const MAX_STORY_AUDIO_BYTES = 15 * 1024 * 1024;
+const STORY_AUDIO_EXT_REGEX = /\.(mp3|m4a|mp4|wav|ogg|opus|aac|flac|webm)$/i;
+
+export interface UploadedStoryThemeAudio {
+  title: string;
+  artist: string;
+  mediaUrl: string;
+  durationMs?: number;
+}
+
+export async function uploadStoryThemeAudio(
+  authorId: string,
+  file: File
+): Promise<UploadedStoryThemeAudio> {
+  const isAudioMime = Boolean(file.type && file.type.toLowerCase().startsWith('audio/'));
+  const isAudioExt = STORY_AUDIO_EXT_REGEX.test(file.name || '');
+  if (!isAudioMime && !isAudioExt) {
+    throw new Error(
+      'Sélectionnez un fichier audio compatible depuis votre téléphone (MP3, M4A, WAV, OGG, AAC, FLAC).'
+    );
+  }
+  if (file.size < 512) {
+    throw new Error('Ce fichier audio semble vide ou corrompu.');
+  }
+  if (file.size > MAX_STORY_AUDIO_BYTES) {
+    throw new Error('Ce fichier audio dépasse 15 Mo. Choisissez un extrait ou un morceau plus léger.');
+  }
+
+  const cleanTitle =
+    file.name
+      .replace(/\.[^.]+$/, '')
+      .replace(/[_]+/g, ' ')
+      .trim()
+      .slice(0, 120) || 'Son de l’auteur';
+
+  // Keep a local copy in IndexedDB on the author's device as well
+  let durationMs: number | undefined;
+  try {
+    const localRes = await addLocalAudioFiles([file]);
+    durationMs = localRes.added[0]?.durationMs;
+  } catch {
+    // Non-blocking
+  }
+
+  const safeExtMatch = (file.name || '').toLowerCase().match(STORY_AUDIO_EXT_REGEX);
+  const safeExt = safeExtMatch ? `.${safeExtMatch[1]}` : '.mp3';
+  const safeId = `aud_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+
+  // 1. Try Firebase Storage first for durable cross-device cloud URL
+  try {
+    const storagePath = `storyAudio/${authorId.replace(/[^a-zA-Z0-9_-]/g, '_')}/${safeId}${safeExt}`;
+    const storageRef = ref(storage, storagePath);
+    const uploadPromise = uploadBytes(storageRef, file, {
+      contentType: file.type || 'audio/mpeg',
+    }).then((snap) => getDownloadURL(snap.ref));
+
+    const timeoutPromise = new Promise<never>((_, reject) => {
+      window.setTimeout(() => reject(new Error('STORAGE_UPLOAD_TIMEOUT')), 12000);
+    });
+
+    const downloadUrl = await Promise.race([uploadPromise, timeoutPromise]);
+    if (downloadUrl && downloadUrl.length <= 1000) {
+      return {
+        title: cleanTitle,
+        artist: 'Depuis le téléphone de l’auteur',
+        mediaUrl: downloadUrl,
+        durationMs,
+      };
+    }
+  } catch {
+    // Fallback to authenticated server audio upload below
+  }
+
+  // 2. Fallback: Authenticated /api/music/upload endpoint
+  const currentUser = auth.currentUser;
+  if (!currentUser) {
+    throw new Error('Connectez-vous avec votre compte Google pour importer ce son.');
+  }
+  const idToken = await currentUser.getIdToken();
+  const resp = await fetch('/api/music/upload', {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${idToken}`,
+      'Content-Type': file.type || 'audio/mpeg',
+      'X-Audio-Filename': encodeURIComponent(file.name || `theme${safeExt}`),
+    },
+    body: file,
+  });
+
+  if (!resp.ok) {
+    const payload = (await resp.json().catch(() => null)) as { error?: string } | null;
+    throw new Error(
+      payload?.error || 'Impossible d’envoyer ce fichier audio pour le moment.'
+    );
+  }
+
+  const payload = (await resp.json()) as { url?: string };
+  if (!payload?.url) {
+    throw new Error('Réponse serveur invalide après l’envoi du son.');
+  }
+
+  return {
+    title: cleanTitle,
+    artist: 'Depuis le téléphone de l’auteur',
+    mediaUrl: payload.url,
+    durationMs,
+  };
+}
+
