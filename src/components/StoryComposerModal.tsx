@@ -6,18 +6,29 @@ import {
   BookOpen,
   Check,
   ChevronDown,
+  Clock,
   Compass,
   EyeOff,
   Feather,
   Globe,
+  HelpCircle,
   ImagePlus,
   Lock,
+  Play,
   Plus,
+  RotateCcw,
   ShieldAlert,
   ShieldCheck,
+  Sparkles,
+  Timer,
   Trash2,
   User as UserIcon,
 } from 'lucide-react';
+import { hashRiddleAnswer } from '../lib/storySecrets';
+import {
+  drawExpressWritingChallenge,
+  ExpressWritingChallenge,
+} from '../lib/writingChallenges';
 import {
   AGE_RATING_OPTIONS,
   checkLocalContentHygiene,
@@ -155,6 +166,22 @@ export function StoryComposerModal({
   const [showCharterDetails, setShowCharterDetails] = useState(false);
   const [themeTrack, setThemeTrack] = useState<ChapterThemeMusicSelection | null>(null);
 
+  // Capsule temporelle & énigme secrète (Step 3)
+  const [showCapsuleDrawer, setShowCapsuleDrawer] = useState(false);
+  const [capsulePreset, setCapsulePreset] = useState<'none' | '1d' | '7d' | '30d' | 'custom'>('none');
+  const [capsuleCustomLocal, setCapsuleCustomLocal] = useState('');
+  const [riddleEnabled, setRiddleEnabled] = useState(false);
+  const [riddleQuestion, setRiddleQuestion] = useState('');
+  const [riddleAnswer, setRiddleAnswer] = useState('');
+  const [riddleHint, setRiddleHint] = useState('');
+  const [existingRiddleHash, setExistingRiddleHash] = useState('');
+
+  // Solo Express Writing Challenge + 10 min sprint timer (Step 2)
+  const [showChallengeDrawer, setShowChallengeDrawer] = useState(false);
+  const [expressChallenge, setExpressChallenge] = useState<ExpressWritingChallenge | null>(null);
+  const [sprintSecondsLeft, setSprintSecondsLeft] = useState(600);
+  const [sprintRunning, setSprintRunning] = useState(false);
+
   // Append-chapter-to-existing-novel fields
   const [chapterTitle, setChapterTitle] = useState('');
   const [chapterContent, setChapterContent] = useState('');
@@ -247,6 +274,34 @@ export function StoryComposerModal({
       setShowCoverPicker(Boolean(editingStory.coverUrl));
       setShowWritingExtras(false);
       setShowCharterDetails(false);
+      if (editingStory.capsuleUnlockAt) {
+        const d = editingStory.capsuleUnlockAt.toDate();
+        const pad = (n: number) => String(n).padStart(2, '0');
+        const localIso = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+        setCapsulePreset('custom');
+        setCapsuleCustomLocal(localIso);
+      } else {
+        setCapsulePreset('none');
+        setCapsuleCustomLocal('');
+      }
+      if (editingStory.riddleAnswerHash && editingStory.riddleQuestion) {
+        setRiddleEnabled(true);
+        setRiddleQuestion(editingStory.riddleQuestion);
+        setRiddleHint(editingStory.riddleHint ?? '');
+        setExistingRiddleHash(editingStory.riddleAnswerHash);
+        setRiddleAnswer('');
+      } else {
+        setRiddleEnabled(false);
+        setRiddleQuestion('');
+        setRiddleHint('');
+        setExistingRiddleHash('');
+        setRiddleAnswer('');
+      }
+      setShowCapsuleDrawer(Boolean(editingStory.capsuleUnlockAt || editingStory.riddleAnswerHash));
+      setShowChallengeDrawer(false);
+      setExpressChallenge(null);
+      setSprintRunning(false);
+      setSprintSecondsLeft(600);
       setStep(2);
     } else {
       const nextTheme = initialTheme || 'creation';
@@ -298,6 +353,18 @@ export function StoryComposerModal({
       setShowCoverPicker(false);
       setShowWritingExtras(false);
       setShowCharterDetails(false);
+      setCapsulePreset('none');
+      setCapsuleCustomLocal('');
+      setRiddleEnabled(false);
+      setRiddleQuestion('');
+      setRiddleAnswer('');
+      setRiddleHint('');
+      setExistingRiddleHash('');
+      setShowCapsuleDrawer(false);
+      setShowChallengeDrawer(false);
+      setExpressChallenge(null);
+      setSprintRunning(false);
+      setSprintSecondsLeft(600);
       setVisibility(initialCs?.visibility === 'private' ? 'private' : 'public');
       setIsAnonymous(false);
       const defaultSalonAge: AgeRating = initialCs?.minAge ?? 0;
@@ -335,6 +402,20 @@ export function StoryComposerModal({
   useEffect(() => {
     scrollBodyRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
   }, [step]);
+
+  useEffect(() => {
+    if (!isOpen || !sprintRunning) return;
+    const timer = window.setInterval(() => {
+      setSprintSecondsLeft((prev) => {
+        if (prev <= 1) {
+          setSprintRunning(false);
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [isOpen, sprintRunning]);
 
   const plagiarismCheck = useMemo(() => {
     if (storyFormat !== 'roman') return null;
@@ -727,6 +808,67 @@ export function StoryComposerModal({
           : null;
       const effectiveScope: StoryScope = customSalonTarget ? 'salon' : storyScope;
 
+      let capsuleUnlockAtValue: Date | null = null;
+      if (capsulePreset === '1d') {
+        capsuleUnlockAtValue = new Date(Date.now() + 24 * 60 * 60 * 1000);
+      } else if (capsulePreset === '7d') {
+        capsuleUnlockAtValue = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+      } else if (capsulePreset === '30d') {
+        capsuleUnlockAtValue = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
+      } else if (capsulePreset === 'custom') {
+        if (!capsuleCustomLocal) {
+          setBotCheckBusy(false);
+          setSubmitting(false);
+          setError('Veuillez choisir la date et l’heure d’ouverture de la capsule temporelle.');
+          setShowCapsuleDrawer(true);
+          return;
+        }
+        const parsedDate = new Date(capsuleCustomLocal);
+        if (Number.isNaN(parsedDate.getTime())) {
+          setBotCheckBusy(false);
+          setSubmitting(false);
+          setError('La date d’ouverture de la capsule est invalide.');
+          setShowCapsuleDrawer(true);
+          return;
+        }
+        if (!editingStory && parsedDate.getTime() <= Date.now() + 60_000) {
+          setBotCheckBusy(false);
+          setSubmitting(false);
+          setError('La date d’ouverture d’une capsule temporelle doit être dans le futur.');
+          setShowCapsuleDrawer(true);
+          return;
+        }
+        capsuleUnlockAtValue = parsedDate;
+      }
+
+      let finalRiddleQuestion = '';
+      let finalRiddleHint = '';
+      let finalRiddleAnswerHash = '';
+      if (riddleEnabled) {
+        if (riddleQuestion.trim().length < FIELD_LIMITS.riddleQuestion.min) {
+          setBotCheckBusy(false);
+          setSubmitting(false);
+          setError(
+            `Veuillez rédiger une question d’énigme d’au moins ${FIELD_LIMITS.riddleQuestion.min} caractères.`
+          );
+          setShowCapsuleDrawer(true);
+          return;
+        }
+        if (riddleAnswer.trim()) {
+          finalRiddleAnswerHash = await hashRiddleAnswer(riddleAnswer);
+        } else if (existingRiddleHash) {
+          finalRiddleAnswerHash = existingRiddleHash;
+        } else {
+          setBotCheckBusy(false);
+          setSubmitting(false);
+          setError('Veuillez indiquer la réponse secrète permettant d’ouvrir ce message.');
+          setShowCapsuleDrawer(true);
+          return;
+        }
+        finalRiddleQuestion = riddleQuestion.trim();
+        finalRiddleHint = riddleHint.trim();
+      }
+
       const payload = {
         title,
         excerpt,
@@ -754,6 +896,10 @@ export function StoryComposerModal({
         themeTrackArtist: themeTrack?.mediaUrl ? themeTrack.artist : '',
         themeTrackUrl: themeTrack?.mediaUrl ? themeTrack.mediaUrl : '',
         themeTrackSource: themeTrack?.mediaUrl ? themeTrack.source : ('online' as const),
+        capsuleUnlockAt: capsuleUnlockAtValue,
+        riddleQuestion: finalRiddleQuestion,
+        riddleHint: finalRiddleHint,
+        riddleAnswerHash: finalRiddleAnswerHash,
       };
       if (editingStory) {
         await updateStory(editingStory.storyId, authorName, payload);
@@ -1964,6 +2110,117 @@ export function StoryComposerModal({
                         </div>
                       )}
                     </div>
+
+                    {/* Solo Express Writing Challenge + 10-min Sprint Timer */}
+                    {!editingStory && (
+                      <div className="bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 rounded-xl overflow-hidden">
+                        <div className="px-4 py-3 flex flex-wrap items-center justify-between gap-2">
+                          <button
+                            type="button"
+                            aria-expanded={showChallengeDrawer}
+                            onClick={() => {
+                              setShowChallengeDrawer((prev) => {
+                                const next = !prev;
+                                if (next && !expressChallenge) {
+                                  setExpressChallenge(drawExpressWritingChallenge());
+                                }
+                                return next;
+                              });
+                            }}
+                            className="text-xs font-semibold text-stone-800 dark:text-stone-200 hover:text-stone-950 dark:hover:text-white inline-flex items-center gap-2"
+                          >
+                            <Sparkles className="w-4 h-4 text-[#1E3A8A] dark:text-[#93B4E2]" />
+                            <span>Défi d’écriture express (3 contraintes &amp; chrono 10 min)</span>
+                          </button>
+                          {sprintRunning && (
+                            <span className="text-xs font-medium text-[#1E3A8A] dark:text-sky-300 tabular-nums">
+                              {Math.floor(sprintSecondsLeft / 60)}:
+                              {String(sprintSecondsLeft % 60).padStart(2, '0')}
+                            </span>
+                          )}
+                        </div>
+
+                        {showChallengeDrawer && expressChallenge && (
+                          <div className="px-4 pb-4 pt-3 border-t border-stone-100 dark:border-stone-800 space-y-3">
+                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
+                              <div className="rounded-lg bg-[#FBF9F5] dark:bg-stone-950 border border-stone-200 dark:border-stone-800 p-2.5">
+                                <span className="block text-[10px] uppercase tracking-wider text-stone-500 dark:text-stone-400">
+                                  Lieu
+                                </span>
+                                <span className="font-medium text-stone-900 dark:text-stone-100">
+                                  {expressChallenge.place}
+                                </span>
+                              </div>
+                              <div className="rounded-lg bg-[#FBF9F5] dark:bg-stone-950 border border-stone-200 dark:border-stone-800 p-2.5">
+                                <span className="block text-[10px] uppercase tracking-wider text-stone-500 dark:text-stone-400">
+                                  Objet caché
+                                </span>
+                                <span className="font-medium text-stone-900 dark:text-stone-100">
+                                  {expressChallenge.object}
+                                </span>
+                              </div>
+                              <div className="rounded-lg bg-[#FBF9F5] dark:bg-stone-950 border border-stone-200 dark:border-stone-800 p-2.5">
+                                <span className="block text-[10px] uppercase tracking-wider text-stone-500 dark:text-stone-400">
+                                  Contrainte
+                                </span>
+                                <span className="font-medium text-stone-900 dark:text-stone-100">
+                                  {expressChallenge.constraint}
+                                </span>
+                              </div>
+                            </div>
+
+                            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setExpressChallenge((prev) =>
+                                      drawExpressWritingChallenge(prev?.id)
+                                    )
+                                  }
+                                  className="min-h-[34px] px-3 py-1 rounded-lg border border-stone-300 dark:border-stone-700 bg-[#FBF9F5] dark:bg-stone-950 text-xs font-medium text-stone-800 dark:text-stone-200 hover:border-stone-500 inline-flex items-center gap-1.5"
+                                >
+                                  <RotateCcw className="w-3.5 h-3.5" />
+                                  <span>Nouveau tirage</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setContent((prev) =>
+                                      prev.trim()
+                                        ? `${prev.trim()}\n\n${expressChallenge.openingLine}`
+                                        : `${expressChallenge.openingLine}\n\n`
+                                    )
+                                  }
+                                  className="min-h-[34px] px-3 py-1 rounded-lg border border-stone-300 dark:border-stone-700 bg-[#FBF9F5] dark:bg-stone-950 text-xs font-medium text-[#1E3A8A] dark:text-[#93B4E2] hover:border-[#1E3A8A]"
+                                >
+                                  + Insérer l’amorce
+                                </button>
+                              </div>
+
+                              <div className="flex items-center gap-2">
+                                <span className="inline-flex items-center gap-1 text-xs font-medium text-stone-700 dark:text-stone-300 tabular-nums">
+                                  <Timer className="w-3.5 h-3.5 text-stone-500 dark:text-stone-400" />
+                                  {Math.floor(sprintSecondsLeft / 60)}:
+                                  {String(sprintSecondsLeft % 60).padStart(2, '0')}
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    if (sprintSecondsLeft === 0) setSprintSecondsLeft(600);
+                                    setSprintRunning((prev) => !prev);
+                                  }}
+                                  className="min-h-[32px] px-2.5 py-1 rounded-lg bg-[#1B365D] dark:bg-[#3B629B] text-white text-xs font-medium inline-flex items-center gap-1"
+                                >
+                                  <Play className="w-3 h-3 fill-current" />
+                                  <span>{sprintRunning ? 'Pause' : 'Sprint 10 min'}</span>
+                                </button>
+                              </div>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    )}
                   </div>
                 </div>
               )}
@@ -2142,6 +2399,162 @@ export function StoryComposerModal({
                       placeholder="Précision facultative (ex. deuil, thèmes adultes…)"
                       className="w-full px-3 py-2 bg-[#FBF9F5] dark:bg-stone-950 border border-stone-200 dark:border-stone-700 rounded-lg text-xs text-stone-800 dark:text-stone-100 placeholder:text-stone-400 dark:placeholder:text-stone-500 focus:outline-none focus:border-[#1B365D] dark:focus:border-[#93B4E2]"
                     />
+                  )}
+                </div>
+              )}
+
+              {/* Group 2B: Time Capsule & Secret Riddle */}
+              {!isAppendMode && (
+                <div className="bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 rounded-xl overflow-hidden">
+                  <button
+                    type="button"
+                    aria-expanded={showCapsuleDrawer}
+                    onClick={() => setShowCapsuleDrawer((prev) => !prev)}
+                    className="w-full px-4 py-3 flex items-center justify-between gap-3 text-left hover:bg-[#FBF9F5] dark:hover:bg-stone-800/60 transition-colors"
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <Clock className="w-4 h-4 text-[#1B365D] dark:text-[#93B4E2] shrink-0" />
+                      <div className="min-w-0">
+                        <span className="block text-xs font-semibold text-stone-900 dark:text-stone-100">
+                          Capsule temporelle &amp; message secret (facultatif)
+                        </span>
+                        <span className="block text-[11px] text-stone-500 dark:text-stone-400 truncate">
+                          {capsulePreset !== 'none' || riddleEnabled
+                            ? `${capsulePreset !== 'none' ? 'Ouverture différée activée' : ''}${capsulePreset !== 'none' && riddleEnabled ? ' · ' : ''}${riddleEnabled ? 'Protégé par énigme' : ''}`
+                            : 'Sceller jusqu’à une date future ou protéger par une petite énigme'}
+                        </span>
+                      </div>
+                    </div>
+                    <ChevronDown
+                      className={`w-4 h-4 text-stone-500 dark:text-stone-400 shrink-0 transition-transform duration-200 ${
+                        showCapsuleDrawer ? 'rotate-180' : ''
+                      }`}
+                    />
+                  </button>
+
+                  {showCapsuleDrawer && (
+                    <div className="px-4 pb-4 pt-3 border-t border-stone-100 dark:border-stone-800 space-y-4">
+                      <div className="space-y-2">
+                        <span className="block text-xs font-medium text-stone-800 dark:text-stone-200">
+                          Ouverture programmée (capsule temporelle)
+                        </span>
+                        <div className="flex flex-wrap gap-1.5">
+                          {(
+                            [
+                              { id: 'none', label: 'Ouvert dès maintenant' },
+                              { id: '1d', label: 'Dans 24 heures' },
+                              { id: '7d', label: 'Dans 7 jours' },
+                              { id: '30d', label: 'Dans 30 jours' },
+                              { id: 'custom', label: 'Date précise' },
+                            ] as const
+                          ).map((opt) => (
+                            <button
+                              key={opt.id}
+                              type="button"
+                              onClick={() => setCapsulePreset(opt.id)}
+                              className={`min-h-[34px] px-3 py-1 rounded-lg border text-xs font-medium transition-colors ${
+                                capsulePreset === opt.id
+                                  ? 'bg-[#1B365D] dark:bg-[#3B629B] text-white border-[#1B365D] dark:border-[#3B629B]'
+                                  : 'bg-[#FBF9F5] dark:bg-stone-950 text-stone-700 dark:text-stone-300 border-stone-200 dark:border-stone-800 hover:border-stone-400'
+                              }`}
+                            >
+                              {opt.label}
+                            </button>
+                          ))}
+                        </div>
+
+                        {capsulePreset === 'custom' && (
+                          <input
+                            type="datetime-local"
+                            aria-label="Date et heure d’ouverture de la capsule"
+                            value={capsuleCustomLocal}
+                            onChange={(e) => setCapsuleCustomLocal(e.target.value)}
+                            className="w-full sm:w-auto px-3 py-2 bg-[#FBF9F5] dark:bg-stone-950 border border-stone-200 dark:border-stone-700 rounded-lg text-xs text-stone-800 dark:text-stone-100 focus:outline-none focus:border-[#1B365D] dark:focus:border-[#93B4E2]"
+                          />
+                        )}
+                      </div>
+
+                      <div className="pt-3 border-t border-stone-100 dark:border-stone-800 space-y-2.5">
+                        <label className="flex items-start gap-2.5 text-xs text-stone-800 dark:text-stone-200 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={riddleEnabled}
+                            onChange={(e) => setRiddleEnabled(e.target.checked)}
+                            className="mt-0.5 rounded border-stone-300 dark:border-stone-600 text-[#1B365D] focus:ring-[#1B365D]"
+                          />
+                          <span className="leading-relaxed">
+                            <span className="inline-flex items-center gap-1 font-medium">
+                              <HelpCircle className="w-3.5 h-3.5 text-[#1B365D] dark:text-[#93B4E2]" />
+                              Protéger l’ouverture par une énigme posée aux lecteurs
+                            </span>
+                          </span>
+                        </label>
+
+                        {riddleEnabled && (
+                          <div className="space-y-2.5 pl-1">
+                            <div>
+                              <label
+                                htmlFor="story-riddle-question"
+                                className="block text-[11px] font-medium text-stone-600 dark:text-stone-300 mb-1"
+                              >
+                                Question ou devinette
+                              </label>
+                              <input
+                                id="story-riddle-question"
+                                type="text"
+                                maxLength={FIELD_LIMITS.riddleQuestion.max}
+                                value={riddleQuestion}
+                                onChange={(e) => setRiddleQuestion(e.target.value)}
+                                placeholder="Ex. Quel mois avons-nous traversé la passerelle sous la pluie ?"
+                                className="w-full px-3 py-2 bg-[#FBF9F5] dark:bg-stone-950 border border-stone-200 dark:border-stone-700 rounded-lg text-xs text-stone-800 dark:text-stone-100 placeholder:text-stone-400 dark:placeholder:text-stone-500 focus:outline-none focus:border-[#1B365D] dark:focus:border-[#93B4E2]"
+                              />
+                            </div>
+
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                              <div>
+                                <label
+                                  htmlFor="story-riddle-answer"
+                                  className="block text-[11px] font-medium text-stone-600 dark:text-stone-300 mb-1"
+                                >
+                                  Réponse secrète (chiffrée localement)
+                                </label>
+                                <input
+                                  id="story-riddle-answer"
+                                  type="text"
+                                  maxLength={80}
+                                  value={riddleAnswer}
+                                  onChange={(e) => setRiddleAnswer(e.target.value)}
+                                  placeholder={
+                                    existingRiddleHash
+                                      ? 'Laisser vide pour garder la réponse actuelle'
+                                      : 'Ex. novembre'
+                                  }
+                                  className="w-full px-3 py-2 bg-[#FBF9F5] dark:bg-stone-950 border border-stone-200 dark:border-stone-700 rounded-lg text-xs text-stone-800 dark:text-stone-100 placeholder:text-stone-400 dark:placeholder:text-stone-500 focus:outline-none focus:border-[#1B365D] dark:focus:border-[#93B4E2]"
+                                />
+                              </div>
+
+                              <div>
+                                <label
+                                  htmlFor="story-riddle-hint"
+                                  className="block text-[11px] font-medium text-stone-600 dark:text-stone-300 mb-1"
+                                >
+                                  Indice facultatif
+                                </label>
+                                <input
+                                  id="story-riddle-hint"
+                                  type="text"
+                                  maxLength={FIELD_LIMITS.riddleHint.max}
+                                  value={riddleHint}
+                                  onChange={(e) => setRiddleHint(e.target.value)}
+                                  placeholder="Ex. Juste avant décembre"
+                                  className="w-full px-3 py-2 bg-[#FBF9F5] dark:bg-stone-950 border border-stone-200 dark:border-stone-700 rounded-lg text-xs text-stone-800 dark:text-stone-100 placeholder:text-stone-400 dark:placeholder:text-stone-500 focus:outline-none focus:border-[#1B365D] dark:focus:border-[#93B4E2]"
+                                />
+                              </div>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    </div>
                   )}
                 </div>
               )}

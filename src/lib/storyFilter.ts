@@ -1,3 +1,4 @@
+import { getStoryCapsuleState } from './storySecrets';
 import { NOVEL_GENRE_LABELS, THEME_MAP } from './themes';
 import { NovelGenre, Story, StoryFormat, StoryThemeId } from '../types/story';
 
@@ -119,7 +120,7 @@ interface IndexedStoryDoc {
 
 const STORY_INDEX_CACHE = new WeakMap<Story, IndexedStoryDoc>();
 
-function buildFingerprint(story: Story): string {
+function buildFingerprint(story: Story, isLockedForViewer: boolean): string {
   return [
     story.title,
     story.excerpt.length,
@@ -132,12 +133,15 @@ function buildFingerprint(story: Story): string {
     story.storyFormat || '',
     story.novelGenre || '',
     story.seriesStatus || '',
+    story.riddleQuestion || '',
+    isLockedForViewer ? 'locked' : 'open',
     story.updatedAt?.toMillis() ?? 0,
   ].join('|');
 }
 
-function getIndexedStory(story: Story): IndexedStoryDoc {
-  const fingerprint = buildFingerprint(story);
+function getIndexedStory(story: Story, currentUserId?: string | null): IndexedStoryDoc {
+  const isLockedForViewer = getStoryCapsuleState(story, currentUserId).isLockedForViewer;
+  const fingerprint = buildFingerprint(story, isLockedForViewer);
   const cached = STORY_INDEX_CACHE.get(story);
   if (cached && cached.fingerprint === fingerprint) {
     return cached;
@@ -157,12 +161,14 @@ function getIndexedStory(story: Story): IndexedStoryDoc {
     .join(' ');
 
   const title = normalizeSearchText(story.title);
-  const excerpt = normalizeSearchText(story.excerpt);
-  const content = normalizeSearchText(story.content);
+  const excerpt = isLockedForViewer ? '' : normalizeSearchText(story.excerpt);
+  const content = isLockedForViewer ? '' : normalizeSearchText(story.content);
   const author = normalizeSearchText(story.isAnonymous ? 'anonyme' : story.authorName);
   const salon = normalizeSearchText(salonRaw);
   const genre = normalizeSearchText(genreRaw);
-  const prompt = normalizeSearchText(story.promptQuestion || '');
+  const prompt = normalizeSearchText(
+    [story.promptQuestion || '', story.riddleQuestion || ''].filter(Boolean).join(' ')
+  );
   const combined = [title, excerpt, author, salon, genre, prompt, content]
     .filter(Boolean)
     .join(' ');
@@ -467,14 +473,15 @@ function mapScopeToField(scope: StorySearchScope): ClauseField {
 export function evaluateStorySearch(
   story: Story,
   rawQuery: string,
-  searchScope: StorySearchScope = 'all'
+  searchScope: StorySearchScope = 'all',
+  currentUserId?: string | null
 ): { matched: boolean; score: number } {
   const parsed = parseAdvancedSearchQuery(rawQuery);
   if (parsed.clauses.length === 0) {
     return { matched: true, score: 0 };
   }
 
-  const doc = getIndexedStory(story);
+  const doc = getIndexedStory(story, currentUserId);
   const fallbackField = mapScopeToField(searchScope);
   let totalScore = 0;
 
@@ -507,7 +514,15 @@ export function evaluateStorySearch(
   return { matched: true, score: totalScore };
 }
 
-export function extractKeywordSnippet(story: Story, rawQuery: string, maxLength = 155): string | null {
+export function extractKeywordSnippet(
+  story: Story,
+  rawQuery: string,
+  maxLength = 155,
+  currentUserId?: string | null
+): string | null {
+  if (getStoryCapsuleState(story, currentUserId).isLockedForViewer) {
+    return null;
+  }
   const parsed = parseAdvancedSearchQuery(rawQuery);
   const terms = parsed.clauses
     .filter((c) => !c.negated)
@@ -602,7 +617,11 @@ export function sortStories(
   return copy;
 }
 
-export function filterAndSortStories(stories: Story[], state: StoryFilterState): Story[] {
+export function filterAndSortStories(
+  stories: Story[],
+  state: StoryFilterState,
+  currentUserId?: string | null
+): Story[] {
   const hasSearch = state.search.trim().length > 0;
   const relevanceScores = hasSearch ? new WeakMap<Story, number>() : undefined;
   const nowMs = Date.now();
@@ -651,7 +670,12 @@ export function filterAndSortStories(stories: Story[], state: StoryFilterState):
 
     if (!hasSearch) return true;
 
-    const searchResult = evaluateStorySearch(story, state.search, state.searchScope);
+    const searchResult = evaluateStorySearch(
+      story,
+      state.search,
+      state.searchScope,
+      currentUserId
+    );
     if (!searchResult.matched) return false;
     relevanceScores?.set(story, searchResult.score);
     return true;

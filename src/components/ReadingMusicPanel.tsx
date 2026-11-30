@@ -1,5 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  ChevronDown,
+  CloudRain,
   Disc3,
   ExternalLink,
   Eye,
@@ -20,6 +22,12 @@ import {
   VolumeX,
   X,
 } from 'lucide-react';
+import {
+  AMBIENT_SOUND_OPTIONS,
+  AmbientLevelsMap,
+  AmbientSoundId,
+  useAmbientSoundscapes,
+} from '../lib/ambientAudioEngine';
 import {
   fetchMusicProvidersStatus,
   fetchSpotifyAuthUrl,
@@ -104,10 +112,20 @@ export interface ReadingAudioController {
   embedBackground: boolean;
   isExternalEmbedActive: boolean;
   toggleEmbedBackground: () => void;
+  ambient: {
+    levels: AmbientLevelsMap;
+    muted: boolean;
+    activeCount: number;
+    setChannelLevel: (id: AmbientSoundId, level: number) => void;
+    toggleChannel: (id: AmbientSoundId) => void;
+    toggleMuted: () => void;
+    stopAll: () => void;
+  };
   renderHiddenStreams: () => React.ReactNode;
 }
 
 export function useReadingAudioEngine(storyOpen: boolean): ReadingAudioController {
+  const ambient = useAmbientSoundscapes(storyOpen);
   const audioElementRef = useRef<HTMLAudioElement | null>(null);
   const embedIframeRef = useRef<HTMLIFrameElement | null>(null);
   const spotifyPlayerRef = useRef<SpotifyPlayerInstance | null>(null);
@@ -897,6 +915,7 @@ export function useReadingAudioEngine(storyOpen: boolean): ReadingAudioControlle
     embedBackground,
     isExternalEmbedActive,
     toggleEmbedBackground,
+    ambient,
     renderHiddenStreams,
   };
 }
@@ -924,6 +943,7 @@ export function ReadingMusicPanel({
 
   const [linkUrl, setLinkUrl] = useState('');
   const [linkTitle, setLinkTitle] = useState('');
+  const [showAmbientMixer, setShowAmbientMixer] = useState(false);
 
   const localFileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -956,6 +976,7 @@ export function ReadingMusicPanel({
     embedBackground,
     isExternalEmbedActive,
     toggleEmbedBackground,
+    ambient,
   } = controller;
 
   const runSearch = useCallback(
@@ -1672,6 +1693,104 @@ export function ReadingMusicPanel({
           )}
         </div>
       )}
+
+      {/* Mixable ambient reading soundscapes */}
+      <div className="rounded-md border border-stone-200 dark:border-stone-700 bg-[#FBF9F5] dark:bg-stone-800/60 overflow-hidden">
+        <button
+          type="button"
+          aria-expanded={showAmbientMixer}
+          onClick={() => setShowAmbientMixer((prev) => !prev)}
+          className="w-full px-3 py-2.5 flex items-center justify-between gap-2 text-left hover:bg-white/70 dark:hover:bg-stone-800 transition-colors"
+        >
+          <div className="flex items-center gap-2 min-w-0">
+            <CloudRain className="w-4 h-4 text-[#1B365D] dark:text-[#93B4E2] shrink-0" />
+            <div className="min-w-0">
+              <p className="text-xs font-medium text-stone-900 dark:text-stone-100 truncate">
+                Bruitages d’ambiance mixables
+              </p>
+              <p className="text-[11px] text-stone-500 dark:text-stone-400 truncate">
+                {ambient.activeCount > 0
+                  ? `${ambient.activeCount} son${ambient.activeCount > 1 ? 's' : ''} actif${ambient.activeCount > 1 ? 's' : ''}${ambient.muted ? ' (en sourdine)' : ''}`
+                  : 'Pluie, cheminée, café calme, train de nuit, vagues'}
+              </p>
+            </div>
+          </div>
+          <ChevronDown
+            className={`w-4 h-4 text-stone-500 dark:text-stone-400 shrink-0 transition-transform duration-200 ${
+              showAmbientMixer ? 'rotate-180' : ''
+            }`}
+          />
+        </button>
+
+        {showAmbientMixer && (
+          <div className="px-3 pb-3 pt-2.5 border-t border-stone-200 dark:border-stone-700 space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-[11px] text-stone-600 dark:text-stone-400">
+                Superposez ces sons à la musique ou écoutez-les seuls.
+              </p>
+              {ambient.activeCount > 0 && (
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={ambient.toggleMuted}
+                    className="min-h-[28px] px-2 rounded border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900 text-[11px] text-stone-700 dark:text-stone-200 hover:border-stone-500"
+                  >
+                    {ambient.muted ? 'Rétablir' : 'Sourdine'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={ambient.stopAll}
+                    className="min-h-[28px] px-2 rounded border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900 text-[11px] text-stone-700 dark:text-stone-200 hover:text-red-700 dark:hover:text-red-400"
+                  >
+                    Tout couper
+                  </button>
+                </div>
+              )}
+            </div>
+
+            <div className="space-y-2">
+              {AMBIENT_SOUND_OPTIONS.map((opt) => {
+                const level = ambient.levels[opt.id];
+                const isActive = level > 0.01;
+                return (
+                  <div
+                    key={opt.id}
+                    className="flex items-center gap-2.5 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 px-2.5 py-2"
+                  >
+                    <button
+                      type="button"
+                      aria-pressed={isActive}
+                      onClick={() => ambient.toggleChannel(opt.id)}
+                      className={`min-h-[30px] px-2.5 py-1 rounded text-xs font-medium whitespace-nowrap shrink-0 transition-colors ${
+                        isActive
+                          ? 'bg-[#1B365D] dark:bg-[#3B629B] text-white'
+                          : 'bg-stone-100 dark:bg-stone-800 text-stone-700 dark:text-stone-300 hover:bg-stone-200 dark:hover:bg-stone-700'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+
+                    <input
+                      type="range"
+                      min={0}
+                      max={100}
+                      step={5}
+                      value={Math.round(level * 100)}
+                      onChange={(e) => ambient.setChannelLevel(opt.id, Number(e.target.value) / 100)}
+                      aria-label={`Volume ${opt.label}`}
+                      className="flex-1 min-w-0 h-1.5 rounded-full cursor-pointer accent-[#1B365D] dark:accent-[#6088C2]"
+                    />
+
+                    <span className="w-9 text-right text-[11px] text-stone-500 dark:text-stone-400 tabular-nums shrink-0">
+                      {Math.round(level * 100)}%
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+      </div>
     </div>
   );
 }

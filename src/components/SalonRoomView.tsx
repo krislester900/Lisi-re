@@ -5,11 +5,13 @@ import {
   Bookmark,
   BookOpen,
   ChevronDown,
+  Clock,
   Compass,
   Eye,
   Feather,
   Heart,
   HelpCircle,
+  KeyRound,
   MessageCircle,
   MessageSquare,
   MessagesSquare,
@@ -25,6 +27,7 @@ import {
   isStoryCompliantForPublicFeed,
 } from '../lib/contentRegulation';
 import { isModerationAdminEmail } from '../lib/moderationLabels';
+import { getStoryCapsuleState } from '../lib/storySecrets';
 import {
   createDefaultStoryFilterState,
   filterAndSortStories,
@@ -164,8 +167,8 @@ export function SalonRoomView({
   }, [publicStories, salonId, hiddenUserIds, user, viewerAge]);
 
   const salonStories = useMemo(
-    () => filterAndSortStories(allInSalon, deferredFilter),
-    [allInSalon, deferredFilter]
+    () => filterAndSortStories(allInSalon, deferredFilter, user?.uid ?? null),
+    [allInSalon, deferredFilter, user?.uid]
   );
 
   const filteredFaqItems = useMemo(
@@ -795,9 +798,22 @@ export function SalonRoomView({
                               {leadStory.title}
                             </h3>
 
-                            <p className="text-sm sm:text-base text-stone-700 dark:text-stone-300 leading-relaxed editorial-drop-cap max-w-2xl">
-                              {leadStory.excerpt}
-                            </p>
+                            {getStoryCapsuleState(leadStory, user?.uid).isLockedForViewer ? (
+                              <div className="rounded-md border border-[#CBD6E6] dark:border-sky-800/70 bg-[#F3F6FA] dark:bg-sky-950/35 px-3.5 py-2.5 text-sm text-[#1B365D] dark:text-sky-200 flex items-start gap-2.5 max-w-2xl">
+                                {getStoryCapsuleState(leadStory, user?.uid).isTimeLocked ? (
+                                  <Clock className="w-4 h-4 shrink-0 mt-0.5" />
+                                ) : (
+                                  <KeyRound className="w-4 h-4 shrink-0 mt-0.5" />
+                                )}
+                                <span className="leading-relaxed">
+                                  {getStoryCapsuleState(leadStory, user?.uid).teaserLabel}
+                                </span>
+                              </div>
+                            ) : (
+                              <p className="text-sm sm:text-base text-stone-700 dark:text-stone-300 leading-relaxed editorial-drop-cap max-w-2xl">
+                                {leadStory.excerpt}
+                              </p>
+                            )}
                           </div>
                         </div>
                       ) : (
@@ -809,9 +825,22 @@ export function SalonRoomView({
                             {leadStory.title}
                           </h3>
 
-                          <p className="text-sm sm:text-base text-stone-700 dark:text-stone-300 leading-relaxed editorial-drop-cap max-w-2xl">
-                            {leadStory.excerpt}
-                          </p>
+                          {getStoryCapsuleState(leadStory, user?.uid).isLockedForViewer ? (
+                            <div className="rounded-md border border-[#CBD6E6] dark:border-sky-800/70 bg-[#F3F6FA] dark:bg-sky-950/35 px-3.5 py-2.5 text-sm text-[#1B365D] dark:text-sky-200 flex items-start gap-2.5 max-w-2xl">
+                              {getStoryCapsuleState(leadStory, user?.uid).isTimeLocked ? (
+                                <Clock className="w-4 h-4 shrink-0 mt-0.5" />
+                              ) : (
+                                <KeyRound className="w-4 h-4 shrink-0 mt-0.5" />
+                              )}
+                              <span className="leading-relaxed">
+                                {getStoryCapsuleState(leadStory, user?.uid).teaserLabel}
+                              </span>
+                            </div>
+                          ) : (
+                            <p className="text-sm sm:text-base text-stone-700 dark:text-stone-300 leading-relaxed editorial-drop-cap max-w-2xl">
+                              {leadStory.excerpt}
+                            </p>
+                          )}
                         </>
                       )}
                     </div>
@@ -975,9 +1004,22 @@ export function SalonRoomView({
                                 <h3 className="font-display text-xl sm:text-2xl font-medium text-stone-900 dark:text-stone-100 leading-snug">
                                   {story.title}
                                 </h3>
-                                <p className="text-sm text-stone-600 dark:text-stone-400 leading-relaxed line-clamp-3">
-                                  {story.excerpt}
-                                </p>
+                                {getStoryCapsuleState(story, user?.uid).isLockedForViewer ? (
+                                  <div className="rounded-md border border-[#CBD6E6] dark:border-sky-800/70 bg-[#F3F6FA] dark:bg-sky-950/35 px-3 py-2 text-xs text-[#1B365D] dark:text-sky-200 flex items-start gap-2">
+                                    {getStoryCapsuleState(story, user?.uid).isTimeLocked ? (
+                                      <Clock className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                                    ) : (
+                                      <KeyRound className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                                    )}
+                                    <span className="leading-relaxed line-clamp-3">
+                                      {getStoryCapsuleState(story, user?.uid).teaserLabel}
+                                    </span>
+                                  </div>
+                                ) : (
+                                  <p className="text-sm text-stone-600 dark:text-stone-400 leading-relaxed line-clamp-3">
+                                    {story.excerpt}
+                                  </p>
+                                )}
                               </div>
                             </div>
                           ) : (
@@ -985,9 +1027,22 @@ export function SalonRoomView({
                               <h3 className="font-display text-xl sm:text-2xl font-medium text-stone-900 dark:text-stone-100 leading-snug">
                                 {story.title}
                               </h3>
-                              <p className="text-sm text-stone-600 dark:text-stone-400 leading-relaxed line-clamp-3">
-                                {story.excerpt}
-                              </p>
+                              {getStoryCapsuleState(story, user?.uid).isLockedForViewer ? (
+                                <div className="rounded-md border border-[#CBD6E6] dark:border-sky-800/70 bg-[#F3F6FA] dark:bg-sky-950/35 px-3 py-2 text-xs text-[#1B365D] dark:text-sky-200 flex items-start gap-2">
+                                  {getStoryCapsuleState(story, user?.uid).isTimeLocked ? (
+                                    <Clock className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                                  ) : (
+                                    <KeyRound className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                                  )}
+                                  <span className="leading-relaxed line-clamp-3">
+                                    {getStoryCapsuleState(story, user?.uid).teaserLabel}
+                                  </span>
+                                </div>
+                              ) : (
+                                <p className="text-sm text-stone-600 dark:text-stone-400 leading-relaxed line-clamp-3">
+                                  {story.excerpt}
+                                </p>
+                              )}
                             </>
                           )}
                         </div>

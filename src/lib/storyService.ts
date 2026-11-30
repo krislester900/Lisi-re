@@ -52,6 +52,8 @@ import {
   ModerationReviewStep,
   ModerationTargetType,
   NovelGenre,
+  PassageReaction,
+  PassageReactionEmotion,
   PlagiarismReportReason,
   PredefinedSalonModerator,
   PrivateUserInfo,
@@ -768,6 +770,10 @@ export interface StoryInput {
   themeTrackArtist?: string;
   themeTrackUrl?: string;
   themeTrackSource?: ThemeTrackSource;
+  capsuleUnlockAt?: Date | Timestamp | null;
+  riddleQuestion?: string;
+  riddleHint?: string;
+  riddleAnswerHash?: string;
 }
 
 function sanitizeAgeRating(raw?: AgeRating): AgeRating {
@@ -914,6 +920,52 @@ function buildValidatedStoryFields(input: StoryInput, authorName: string) {
     result.themeTrackTitle = cleanTrackUrl ? cleanTrackTitle || 'Son à thème' : '';
     result.themeTrackArtist = cleanTrackUrl ? cleanTrackArtist : '';
     result.themeTrackSource = input.themeTrackSource === 'device' ? 'device' : 'online';
+  }
+
+  if (input.capsuleUnlockAt !== undefined) {
+    if (input.capsuleUnlockAt === null) {
+      result.capsuleUnlockAt = null;
+    } else if (input.capsuleUnlockAt instanceof Timestamp) {
+      result.capsuleUnlockAt = input.capsuleUnlockAt;
+    } else if (
+      input.capsuleUnlockAt instanceof Date &&
+      !Number.isNaN(input.capsuleUnlockAt.getTime())
+    ) {
+      result.capsuleUnlockAt = Timestamp.fromDate(input.capsuleUnlockAt);
+    }
+  }
+
+  if (
+    input.riddleQuestion !== undefined ||
+    input.riddleHint !== undefined ||
+    input.riddleAnswerHash !== undefined
+  ) {
+    const cleanQuestion = clampString(
+      input.riddleQuestion ?? '',
+      FIELD_LIMITS.riddleQuestion.max
+    );
+    const cleanHint = clampString(input.riddleHint ?? '', FIELD_LIMITS.riddleHint.max);
+    const cleanHash = (input.riddleAnswerHash ?? '').trim().toLowerCase();
+
+    if (cleanHash) {
+      if (!/^[a-f0-9]{64}$/.test(cleanHash)) {
+        throw new Error('Empreinte d’énigme invalide.');
+      }
+      if (cleanQuestion.length < FIELD_LIMITS.riddleQuestion.min) {
+        throw new Error(
+          `La question de l’énigme doit contenir au moins ${FIELD_LIMITS.riddleQuestion.min} caractères.`
+        );
+      }
+      result.riddleQuestion = cleanQuestion;
+      result.riddleHint = cleanHint;
+      result.riddleAnswerHash = cleanHash;
+    } else if (cleanQuestion.length > 0) {
+      throw new Error('Veuillez saisir une réponse secrète pour verrouiller votre énigme.');
+    } else {
+      result.riddleQuestion = '';
+      result.riddleHint = '';
+      result.riddleAnswerHash = '';
+    }
   }
 
   return result;
@@ -1537,6 +1589,121 @@ export async function deleteStoryEcho(storyId: string, echoId: string): Promise<
     } else {
       await deleteDoc(echoRef);
     }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+// --- Paragraph-Level Passage Micro-Reactions & Margin Notes ---
+
+const VALID_PASSAGE_EMOTIONS = new Set<PassageReactionEmotion>([
+  'touche',
+  'frisson',
+  'sourire',
+  'etonne',
+  'profond',
+]);
+
+export function buildPassageReactionId(
+  chapterNumber: number,
+  paragraphIndex: number,
+  authorId: string
+): string {
+  const safeChapter = Math.max(1, Math.min(500, Math.round(chapterNumber)));
+  const safeParagraph = Math.max(0, Math.min(5000, Math.round(paragraphIndex)));
+  return `ch${safeChapter}_p${safeParagraph}_${authorId}`
+    .replace(/[^a-zA-Z0-9_-]/g, '_')
+    .slice(0, 128);
+}
+
+export function subscribeToStoryPassageReactions(
+  storyId: string,
+  onData: (reactions: PassageReaction[]) => void
+): () => void {
+  const path = `stories/${storyId}/passageReactions`;
+  const q = query(
+    collection(db, 'stories', storyId, 'passageReactions'),
+    where('storyVisibility', '==', 'public'),
+    limit(300)
+  );
+  return onSnapshot(
+    q,
+    (snapshot) => {
+      const list = snapshot.docs.map((d) => d.data() as PassageReaction);
+      list.sort((a, b) => toTimestampMs(a.createdAt) - toTimestampMs(b.createdAt));
+      onData(list);
+    },
+    (error) => {
+      handleFirestoreError(error, OperationType.LIST, path);
+    }
+  );
+}
+
+export async function upsertPassageReaction(params: {
+  storyId: string;
+  chapterNumber: number;
+  paragraphIndex: number;
+  emotion: PassageReactionEmotion;
+  note: string;
+  authorId: string;
+  authorName: string;
+}): Promise<string> {
+  assertValidId(params.storyId, 'storyId');
+  assertValidId(params.authorId, 'authorId');
+
+  const chapterNumber = Math.max(1, Math.min(500, Math.round(params.chapterNumber)));
+  const paragraphIndex = Math.max(0, Math.min(5000, Math.round(params.paragraphIndex)));
+  if (!VALID_PASSAGE_EMOTIONS.has(params.emotion)) {
+    throw new Error('Émotion de passage invalide.');
+  }
+  const cleanNote = clampString(params.note ?? '', FIELD_LIMITS.passageNote.max);
+  const rawName = clampString(params.authorName ?? '', FIELD_LIMITS.displayName.max);
+  const cleanAuthorName = rawName.length >= FIELD_LIMITS.displayName.min ? rawName : 'Lecteur';
+
+  const reactionId = buildPassageReactionId(chapterNumber, paragraphIndex, params.authorId);
+  assertValidId(reactionId, 'reactionId');
+  const reactionRef = doc(db, 'stories', params.storyId, 'passageReactions', reactionId);
+  const path = `stories/${params.storyId}/passageReactions/${reactionId}`;
+
+  try {
+    const existing = await getDoc(reactionRef);
+    if (existing.exists()) {
+      await updateDoc(reactionRef, {
+        emotion: params.emotion,
+        note: cleanNote,
+        authorName: cleanAuthorName,
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      await setDoc(reactionRef, {
+        reactionId,
+        storyId: params.storyId,
+        storyVisibility: 'public',
+        chapterNumber,
+        paragraphIndex,
+        emotion: params.emotion,
+        note: cleanNote,
+        authorId: params.authorId,
+        authorName: cleanAuthorName,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+    return reactionId;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function deletePassageReaction(
+  storyId: string,
+  reactionId: string
+): Promise<void> {
+  assertValidId(storyId, 'storyId');
+  assertValidId(reactionId, 'reactionId');
+  const path = `stories/${storyId}/passageReactions/${reactionId}`;
+  try {
+    await deleteDoc(doc(db, 'stories', storyId, 'passageReactions', reactionId));
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, path);
   }

@@ -368,6 +368,22 @@
           "type": "string",
           "enum": ["online", "device"]
         },
+        "capsuleUnlockAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "riddleQuestion": {
+          "type": "string",
+          "maxLength": 180
+        },
+        "riddleHint": {
+          "type": "string",
+          "maxLength": 140
+        },
+        "riddleAnswerHash": {
+          "type": "string",
+          "maxLength": 64
+        },
         "readingMinutes": {
           "type": "integer"
         },
@@ -616,6 +632,72 @@
         "replyType",
         "content",
         "createdAt"
+      ]
+    },
+    "PassageReaction": {
+      "title": "PassageReaction",
+      "description": "A paragraph-level emotion reaction and optional short margin note attached to a public story passage.",
+      "type": "object",
+      "properties": {
+        "reactionId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "storyId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "storyVisibility": {
+          "type": "string",
+          "enum": ["public"]
+        },
+        "chapterNumber": {
+          "type": "integer"
+        },
+        "paragraphIndex": {
+          "type": "integer"
+        },
+        "emotion": {
+          "type": "string",
+          "enum": ["touche", "frisson", "sourire", "etonne", "profond"]
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 220
+        },
+        "authorId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "authorName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 60
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "reactionId",
+        "storyId",
+        "storyVisibility",
+        "chapterNumber",
+        "paragraphIndex",
+        "emotion",
+        "note",
+        "authorId",
+        "authorName",
+        "createdAt",
+        "updatedAt"
       ]
     },
     "SalonMessage": {
@@ -1863,6 +1945,12 @@
         "$ref": "#/entities/Echo"
       },
       "description": "Public comments and thoughtful replies attached to a public story."
+    },
+    "/stories/{storyId}/passageReactions/{reactionId}": {
+      "schema": {
+        "$ref": "#/entities/PassageReaction"
+      },
+      "description": "Paragraph-level micro-reactions and margin notes attached to a public story passage."
     },
     "/stories/{storyId}/plagiarismReports/{userId}": {
       "schema": {

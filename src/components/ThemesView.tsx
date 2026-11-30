@@ -5,17 +5,20 @@ import {
   Award,
   Bookmark,
   BookOpen,
+  Clock,
   Crown,
   Eye,
   EyeOff,
   Feather,
   Heart,
+  KeyRound,
   MessageCircle,
   Repeat2,
   Share2,
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { isStoryCompliantForPublicFeed } from '../lib/contentRegulation';
+import { getStoryCapsuleState } from '../lib/storySecrets';
 import { fetchPublicProfile } from '../lib/storyService';
 import {
   ACCENT_TONE_PALETTES,
@@ -196,7 +199,7 @@ export function ThemesView({
   onWriteConfession,
   onShowNotice,
 }: ThemesViewProps) {
-  const { profile: currentUserProfile } = useAuth();
+  const { user, profile: currentUserProfile } = useAuth();
   const [workCategory, setWorkCategory] = useState<RankingWorkCategory>('roman');
   const [selectedGenre, setSelectedGenre] = useState<SelectedNovelGenreTab>('all');
   const [selectedConfessionTheme, setSelectedConfessionTheme] =
@@ -602,9 +605,22 @@ export function ThemesView({
                     </div>
                   </div>
 
-                  <p className="text-xs text-stone-600 dark:text-slate-300 line-clamp-2 leading-relaxed">
-                    {story.excerpt}
-                  </p>
+                  {getStoryCapsuleState(story, user?.uid).isLockedForViewer ? (
+                    <div className="rounded-md border border-[#CBD6E6] dark:border-sky-800/70 bg-[#F3F6FA] dark:bg-sky-950/35 px-2.5 py-1.5 text-[11px] text-[#1B365D] dark:text-sky-200 flex items-start gap-1.5">
+                      {getStoryCapsuleState(story, user?.uid).isTimeLocked ? (
+                        <Clock className="w-3 h-3 shrink-0 mt-0.5" />
+                      ) : (
+                        <KeyRound className="w-3 h-3 shrink-0 mt-0.5" />
+                      )}
+                      <span className="line-clamp-2 leading-snug">
+                        {getStoryCapsuleState(story, user?.uid).teaserLabel}
+                      </span>
+                    </div>
+                  ) : (
+                    <p className="text-xs text-stone-600 dark:text-slate-300 line-clamp-2 leading-relaxed">
+                      {story.excerpt}
+                    </p>
+                  )}
 
                   <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-stone-500 dark:text-slate-400">
                     {story.isAnonymous ? (
@@ -1032,9 +1048,22 @@ export function ThemesView({
                                 </button>
                               </h3>
 
-                              <p className="text-xs sm:text-sm text-stone-600 dark:text-slate-300 line-clamp-2 max-w-2xl">
-                                {novel.excerpt}
-                              </p>
+                              {getStoryCapsuleState(novel, user?.uid).isLockedForViewer ? (
+                                <div className="rounded-md border border-[#CBD6E6] dark:border-sky-800/70 bg-[#F3F6FA] dark:bg-sky-950/35 px-3 py-1.5 text-xs text-[#1B365D] dark:text-sky-200 flex items-start gap-2 max-w-2xl">
+                                  {getStoryCapsuleState(novel, user?.uid).isTimeLocked ? (
+                                    <Clock className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                                  ) : (
+                                    <KeyRound className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                                  )}
+                                  <span className="line-clamp-2 leading-relaxed">
+                                    {getStoryCapsuleState(novel, user?.uid).teaserLabel}
+                                  </span>
+                                </div>
+                              ) : (
+                                <p className="text-xs sm:text-sm text-stone-600 dark:text-slate-300 line-clamp-2 max-w-2xl">
+                                  {novel.excerpt}
+                                </p>
+                              )}
 
                               <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-stone-500 dark:text-slate-400 pt-1">
                                 {novel.isAnonymous ? (
@@ -1274,9 +1303,22 @@ export function ThemesView({
                                 </button>
                               </h3>
 
-                              <p className="text-xs sm:text-sm text-stone-600 dark:text-slate-300 line-clamp-2 max-w-2xl">
-                                {conf.excerpt}
-                              </p>
+                              {getStoryCapsuleState(conf, user?.uid).isLockedForViewer ? (
+                                <div className="rounded-md border border-[#CBD6E6] dark:border-sky-800/70 bg-[#F3F6FA] dark:bg-sky-950/35 px-3 py-1.5 text-xs text-[#1B365D] dark:text-sky-200 flex items-start gap-2 max-w-2xl">
+                                  {getStoryCapsuleState(conf, user?.uid).isTimeLocked ? (
+                                    <Clock className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                                  ) : (
+                                    <KeyRound className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                                  )}
+                                  <span className="line-clamp-2 leading-relaxed">
+                                    {getStoryCapsuleState(conf, user?.uid).teaserLabel}
+                                  </span>
+                                </div>
+                              ) : (
+                                <p className="text-xs sm:text-sm text-stone-600 dark:text-slate-300 line-clamp-2 max-w-2xl">
+                                  {conf.excerpt}
+                                </p>
+                              )}
 
                               <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-stone-500 dark:text-slate-400 pt-1">
                                 {conf.isAnonymous ? (
@@ -1567,9 +1609,22 @@ export function ThemesView({
                         >
                           {champion.title}
                         </button>
-                        <p className="text-xs text-stone-600 dark:text-slate-400 line-clamp-2">
-                          {champion.excerpt}
-                        </p>
+                        {getStoryCapsuleState(champion, user?.uid).isLockedForViewer ? (
+                          <div className="rounded-md border border-[#CBD6E6] dark:border-sky-800/70 bg-[#F3F6FA] dark:bg-sky-950/35 px-2.5 py-1.5 text-[11px] text-[#1B365D] dark:text-sky-200 flex items-start gap-1.5">
+                            {getStoryCapsuleState(champion, user?.uid).isTimeLocked ? (
+                              <Clock className="w-3 h-3 shrink-0 mt-0.5" />
+                            ) : (
+                              <KeyRound className="w-3 h-3 shrink-0 mt-0.5" />
+                            )}
+                            <span className="line-clamp-2 leading-snug">
+                              {getStoryCapsuleState(champion, user?.uid).teaserLabel}
+                            </span>
+                          </div>
+                        ) : (
+                          <p className="text-xs text-stone-600 dark:text-slate-400 line-clamp-2">
+                            {champion.excerpt}
+                          </p>
+                        )}
                         <div className="flex flex-wrap items-center gap-1.5 text-xs text-stone-500 dark:text-slate-400 tabular-nums pt-0.5">
                           {champion.isAnonymous ? (
                             <span className="inline-flex items-center gap-1">

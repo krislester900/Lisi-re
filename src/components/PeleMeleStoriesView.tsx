@@ -4,10 +4,12 @@ import {
   ArrowUpRight,
   Bookmark,
   Check,
+  Clock,
   Compass,
   Eye,
   Feather,
   Heart,
+  KeyRound,
   MessageCircle,
   Repeat2,
   Search,
@@ -30,6 +32,10 @@ import {
   filterAndSortStories,
   StoryFilterState,
 } from '../lib/storyFilter';
+import {
+  getStoryCapsuleState,
+  getUnlockedRiddleStoryIds,
+} from '../lib/storySecrets';
 import {
   formatFriendlyFirestoreError,
   removeFavoriteAuthor,
@@ -112,6 +118,12 @@ export function PeleMeleStoriesView({
   const [busyThemeId, setBusyThemeId] = useState<StoryThemeId | null>(null);
   const [busyAuthorId, setBusyAuthorId] = useState<string | null>(null);
   const [prefError, setPrefError] = useState<string | null>(null);
+  const [surpriseNotice, setSurpriseNotice] = useState<string | null>(null);
+  const [lastSurpriseId, setLastSurpriseId] = useState<string | null>(null);
+  const unlockedRiddleIds = useMemo(
+    () => getUnlockedRiddleStoryIds(),
+    [publicStories.length]
+  );
 
   useEffect(() => {
     setViewMode(initialFocusMode);
@@ -185,8 +197,8 @@ export function PeleMeleStoriesView({
 
   const deferredFilter = useDeferredValue(filterState);
   const displayedStories = useMemo(
-    () => filterAndSortStories(activePool, deferredFilter),
-    [activePool, deferredFilter]
+    () => filterAndSortStories(activePool, deferredFilter, user?.uid ?? null),
+    [activePool, deferredFilter, user?.uid]
   );
 
   const handleReshuffle = () => {
@@ -195,6 +207,33 @@ export function PeleMeleStoriesView({
       sortMode: 'shuffled',
       shuffleSeed: ((prev.shuffleSeed * 1664525 + 1013904223) >>> 0) || 1,
     }));
+  };
+
+  const handleSurprisePick = () => {
+    const basePool = activePool.length > 0 ? activePool : peleMeleEligibleStories;
+    const compliantPool = basePool.filter((s) => isStoryCompliantForPublicFeed(s));
+    const poolToUse = compliantPool.length > 0 ? compliantPool : basePool;
+    if (poolToUse.length === 0) return;
+
+    const unlockedPool = poolToUse.filter(
+      (s) => !getStoryCapsuleState(s, user?.uid, unlockedRiddleIds).isLockedForViewer
+    );
+    const candidates = unlockedPool.length > 0 ? unlockedPool : poolToUse;
+    const nonRepeating =
+      candidates.length > 1 && lastSurpriseId
+        ? candidates.filter((s) => s.storyId !== lastSurpriseId)
+        : candidates;
+    const picked = nonRepeating[Math.floor(Math.random() * nonRepeating.length)];
+    if (!picked) return;
+
+    setLastSurpriseId(picked.storyId);
+    const message = `Sélection surprise : « ${picked.title} »`;
+    setSurpriseNotice(message);
+    onShowNotice?.(message);
+    window.setTimeout(() => {
+      setSurpriseNotice((prev) => (prev === message ? null : prev));
+    }, 3500);
+    onReadStory(picked);
   };
 
   const handleToggleTheme = async (themeId: StoryThemeId) => {
@@ -339,6 +378,15 @@ export function PeleMeleStoriesView({
             </button>
             <button
               type="button"
+              disabled={peleMeleEligibleStories.length === 0}
+              onClick={handleSurprisePick}
+              className="min-h-[38px] px-3.5 py-1.5 text-xs font-medium text-[#1B365D] dark:text-sky-200 bg-[#F3F6FA] dark:bg-sky-950/50 border border-[#CBD6E6] dark:border-sky-800 rounded-md hover:border-[#1B365D] dark:hover:border-sky-500 transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 disabled:opacity-50"
+            >
+              <Sparkles className="w-3.5 h-3.5" />
+              <span>Surprends-moi</span>
+            </button>
+            <button
+              type="button"
               onClick={onWriteStory}
               className="min-h-[38px] px-4 py-1.5 text-xs font-medium text-white bg-[#1B365D] dark:bg-sky-700 rounded-md hover:bg-[#132744] dark:hover:bg-sky-600 transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
             >
@@ -347,6 +395,15 @@ export function PeleMeleStoriesView({
             </button>
           </div>
         </div>
+        {surpriseNotice && (
+          <div
+            role="status"
+            className="rounded-md border border-[#CBD6E6] dark:border-sky-800 bg-[#F3F6FA] dark:bg-sky-950/40 px-3.5 py-2 text-xs text-[#1B365D] dark:text-sky-200 inline-flex items-center gap-2"
+          >
+            <Sparkles className="w-3.5 h-3.5 shrink-0" />
+            <span>{surpriseNotice}</span>
+          </div>
+        )}
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-end">
           <div className="lg:col-span-8 space-y-2">
@@ -708,6 +765,7 @@ export function PeleMeleStoriesView({
                 const tipBorder = isHorsSalon
                   ? '#E7E5E4'
                   : customPal?.borderTint ?? themeInfo?.palette.borderTint ?? '#D6D3D1';
+                const capsuleState = getStoryCapsuleState(story, user?.uid, unlockedRiddleIds);
 
                 return (
                   <article
@@ -771,9 +829,22 @@ export function PeleMeleStoriesView({
                               </button>
                             </h2>
 
-                            <p className="text-sm text-stone-600 dark:text-stone-400 leading-relaxed line-clamp-4">
-                              {story.excerpt}
-                            </p>
+                            {capsuleState.isLockedForViewer ? (
+                              <div className="rounded-md border border-[#CBD6E6] dark:border-sky-800/70 bg-[#F3F6FA] dark:bg-sky-950/35 px-3 py-2 text-xs text-[#1B365D] dark:text-sky-200 flex items-start gap-2">
+                                {capsuleState.isTimeLocked ? (
+                                  <Clock className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                                ) : (
+                                  <KeyRound className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                                )}
+                                <span className="leading-relaxed line-clamp-3">
+                                  {capsuleState.teaserLabel}
+                                </span>
+                              </div>
+                            ) : (
+                              <p className="text-sm text-stone-600 dark:text-stone-400 leading-relaxed line-clamp-4">
+                                {story.excerpt}
+                              </p>
+                            )}
                           </div>
                         </div>
                       ) : (
@@ -788,9 +859,22 @@ export function PeleMeleStoriesView({
                             </button>
                           </h2>
 
-                          <p className="text-sm text-stone-600 dark:text-stone-400 leading-relaxed line-clamp-4">
-                            {story.excerpt}
-                          </p>
+                          {capsuleState.isLockedForViewer ? (
+                            <div className="rounded-md border border-[#CBD6E6] dark:border-sky-800/70 bg-[#F3F6FA] dark:bg-sky-950/35 px-3 py-2.5 text-xs text-[#1B365D] dark:text-sky-200 flex items-start gap-2">
+                              {capsuleState.isTimeLocked ? (
+                                <Clock className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                              ) : (
+                                <KeyRound className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                              )}
+                              <span className="leading-relaxed line-clamp-3">
+                                {capsuleState.teaserLabel}
+                              </span>
+                            </div>
+                          ) : (
+                            <p className="text-sm text-stone-600 dark:text-stone-400 leading-relaxed line-clamp-4">
+                              {story.excerpt}
+                            </p>
+                          )}
                         </>
                       )}
                     </div>

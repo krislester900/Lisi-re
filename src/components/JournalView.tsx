@@ -7,16 +7,22 @@ import {
   BookOpen,
   Check,
   CheckCircle2,
+  Clock,
   Copy,
   Edit3,
   Eye,
   EyeOff,
   FileText,
   Flag,
+  Flame,
   Globe,
   Highlighter,
+  Image as ImageIcon,
+  KeyRound,
   Lock,
   LogOut,
+  Pause,
+  Play,
   Plus,
   Quote,
   Repeat2,
@@ -36,6 +42,12 @@ import {
   WARNING_SEVERITY_LABELS,
 } from '../lib/moderationLabels';
 import { sortStories, StorySortMode } from '../lib/storyFilter';
+import { getStoryCapsuleState } from '../lib/storySecrets';
+import {
+  computeSoloWritingStreak,
+  getWritingStreakPausePreference,
+  setWritingStreakPausePreference,
+} from '../lib/writingChallenges';
 import {
   acknowledgeUserWarning,
   claimAnonymousStory,
@@ -69,6 +81,7 @@ import {
 } from '../types/story';
 import { MatureContentBadge } from './MatureContentBadge';
 import { NovelCoverArt } from './NovelCoverArt';
+import { QuoteCardDraft, QuoteCardModal } from './QuoteCardModal';
 import { StoryAnalyticsChart } from './StoryAnalyticsChart';
 import { StoryFormatKicker } from './StoryFormatKicker';
 
@@ -151,6 +164,10 @@ export function JournalView({
   const [busyWarningId, setBusyWarningId] = useState<string | null>(null);
   const [busyRelId, setBusyRelId] = useState<string | null>(null);
   const [moderationError, setModerationError] = useState<string | null>(null);
+  const [quoteCardDraft, setQuoteCardDraft] = useState<QuoteCardDraft | null>(null);
+  const [streakPaused, setStreakPaused] = useState<boolean>(() =>
+    getWritingStreakPausePreference()
+  );
 
   useEffect(() => {
     if (requestedSubTab) {
@@ -211,6 +228,18 @@ export function JournalView({
     () => myStories.reduce((sum, s) => sum + (s.readingMinutes || 0), 0),
     [myStories]
   );
+  const writingStreak = useMemo(
+    () => computeSoloWritingStreak(myStories, streakPaused),
+    [myStories, streakPaused]
+  );
+
+  const handleToggleStreakPause = () => {
+    setStreakPaused((prev) => {
+      const next = !prev;
+      setWritingStreakPausePreference(next);
+      return next;
+    });
+  };
 
   const filteredStories = useMemo(() => {
     const q = storySearch.trim().toLowerCase();
@@ -720,6 +749,46 @@ export function JournalView({
                 <p className="text-[11px] text-stone-600 dark:text-stone-400">Échos</p>
               </button>
             </div>
+
+            <div className="pt-3 border-t border-stone-200/80 dark:border-stone-800 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 text-xs font-medium text-stone-800 dark:text-stone-200">
+                  <Flame className="w-3.5 h-3.5 text-[#1B365D] dark:text-sky-300" />
+                  <span>
+                    {writingStreak.currentStreakDays} j de série
+                  </span>
+                </span>
+                <button
+                  type="button"
+                  onClick={handleToggleStreakPause}
+                  aria-pressed={streakPaused}
+                  className={`px-2 py-0.5 rounded border text-[10px] font-medium inline-flex items-center gap-1 ${
+                    streakPaused
+                      ? 'border-[#1B365D] dark:border-sky-400 bg-[#F3F6FA] dark:bg-sky-950/50 text-[#1B365D] dark:text-sky-200'
+                      : 'border-stone-200 dark:border-stone-700 text-stone-600 dark:text-stone-400 hover:border-stone-400'
+                  }`}
+                >
+                  {streakPaused ? (
+                    <>
+                      <Play className="w-2.5 h-2.5" />
+                      <span>En pause</span>
+                    </>
+                  ) : (
+                    <>
+                      <Pause className="w-2.5 h-2.5" />
+                      <span>Pause</span>
+                    </>
+                  )}
+                </button>
+              </div>
+              <p className="text-[11px] text-stone-500 dark:text-stone-400 leading-relaxed">
+                {streakPaused
+                  ? 'Mode pause actif : votre série reste préservée.'
+                  : writingStreak.wroteToday
+                    ? 'Écriture enregistrée aujourd’hui.'
+                    : `Record : ${writingStreak.bestStreakDays} j · Sans pression.`}
+              </p>
+            </div>
           </div>
         </aside>
 
@@ -993,6 +1062,28 @@ export function JournalView({
                                 <span>Anonyme</span>
                               </span>
                             )}
+                            {(() => {
+                              const cap = getStoryCapsuleState(story, user.uid);
+                              if (!cap.hasCapsule && !cap.hasRiddle) return null;
+                              return (
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-[#CBD6E6] dark:border-sky-800 bg-[#F3F6FA] dark:bg-sky-950/40 text-[11px] font-medium text-[#1B365D] dark:text-sky-200">
+                                  {cap.hasCapsule ? (
+                                    <Clock className="w-3 h-3" />
+                                  ) : (
+                                    <KeyRound className="w-3 h-3" />
+                                  )}
+                                  <span>
+                                    {cap.hasCapsule && cap.hasRiddle
+                                      ? 'Capsule & énigme'
+                                      : cap.isTimeLocked
+                                        ? cap.countdownLabel
+                                        : cap.hasCapsule
+                                          ? 'Capsule ouverte'
+                                          : 'Énigme'}
+                                  </span>
+                                </span>
+                              );
+                            })()}
                             <MatureContentBadge
                               minAge={story.minAge}
                               isMature={story.isMature}
@@ -1437,6 +1528,21 @@ export function JournalView({
 
                             <button
                               type="button"
+                              onClick={() =>
+                                setQuoteCardDraft({
+                                  quoteText: quote.quoteText,
+                                  storyTitle: quote.storyTitle,
+                                  authorDisplayName: quote.storyAuthorName,
+                                })
+                              }
+                              className="min-h-[36px] px-3 py-1.5 text-xs font-medium text-[#1B365D] dark:text-sky-200 bg-[#F3F6FA] dark:bg-sky-950/50 border border-[#CBD6E6] dark:border-sky-800 rounded-md hover:border-[#1B365D] dark:hover:border-sky-500 inline-flex items-center gap-1.5 whitespace-nowrap"
+                            >
+                              <ImageIcon className="w-3.5 h-3.5" />
+                              <span>Carte illustrée</span>
+                            </button>
+
+                            <button
+                              type="button"
                               onClick={() => void handleCopyQuote(quote)}
                               className="min-h-[36px] px-3 py-1.5 text-xs font-medium text-stone-800 dark:text-stone-200 bg-[#FBF9F5] dark:bg-stone-800 border border-stone-200 dark:border-stone-700 rounded-md hover:border-stone-400 dark:hover:border-stone-500 inline-flex items-center gap-1.5 whitespace-nowrap"
                             >
@@ -1703,6 +1809,54 @@ export function JournalView({
                 </div>
               </div>
 
+              <div className="bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 rounded-lg p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div className="space-y-1">
+                  <p className="text-xs uppercase tracking-widest text-stone-500 dark:text-stone-400 inline-flex items-center gap-1.5">
+                    <Flame className="w-3.5 h-3.5 text-[#1B365D] dark:text-sky-300" />
+                    <span>Série d’écriture solo</span>
+                  </p>
+                  <p className="font-display text-xl font-medium text-stone-900 dark:text-stone-100 tabular-nums">
+                    {writingStreak.currentStreakDays} jour{writingStreak.currentStreakDays > 1 ? 's' : ''} en cours
+                    <span className="text-sm font-sans font-normal text-stone-500 dark:text-stone-400">
+                      {' '}
+                      · Record {writingStreak.bestStreakDays} j · {writingStreak.activeDaysCount} jour
+                      {writingStreak.activeDaysCount > 1 ? 's' : ''} actif
+                      {writingStreak.activeDaysCount > 1 ? 's' : ''}
+                    </span>
+                  </p>
+                  <p className="text-xs text-stone-600 dark:text-stone-400 leading-relaxed">
+                    {streakPaused
+                      ? 'Le mode pause est activé : votre série reste figée sans être remise à zéro tant que vous prenez votre temps.'
+                      : writingStreak.wroteToday
+                        ? 'Vous avez déjà déposé un texte aujourd’hui.'
+                        : 'Écrivez à votre rythme : activez le mode pause à tout moment pour préserver votre série.'}
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={handleToggleStreakPause}
+                  aria-pressed={streakPaused}
+                  className={`min-h-[40px] px-4 py-2 rounded-lg border text-xs font-medium inline-flex items-center gap-2 whitespace-nowrap shrink-0 transition-colors ${
+                    streakPaused
+                      ? 'border-[#1B365D] dark:border-sky-400 bg-[#1B365D] dark:bg-sky-700 text-white'
+                      : 'border-stone-300 dark:border-stone-700 bg-[#FBF9F5] dark:bg-stone-800 text-stone-800 dark:text-stone-200 hover:border-[#1B365D]'
+                  }`}
+                >
+                  {streakPaused ? (
+                    <>
+                      <Play className="w-3.5 h-3.5" />
+                      <span>Mode pause actif · Reprendre</span>
+                    </>
+                  ) : (
+                    <>
+                      <Pause className="w-3.5 h-3.5" />
+                      <span>Activer le mode pause</span>
+                    </>
+                  )}
+                </button>
+              </div>
+
               <StoryAnalyticsChart
                 authorId={user.uid}
                 myStories={myStories}
@@ -1941,6 +2095,8 @@ export function JournalView({
           )}
         </div>
       </div>
+
+      <QuoteCardModal draft={quoteCardDraft} onClose={() => setQuoteCardDraft(null)} />
     </div>
   );
 }

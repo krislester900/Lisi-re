@@ -7,6 +7,7 @@ import {
   BookOpen,
   CarFront,
   Check,
+  Clock,
   Copy,
   Disc3,
   Edit3,
@@ -16,7 +17,10 @@ import {
   Flag,
   Headphones,
   Heart,
+  HelpCircle,
   Highlighter,
+  Image as ImageIcon,
+  KeyRound,
   Lock,
   Maximize2,
   MessageCircle,
@@ -31,8 +35,10 @@ import {
   Share2,
   ShieldAlert,
   ShieldCheck,
+  SmilePlus,
   Star,
   Trash2,
+  Unlock,
   User as UserIcon,
   UserCheck,
   VolumeX,
@@ -50,6 +56,14 @@ import { buildEngagementBadgesByUser } from '../lib/memberBadges';
 import { checkNovelPlagiarism } from '../lib/plagiarismCheck';
 import { isModerationAdminEmail } from '../lib/moderationLabels';
 import { parseMusicSource } from '../lib/storageService';
+import {
+  getStoryCapsuleState,
+  getUnlockedRiddleStoryIds,
+  markRiddleStoryUnlocked,
+  PASSAGE_EMOTIONS,
+  PASSAGE_EMOTION_MAP,
+  verifyRiddleAnswer,
+} from '../lib/storySecrets';
 import { AppModal } from './AppModal';
 import { MatureContentBadge } from './MatureContentBadge';
 import { AudioListeningScreen } from './AudioListeningScreen';
@@ -58,6 +72,7 @@ import {
   ChapterMusicThemePicker,
   ChapterThemeMusicSelection,
 } from './ChapterMusicThemePicker';
+import { QuoteCardDraft, QuoteCardModal } from './QuoteCardModal';
 import {
   AudioDescriptionContext,
   ReadingAudioDescriptionBar,
@@ -71,9 +86,11 @@ import {
   addStoryChapter,
   addStoryEcho,
   buildExchangeId,
+  buildPassageReactionId,
   claimAnonymousStory,
   createExchangeWithFirstMessage,
   createStoryQuote,
+  deletePassageReaction,
   deleteStoryEcho,
   deleteStoryQuote,
   fetchPublicProfile,
@@ -84,12 +101,14 @@ import {
   submitPlagiarismReport,
   subscribeToStoryChapters,
   subscribeToStoryEchoes,
+  subscribeToStoryPassageReactions,
   subscribeToUserResonance,
   toggleFavoriteAuthor,
   toggleStoryResonance,
   updateNovelSeriesStatus,
   updateProfileCommentsDisabled,
   updateStoryVisibility,
+  upsertPassageReaction,
 } from '../lib/storyService';
 import {
   ACCENT_TONE_PALETTES,
@@ -109,6 +128,8 @@ import {
   Echo,
   Exchange,
   FIELD_LIMITS,
+  PassageReaction,
+  PassageReactionEmotion,
   PlagiarismReportReason,
   PredefinedSalonModerator,
   PublicProfile,
@@ -290,6 +311,25 @@ export function StoryReaderModal({
   } | null>(null);
   const [quoteCopiedId, setQuoteCopiedId] = useState<string | null>(null);
   const [showStoryQuotesDrawer, setShowStoryQuotesDrawer] = useState(false);
+  const [quoteCardDraft, setQuoteCardDraft] = useState<QuoteCardDraft | null>(null);
+
+  // Time capsules & secret riddle unlocks
+  const [unlockedRiddleIds, setUnlockedRiddleIds] = useState<Set<string>>(() =>
+    getUnlockedRiddleStoryIds()
+  );
+  const [riddleAttempt, setRiddleAttempt] = useState('');
+  const [riddleChecking, setRiddleChecking] = useState(false);
+  const [riddleError, setRiddleError] = useState<string | null>(null);
+  const [showRiddleHint, setShowRiddleHint] = useState(false);
+
+  // Paragraph-level passage micro-reactions & margin notes
+  const [passageReactions, setPassageReactions] = useState<PassageReaction[]>([]);
+  const [activePassageIdx, setActivePassageIdx] = useState<number | null>(null);
+  const [selectedPassageEmotion, setSelectedPassageEmotion] =
+    useState<PassageReactionEmotion>('touche');
+  const [passageNoteDraft, setPassageNoteDraft] = useState('');
+  const [passageReactionBusy, setPassageReactionBusy] = useState(false);
+  const [passageReactionError, setPassageReactionError] = useState<string | null>(null);
 
   useEffect(() => {
     try {
@@ -371,6 +411,15 @@ export function StoryReaderModal({
     setConfirmClaimAnon(false);
     setClaimBusy(false);
     setClaimError(null);
+    setUnlockedRiddleIds(getUnlockedRiddleStoryIds());
+    setRiddleAttempt('');
+    setRiddleChecking(false);
+    setRiddleError(null);
+    setShowRiddleHint(false);
+    setActivePassageIdx(null);
+    setPassageNoteDraft('');
+    setPassageReactionError(null);
+    setQuoteCardDraft(null);
   }, [currentStoryId]);
 
   useEffect(() => {
@@ -500,6 +549,7 @@ export function StoryReaderModal({
 
     if (story.visibility !== 'public') {
       setEchoes([]);
+      setPassageReactions([]);
       setHasResonated(false);
       setAuthorProfile(null);
       setAuthorCommentsDisabled(false);
@@ -509,6 +559,10 @@ export function StoryReaderModal({
     }
 
     const unsubEchoes = subscribeToStoryEchoes(story.storyId, setEchoes);
+    const unsubPassageReactions = subscribeToStoryPassageReactions(
+      story.storyId,
+      setPassageReactions
+    );
 
     let unsubResonance: (() => void) | null = null;
     if (user) {
@@ -557,6 +611,7 @@ export function StoryReaderModal({
     return () => {
       unsubChapters();
       unsubEchoes();
+      unsubPassageReactions();
       if (unsubResonance) unsubResonance();
     };
   }, [
@@ -689,8 +744,14 @@ export function StoryReaderModal({
       shouldShowMatureWarning(story) &&
       !matureAcknowledged
   );
+  const capsuleStateForEffects = story
+    ? getStoryCapsuleState(story, user?.uid, unlockedRiddleIds)
+    : null;
   const isReadingBlockedForEffects = Boolean(
-    blockedRetroForEffects || ageReasonForEffects !== null || needsMatureGateForEffects
+    blockedRetroForEffects ||
+      ageReasonForEffects !== null ||
+      needsMatureGateForEffects ||
+      capsuleStateForEffects?.isLockedForViewer
   );
 
   const showThemeMusicPrompt = Boolean(
@@ -720,7 +781,11 @@ export function StoryReaderModal({
     if (!story) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        if (showThemeMusicPrompt && activeChapterThemeKey) {
+        if (quoteCardDraft) {
+          setQuoteCardDraft(null);
+        } else if (activePassageIdx !== null) {
+          setActivePassageIdx(null);
+        } else if (showThemeMusicPrompt && activeChapterThemeKey) {
           setThemeDecisionByKey((prev) => ({
             ...prev,
             [activeChapterThemeKey]: 'declined',
@@ -751,6 +816,8 @@ export function StoryReaderModal({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [
     story,
+    quoteCardDraft,
+    activePassageIdx,
     showThemeMusicPrompt,
     activeChapterThemeKey,
     showAudioSetupModal,
@@ -808,7 +875,10 @@ export function StoryReaderModal({
         isMature &&
         !matureAcknowledged
     );
-    if (blockedRetro || ageReason !== null || needsGate) return null;
+    const capsuleCheck = getStoryCapsuleState(story, user?.uid, unlockedRiddleIds);
+    if (blockedRetro || ageReason !== null || needsGate || capsuleCheck.isLockedForViewer) {
+      return null;
+    }
 
     const storyIsRoman = story.storyFormat === 'roman';
     const followup =
@@ -854,7 +924,7 @@ export function StoryReaderModal({
       readingMinutes: followup ? followup.readingMinutes : story.readingMinutes,
       paragraphs: paras,
     };
-  }, [story, user, viewerAge, matureAcknowledged, activeChapterIdx, chapters]);
+  }, [story, user, viewerAge, matureAcknowledged, unlockedRiddleIds, activeChapterIdx, chapters]);
 
   const audioDescController = useStoryAudioDescription(audioDescriptionContext, {
     onBeforeStart: () => {
@@ -905,8 +975,12 @@ export function StoryReaderModal({
       storyIsMature &&
       !matureAcknowledged
   );
+  const capsuleState = getStoryCapsuleState(story, user?.uid, unlockedRiddleIds);
   const isReadingBlocked =
-    isBlockedByRetroactiveRule || ageBlockReason !== null || needsMatureGate;
+    isBlockedByRetroactiveRule ||
+    ageBlockReason !== null ||
+    needsMatureGate ||
+    capsuleState.isLockedForViewer;
   const isAnonymousStory = Boolean(story.isAnonymous);
   const publicAuthorLabel = isAnonymousStory ? 'Auteur anonyme' : story.authorName;
   const canSharePublicLink =
@@ -1052,6 +1126,131 @@ export function StoryReaderModal({
   const activeChapterQuotes = currentStoryQuotes.filter(
     (q) => q.chapterNumber === currentChapterNumber
   );
+
+  const visiblePassageReactions = passageReactions.filter((r) => {
+    if (r.chapterNumber !== currentChapterNumber) return false;
+    if (hiddenUserIds && hiddenUserIds.has(r.authorId)) return false;
+    return true;
+  });
+  const passageReactionsByParagraph = new Map<number, PassageReaction[]>();
+  for (const reaction of visiblePassageReactions) {
+    const arr = passageReactionsByParagraph.get(reaction.paragraphIndex) ?? [];
+    arr.push(reaction);
+    passageReactionsByParagraph.set(reaction.paragraphIndex, arr);
+  }
+  const activePassageList =
+    activePassageIdx !== null ? passageReactionsByParagraph.get(activePassageIdx) ?? [] : [];
+  const existingUserPassageReaction =
+    user && activePassageIdx !== null
+      ? activePassageList.find((r) => r.authorId === user.uid) ?? null
+      : null;
+
+  const openPassageModal = (paragraphIndex: number) => {
+    const existingList = passageReactionsByParagraph.get(paragraphIndex) ?? [];
+    const mine = user ? existingList.find((r) => r.authorId === user.uid) : undefined;
+    setSelectedPassageEmotion(mine?.emotion ?? 'touche');
+    setPassageNoteDraft(mine?.note ?? '');
+    setPassageReactionError(null);
+    setActivePassageIdx(paragraphIndex);
+  };
+
+  const handleSavePassageReaction = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (activePassageIdx === null || passageReactionBusy) return;
+    if (!user) {
+      await signInWithGoogle();
+      return;
+    }
+    if (effectiveCommentsDisabled) {
+      setPassageReactionError(
+        'Les réactions et notes de marge sont désactivées sur ce profil.'
+      );
+      return;
+    }
+    setPassageReactionError(null);
+    if (passageNoteDraft.trim().length > 0) {
+      const noteHygiene = checkLocalContentHygiene(passageNoteDraft, {
+        label: 'Votre note de marge',
+        minWords: 1,
+        strictSentenceQuality: false,
+      });
+      if (!noteHygiene.ok) {
+        setPassageReactionError(noteHygiene.reason ?? 'Vérifiez votre note de marge.');
+        return;
+      }
+    }
+    setPassageReactionBusy(true);
+    try {
+      const displayName = profile?.displayName || user.displayName || 'Lecteur';
+      await upsertPassageReaction({
+        storyId: story.storyId,
+        chapterNumber: currentChapterNumber,
+        paragraphIndex: activePassageIdx,
+        emotion: selectedPassageEmotion,
+        note: passageNoteDraft,
+        authorId: user.uid,
+        authorName: displayName,
+      });
+      setActivePassageIdx(null);
+    } catch (err) {
+      setPassageReactionError(
+        formatFriendlyFirestoreError(err, 'Impossible d’enregistrer cette réaction.')
+      );
+    } finally {
+      setPassageReactionBusy(false);
+    }
+  };
+
+  const handleDeletePassageReaction = async () => {
+    if (!user || activePassageIdx === null || passageReactionBusy) return;
+    setPassageReactionError(null);
+    setPassageReactionBusy(true);
+    try {
+      const reactionId = buildPassageReactionId(
+        currentChapterNumber,
+        activePassageIdx,
+        user.uid
+      );
+      await deletePassageReaction(story.storyId, reactionId);
+      setActivePassageIdx(null);
+    } catch (err) {
+      setPassageReactionError(
+        formatFriendlyFirestoreError(err, 'Impossible de retirer votre réaction.')
+      );
+    } finally {
+      setPassageReactionBusy(false);
+    }
+  };
+
+  const handleUnlockRiddle = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (riddleChecking) return;
+    if (!riddleAttempt.trim()) {
+      setRiddleError('Proposez une réponse pour ouvrir ce texte.');
+      return;
+    }
+    setRiddleError(null);
+    setRiddleChecking(true);
+    try {
+      const ok = await verifyRiddleAnswer(riddleAttempt, story.riddleAnswerHash);
+      if (!ok) {
+        setRiddleError(
+          'Ce n’est pas encore la bonne réponse. Essayez une autre formulation ou consultez l’indice.'
+        );
+        return;
+      }
+      const nextUnlocked = markRiddleStoryUnlocked(story.storyId);
+      setUnlockedRiddleIds(new Set(nextUnlocked));
+      setRiddleAttempt('');
+      setRiddleError(null);
+    } catch (err) {
+      setRiddleError(
+        err instanceof Error ? err.message : 'Vérification impossible pour le moment.'
+      );
+    } finally {
+      setRiddleChecking(false);
+    }
+  };
 
   const matchingPendingQuote = pendingSelection
     ? activeChapterQuotes.find(
@@ -1736,10 +1935,10 @@ export function StoryReaderModal({
                     setShowAudioDescriptionPanel(false);
                     setShowZenAppearance(false);
                   }}
-                  aria-label="Musique de lecture"
+                  aria-label="Musique et bruitages de lecture"
                   aria-expanded={showMusicPanel}
                   className={`min-h-[34px] px-2 sm:px-2.5 py-1 rounded-md border text-xs font-medium inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
-                    showMusicPanel || audioController.isPlaying
+                    showMusicPanel || audioController.isPlaying || audioController.ambient.activeCount > 0
                       ? 'border-[#1B365D] bg-[#1B365D] text-white'
                       : 'border-current/25 hover:border-current/50'
                   }`}
@@ -1749,7 +1948,9 @@ export function StoryReaderModal({
                   ) : (
                     <Music2 className="w-3.5 h-3.5" />
                   )}
-                  <span className="hidden min-[350px]:inline">Musique</span>
+                  <span className="hidden min-[350px]:inline">
+                    Musique{audioController.ambient.activeCount > 0 ? ` +${audioController.ambient.activeCount}` : ''}
+                  </span>
                 </button>
 
                 <button
@@ -2025,10 +2226,10 @@ export function StoryReaderModal({
                   <button
                     type="button"
                     onClick={() => setShowMusicPanel((prev) => !prev)}
-                    aria-label="Musique de lecture"
+                    aria-label="Musique et bruitages de lecture"
                     aria-expanded={showMusicPanel}
                     className={`min-h-[38px] px-2.5 sm:px-3 py-1.5 rounded-md border text-xs font-medium inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
-                      showMusicPanel || audioController.isPlaying
+                      showMusicPanel || audioController.isPlaying || audioController.ambient.activeCount > 0
                         ? 'border-[#1B365D] bg-[#1B365D] text-white'
                         : 'border-stone-200 dark:border-stone-700 bg-[#FBF9F5] dark:bg-stone-800 text-stone-700 dark:text-stone-200 hover:text-stone-900 dark:hover:text-white hover:border-stone-400'
                     }`}
@@ -2038,8 +2239,11 @@ export function StoryReaderModal({
                     ) : (
                       <Music2 className="w-3.5 h-3.5" />
                     )}
-                    <span className="max-w-[130px] truncate hidden sm:inline">
+                    <span className="max-w-[140px] truncate hidden sm:inline">
                       {audioController.activeTrack ? 'Changer' : 'Musique'}
+                      {audioController.ambient.activeCount > 0
+                        ? ` · +${audioController.ambient.activeCount}`
+                        : ''}
                     </span>
                   </button>
                   {!isReadingBlocked && (
@@ -2564,15 +2768,33 @@ export function StoryReaderModal({
                               </p>
                             )}
                           </div>
-                          <button
-                            type="button"
-                            disabled={quoteBusy}
-                            onClick={() => void handleDeleteHighlight(q.quoteId)}
-                            aria-label="Retirer cette citation"
-                            className="p-1.5 text-stone-400 hover:text-red-700 dark:hover:text-red-400 rounded transition-colors shrink-0"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
+                          <div className="flex items-center gap-1 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setQuoteCardDraft({
+                                  quoteText: q.quoteText,
+                                  storyTitle: q.storyTitle,
+                                  authorDisplayName: q.storyAuthorName,
+                                })
+                              }
+                              title="Créer une carte de citation illustrée"
+                              aria-label="Créer une carte de citation illustrée"
+                              className="px-2 py-1 rounded border border-stone-200 dark:border-stone-700 text-[11px] font-medium text-[#1B365D] dark:text-sky-300 hover:border-[#1B365D] inline-flex items-center gap-1"
+                            >
+                              <ImageIcon className="w-3.5 h-3.5" />
+                              <span className="hidden sm:inline">Carte</span>
+                            </button>
+                            <button
+                              type="button"
+                              disabled={quoteBusy}
+                              onClick={() => void handleDeleteHighlight(q.quoteId)}
+                              aria-label="Retirer cette citation"
+                              className="p-1.5 text-stone-400 hover:text-red-700 dark:hover:text-red-400 rounded transition-colors shrink-0"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
                         </li>
                       ))}
                     </ul>
@@ -2740,8 +2962,131 @@ export function StoryReaderModal({
                   </button>
                 </div>
               </div>
+            ) : capsuleState.isLockedForViewer ? (
+              <div className="my-4 bg-white dark:bg-stone-900 border border-[#CBD6E6] dark:border-sky-800/70 rounded-xl p-6 sm:p-8 space-y-5 shadow-sm">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div className="flex items-center gap-3">
+                    <div className="w-11 h-11 rounded-xl bg-[#1B365D] dark:bg-sky-800 text-white flex items-center justify-center shrink-0">
+                      {capsuleState.isTimeLocked ? (
+                        <Clock className="w-5 h-5" />
+                      ) : (
+                        <KeyRound className="w-5 h-5" />
+                      )}
+                    </div>
+                    <div className="space-y-0.5">
+                      <p className="text-[11px] uppercase tracking-widest text-[#1B365D] dark:text-sky-300 font-semibold">
+                        {capsuleState.isTimeLocked && capsuleState.isRiddleLocked
+                          ? 'Capsule temporelle & message secret'
+                          : capsuleState.isTimeLocked
+                            ? 'Capsule temporelle scellée'
+                            : 'Message protégé par énigme'}
+                      </p>
+                      <h2 className="font-display text-xl sm:text-2xl font-medium text-stone-900 dark:text-stone-100">
+                        {capsuleState.isTimeLocked
+                          ? `Ouverture prévue ${capsuleState.countdownLabel.toLowerCase()}`
+                          : 'Répondez à l’énigme pour découvrir le texte'}
+                      </h2>
+                    </div>
+                  </div>
+                </div>
+
+                {capsuleState.isTimeLocked && (
+                  <div className="rounded-lg border border-stone-200 dark:border-stone-800 bg-[#FBF9F5] dark:bg-stone-950 p-4 space-y-1.5">
+                    <p className="text-xs font-medium text-stone-900 dark:text-stone-100">
+                      Date d’ouverture : {capsuleState.unlockDateLabel}
+                    </p>
+                    <p className="text-xs text-stone-600 dark:text-stone-400 leading-relaxed">
+                      L’auteur a scellé cet écrit jusqu’à cette date. Revenez à l’ouverture pour découvrir l’intégralité du texte.
+                    </p>
+                  </div>
+                )}
+
+                {capsuleState.isRiddleLocked && story.riddleQuestion && (
+                  <form onSubmit={handleUnlockRiddle} className="space-y-3.5 pt-1">
+                    <div className="rounded-lg border border-stone-200 dark:border-stone-800 bg-[#FBF9F5] dark:bg-stone-950 p-4 space-y-2">
+                      <p className="text-[11px] uppercase tracking-widest text-stone-500 dark:text-stone-400">
+                        Énigme de l’auteur
+                      </p>
+                      <p className="font-display text-lg text-stone-900 dark:text-stone-100 leading-snug">
+                        « {story.riddleQuestion} »
+                      </p>
+                      {story.riddleHint && (
+                        <div className="pt-1">
+                          <button
+                            type="button"
+                            onClick={() => setShowRiddleHint((prev) => !prev)}
+                            className="text-xs font-medium text-[#1B365D] dark:text-sky-300 hover:underline inline-flex items-center gap-1"
+                          >
+                            <HelpCircle className="w-3.5 h-3.5" />
+                            <span>
+                              {showRiddleHint ? 'Masquer l’indice' : 'Afficher l’indice'}
+                            </span>
+                          </button>
+                          {showRiddleHint && (
+                            <p className="mt-2 text-xs text-stone-700 dark:text-stone-300 bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 rounded px-3 py-2">
+                              Indice : {story.riddleHint}
+                            </p>
+                          )}
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="flex flex-col sm:flex-row gap-2">
+                      <input
+                        type="text"
+                        value={riddleAttempt}
+                        onChange={(e) => setRiddleAttempt(e.target.value)}
+                        placeholder="Votre réponse…"
+                        aria-label="Réponse à l’énigme"
+                        className="flex-1 min-h-[44px] px-3.5 py-2 rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-950 text-sm text-stone-900 dark:text-stone-100 focus:outline-none focus:border-[#1B365D] dark:focus:border-sky-400"
+                      />
+                      <button
+                        type="submit"
+                        disabled={riddleChecking}
+                        className="min-h-[44px] px-5 py-2 rounded-lg bg-[#1B365D] dark:bg-sky-700 text-white text-xs font-semibold hover:bg-[#132744] dark:hover:bg-sky-600 inline-flex items-center justify-center gap-2 whitespace-nowrap disabled:opacity-60"
+                      >
+                        <Unlock className="w-4 h-4" />
+                        <span>{riddleChecking ? 'Vérification…' : 'Ouvrir le message'}</span>
+                      </button>
+                    </div>
+
+                    {riddleError && (
+                      <p role="alert" className="text-xs text-red-700 dark:text-red-400">
+                        {riddleError}
+                      </p>
+                    )}
+                  </form>
+                )}
+
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-stone-200 dark:border-stone-800">
+                  <span className="text-xs text-stone-500 dark:text-stone-400">
+                    Par {publicAuthorLabel}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={onClose}
+                    className="min-h-[40px] px-4 py-2 text-xs font-medium text-stone-700 dark:text-stone-200 bg-[#FBF9F5] dark:bg-stone-800 border border-stone-300 dark:border-stone-700 rounded-md hover:border-stone-500"
+                  >
+                    Revenir aux récits
+                  </button>
+                </div>
+              </div>
             ) : (
               <>
+                {!zenMode && capsuleState.isAuthorBypass && (
+                  <div className="mb-5 px-3.5 py-2.5 rounded-md border border-[#CBD6E6] dark:border-sky-800/70 bg-[#F3F6FA] dark:bg-sky-950/35 text-xs text-[#1B365D] dark:text-sky-200 flex flex-wrap items-center gap-2">
+                    <Clock className="w-4 h-4 shrink-0" />
+                    <span>
+                      Aperçu auteur : ce texte est actuellement{' '}
+                      {capsuleState.isTimeLocked
+                        ? `scellé jusqu’au ${capsuleState.unlockDateLabel}`
+                        : ''}
+                      {capsuleState.isTimeLocked && capsuleState.isRiddleLocked ? ' et ' : ''}
+                      {capsuleState.isRiddleLocked ? 'protégé par votre énigme' : ''}.
+                    </span>
+                  </div>
+                )}
+
                 {!zenMode && storyIsMature && (
                   <div className="mb-6 px-3.5 py-2.5 rounded-md border border-amber-200 dark:border-sky-800/70 bg-amber-50/75 dark:bg-sky-950/35 text-xs text-amber-950 dark:text-sky-200 flex flex-wrap items-center gap-2">
                     <ShieldAlert className="w-4 h-4 text-amber-700 dark:text-sky-400 shrink-0" />
@@ -3028,36 +3373,114 @@ export function StoryReaderModal({
                           ? 'border-l-2 border-[#8C4D0E] bg-[#EADAB8]/60 pl-3.5 py-1.5 rounded-r-md'
                           : 'border-l-2 border-[#1B365D] dark:border-sky-400 bg-[#F3F6FA]/85 dark:bg-stone-900/90 pl-3.5 py-1.5 rounded-r-md';
 
+                    const paraReactions = passageReactionsByParagraph.get(idx) ?? [];
+                    const emotionCounts = new Map<PassageReactionEmotion, number>();
+                    let notesCount = 0;
+                    for (const item of paraReactions) {
+                      emotionCounts.set(item.emotion, (emotionCounts.get(item.emotion) ?? 0) + 1);
+                      if (item.note.trim()) notesCount += 1;
+                    }
+                    const myParaReaction = user
+                      ? paraReactions.find((r) => r.authorId === user.uid)
+                      : undefined;
+
                     return (
-                      <p
-                        key={idx}
-                        data-paragraph-index={idx}
-                        style={{ animationDelay: `${Math.min(idx, 10) * 42}ms` }}
-                        onClick={() => {
-                          const sel = window.getSelection();
-                          if (sel && !sel.isCollapsed) return;
-                          if (audioDescController.isPlaying) {
-                            audioDescController.playFromParagraph(idx);
-                          } else if (paragraphFocusMode) {
-                            setFocusedParagraphIdx((prev) => (prev === idx ? null : idx));
-                          }
-                        }}
-                        className={`lisiere-paragraph-reveal lisiere-reading-paragraph ${
-                          idx === 0 ? 'editorial-drop-cap' : ''
-                        } ${
-                          isHighlighted
-                            ? `${highlightStyle} opacity-100`
-                            : isDimmed
-                              ? 'opacity-45'
-                              : 'opacity-100'
-                        } ${
-                          paragraphFocusMode || audioDescController.isPlaying
-                            ? 'cursor-pointer'
-                            : ''
-                        }`}
-                      >
-                        {renderHighlightedParagraph(para, idx)}
-                      </p>
+                      <div key={idx} className="group/para space-y-1.5">
+                        <p
+                          data-paragraph-index={idx}
+                          style={{ animationDelay: `${Math.min(idx, 10) * 42}ms` }}
+                          onClick={() => {
+                            const sel = window.getSelection();
+                            if (sel && !sel.isCollapsed) return;
+                            if (audioDescController.isPlaying) {
+                              audioDescController.playFromParagraph(idx);
+                            } else if (paragraphFocusMode) {
+                              setFocusedParagraphIdx((prev) => (prev === idx ? null : idx));
+                            }
+                          }}
+                          className={`lisiere-paragraph-reveal lisiere-reading-paragraph ${
+                            idx === 0 ? 'editorial-drop-cap' : ''
+                          } ${
+                            isHighlighted
+                              ? `${highlightStyle} opacity-100`
+                              : isDimmed
+                                ? 'opacity-45'
+                                : 'opacity-100'
+                          } ${
+                            paragraphFocusMode || audioDescController.isPlaying
+                              ? 'cursor-pointer'
+                              : ''
+                          }`}
+                        >
+                          {renderHighlightedParagraph(para, idx)}
+                        </p>
+
+                        {story.visibility === 'public' && (
+                          <div
+                            className={`flex flex-wrap items-center gap-1.5 transition-opacity ${
+                              paraReactions.length > 0
+                                ? 'opacity-95'
+                                : 'opacity-65 sm:opacity-0 sm:group-hover/para:opacity-100 sm:focus-within:opacity-100'
+                            }`}
+                          >
+                            {Array.from(emotionCounts.entries()).map(([emotionId, count]) => {
+                              const meta = PASSAGE_EMOTION_MAP[emotionId];
+                              const isMine = myParaReaction?.emotion === emotionId;
+                              return (
+                                <button
+                                  key={emotionId}
+                                  type="button"
+                                  onClick={() => openPassageModal(idx)}
+                                  title={`${meta.label} (${count}) — Voir ou réagir à ce passage`}
+                                  className={`px-2 py-0.5 rounded-md border text-[11px] font-medium inline-flex items-center gap-1 tabular-nums transition-colors ${
+                                    zenMode && zenTheme === 'night'
+                                      ? isMine
+                                        ? 'border-sky-300 bg-sky-300/20 text-sky-100'
+                                        : 'border-slate-700 bg-slate-800/70 text-slate-300'
+                                      : isMine
+                                        ? 'ring-1 ring-[#1B365D]/40 dark:ring-sky-400/50 ' + meta.chipClass
+                                        : meta.chipClass
+                                  }`}
+                                >
+                                  <span aria-hidden="true">{meta.glyph}</span>
+                                  <span>{count}</span>
+                                </button>
+                              );
+                            })}
+
+                            {notesCount > 0 && (
+                              <button
+                                type="button"
+                                onClick={() => openPassageModal(idx)}
+                                className={`px-2 py-0.5 rounded-md border text-[11px] font-medium inline-flex items-center gap-1 tabular-nums ${
+                                  zenMode && zenTheme === 'night'
+                                    ? 'border-slate-700 bg-slate-800/70 text-slate-300 hover:border-slate-500'
+                                    : 'border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 text-stone-600 dark:text-stone-300 hover:border-stone-400'
+                                }`}
+                              >
+                                <MessageCircle className="w-3 h-3" />
+                                <span>
+                                  {notesCount} note{notesCount > 1 ? 's' : ''}
+                                </span>
+                              </button>
+                            )}
+
+                            <button
+                              type="button"
+                              onClick={() => openPassageModal(idx)}
+                              aria-label={`Réagir au paragraphe ${idx + 1}`}
+                              className={`px-2 py-0.5 rounded-md text-[11px] font-medium inline-flex items-center gap-1 transition-colors ${
+                                zenMode && zenTheme === 'night'
+                                  ? 'text-slate-400 hover:text-sky-200 hover:bg-slate-800/80'
+                                  : 'text-stone-500 dark:text-stone-400 hover:text-[#1B365D] dark:hover:text-sky-300 hover:bg-stone-100 dark:hover:bg-stone-800/70'
+                              }`}
+                            >
+                              <SmilePlus className="w-3 h-3" />
+                              <span>{myParaReaction ? 'Ma réaction' : 'Réagir'}</span>
+                            </button>
+                          </div>
+                        )}
+                      </div>
                     );
                   })}
                 </div>
@@ -3868,7 +4291,21 @@ export function StoryReaderModal({
                       « {activeQuotePopover.quoteText} »
                     </p>
                   </div>
-                  <div className="flex items-center gap-1.5 shrink-0">
+                  <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setQuoteCardDraft({
+                          quoteText: activeQuotePopover.quoteText,
+                          storyTitle: activeQuotePopover.storyTitle,
+                          authorDisplayName: activeQuotePopover.storyAuthorName,
+                        })
+                      }
+                      className="min-h-[34px] px-2.5 py-1 rounded-md border border-[#1B365D]/30 dark:border-sky-500/40 bg-[#F3F6FA] dark:bg-stone-800 text-[#1B365D] dark:text-sky-300 text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap hover:border-[#1B365D]"
+                    >
+                      <ImageIcon className="w-3.5 h-3.5" />
+                      <span>Carte illustrée</span>
+                    </button>
                     <button
                       type="button"
                       onClick={() => void handleCopyQuoteText(activeQuotePopover)}
@@ -4196,6 +4633,186 @@ export function StoryReaderModal({
             onClose={() => setShowAudioScreen(false)}
           />
         )}
+
+        <AppModal
+          open={activePassageIdx !== null && !isReadingBlocked && story.visibility === 'public'}
+          onClose={() => setActivePassageIdx(null)}
+          size="md"
+          zIndexClass="z-[80]"
+          titleId="passage-reaction-modal-title"
+          kicker="Réaction sur le passage"
+          title={
+            activePassageIdx !== null
+              ? `Paragraphe ${activePassageIdx + 1}`
+              : 'Passage'
+          }
+          subtitle={
+            activePassageIdx !== null && paragraphs[activePassageIdx]
+              ? `« ${paragraphs[activePassageIdx].slice(0, 120)}${
+                  paragraphs[activePassageIdx].length > 120 ? '…' : ''
+                } »`
+              : undefined
+          }
+          iconSlot={
+            <div className="w-10 h-10 rounded-xl bg-[#1B365D] dark:bg-sky-700 text-white flex items-center justify-center shadow-sm">
+              <SmilePlus className="w-5 h-5" />
+            </div>
+          }
+        >
+          <div className="space-y-4">
+            {activePassageList.length > 0 && (
+              <div className="space-y-2">
+                <p className="text-[11px] uppercase tracking-widest text-stone-500 dark:text-stone-400">
+                  Émotions &amp; notes des lecteurs ({activePassageList.length})
+                </p>
+                <div className="max-h-48 overflow-y-auto space-y-2 pr-1">
+                  {activePassageList.map((item) => {
+                    const meta = PASSAGE_EMOTION_MAP[item.emotion];
+                    return (
+                      <div
+                        key={item.reactionId}
+                        className="rounded-lg border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 px-3.5 py-2.5 space-y-1"
+                      >
+                        <div className="flex items-center justify-between gap-2 text-xs">
+                          <span className="font-medium text-stone-900 dark:text-stone-100">
+                            {item.authorName}
+                          </span>
+                          <span
+                            className={`px-2 py-0.5 rounded border text-[11px] font-medium inline-flex items-center gap-1 ${meta.chipClass}`}
+                          >
+                            <span aria-hidden="true">{meta.glyph}</span>
+                            <span>{meta.label}</span>
+                          </span>
+                        </div>
+                        {item.note.trim() && (
+                          <p className="text-xs text-stone-700 dark:text-stone-300 leading-relaxed">
+                            {item.note}
+                          </p>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {effectiveCommentsDisabled ? (
+              <div className="rounded-lg border border-stone-200 dark:border-stone-800 bg-stone-50 dark:bg-stone-900 px-4 py-3 text-xs text-stone-600 dark:text-stone-400">
+                L’auteur a désactivé les commentaires et notes de marge sur son profil.
+              </div>
+            ) : !user ? (
+              <div className="rounded-lg border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 p-4 flex flex-wrap items-center justify-between gap-3">
+                <p className="text-xs text-stone-700 dark:text-stone-300">
+                  Connectez-vous pour déposer une émotion ou une courte note sur ce paragraphe.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => void signInWithGoogle()}
+                  className="min-h-[38px] px-3.5 py-1.5 rounded-lg bg-[#1B365D] dark:bg-sky-700 text-white text-xs font-medium"
+                >
+                  Se connecter
+                </button>
+              </div>
+            ) : (
+              <form onSubmit={handleSavePassageReaction} className="space-y-3.5 pt-2 border-t border-stone-200 dark:border-stone-800">
+                <div className="space-y-2">
+                  <p className="text-xs font-medium text-stone-700 dark:text-stone-300">
+                    Votre émotion sur ce passage
+                  </p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {PASSAGE_EMOTIONS.map((emo) => {
+                      const active = selectedPassageEmotion === emo.id;
+                      return (
+                        <button
+                          key={emo.id}
+                          type="button"
+                          onClick={() => setSelectedPassageEmotion(emo.id)}
+                          aria-pressed={active}
+                          className={`min-h-[36px] px-3 py-1 rounded-lg border text-xs font-medium inline-flex items-center gap-1.5 transition-colors ${
+                            active
+                              ? 'border-[#1B365D] dark:border-sky-400 bg-[#1B365D] dark:bg-sky-700 text-white'
+                              : 'border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 text-stone-700 dark:text-stone-200 hover:border-stone-400'
+                          }`}
+                        >
+                          <span aria-hidden="true">{emo.glyph}</span>
+                          <span>{emo.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between text-xs">
+                    <label
+                      htmlFor="passage-margin-note"
+                      className="font-medium text-stone-700 dark:text-stone-300"
+                    >
+                      Note de marge (facultative)
+                    </label>
+                    <span className="text-stone-500 dark:text-stone-400 tabular-nums">
+                      {passageNoteDraft.length}/{FIELD_LIMITS.passageNote.max}
+                    </span>
+                  </div>
+                  <textarea
+                    id="passage-margin-note"
+                    rows={2}
+                    maxLength={FIELD_LIMITS.passageNote.max}
+                    value={passageNoteDraft}
+                    onChange={(e) => setPassageNoteDraft(e.target.value)}
+                    placeholder="Un mot sur ce passage précis…"
+                    className="w-full px-3 py-2 rounded-lg border border-stone-200 dark:border-stone-700 bg-[#FBF9F5] dark:bg-stone-950 text-sm text-stone-900 dark:text-stone-100 focus:outline-none focus:border-[#1B365D] dark:focus:border-sky-400"
+                  />
+                </div>
+
+                {passageReactionError && (
+                  <p role="alert" className="text-xs text-red-700 dark:text-red-400">
+                    {passageReactionError}
+                  </p>
+                )}
+
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  {existingUserPassageReaction ? (
+                    <button
+                      type="button"
+                      disabled={passageReactionBusy}
+                      onClick={() => void handleDeletePassageReaction()}
+                      className="min-h-[38px] px-3 py-1.5 rounded-lg text-xs font-medium text-red-700 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 inline-flex items-center gap-1.5"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      <span>Retirer ma réaction</span>
+                    </button>
+                  ) : (
+                    <span />
+                  )}
+
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setActivePassageIdx(null)}
+                      className="min-h-[38px] px-3.5 py-1.5 rounded-lg border border-stone-300 dark:border-stone-700 text-xs font-medium text-stone-700 dark:text-stone-200"
+                    >
+                      Fermer
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={passageReactionBusy}
+                      className="min-h-[38px] px-4 py-1.5 rounded-lg bg-[#1B365D] dark:bg-sky-700 text-white text-xs font-semibold hover:bg-[#132744] dark:hover:bg-sky-600 disabled:opacity-60"
+                    >
+                      {passageReactionBusy
+                        ? 'Enregistrement…'
+                        : existingUserPassageReaction
+                          ? 'Mettre à jour'
+                          : 'Déposer sur ce passage'}
+                    </button>
+                  </div>
+                </div>
+              </form>
+            )}
+          </div>
+        </AppModal>
+
+        <QuoteCardModal draft={quoteCardDraft} onClose={() => setQuoteCardDraft(null)} />
       </div>
     </div>
   );

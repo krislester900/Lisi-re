@@ -324,6 +324,7 @@ service cloud.firestore {
           'chapterCount', 'lastChapterId', 'promptQuestion', 'visibility', 'isAnonymous',
           'minAge', 'isMature', 'matureReason', 'charterAttested',
           'themeTrackTitle', 'themeTrackArtist', 'themeTrackUrl', 'themeTrackSource',
+          'capsuleUnlockAt', 'riddleQuestion', 'riddleHint', 'riddleAnswerHash',
           'readingMinutes', 'resonanceCount', 'echoCount', 'lastEchoId',
           'viewCount', 'lastViewId', 'createdAt', 'updatedAt'
         ])
@@ -357,6 +358,10 @@ service cloud.firestore {
         && (!('themeTrackArtist' in data) || (data.themeTrackArtist is string && data.themeTrackArtist.size() <= 100))
         && (!('themeTrackUrl' in data) || (data.themeTrackUrl is string && data.themeTrackUrl.size() <= 1000 && isValidSafeMusicUrl(data.themeTrackUrl)))
         && (!('themeTrackSource' in data) || data.themeTrackSource in ['online', 'device'])
+        && (!('capsuleUnlockAt' in data) || data.capsuleUnlockAt == null || data.capsuleUnlockAt is timestamp)
+        && (!('riddleQuestion' in data) || (data.riddleQuestion is string && data.riddleQuestion.size() <= 180))
+        && (!('riddleHint' in data) || (data.riddleHint is string && data.riddleHint.size() <= 140))
+        && (!('riddleAnswerHash' in data) || (data.riddleAnswerHash is string && (data.riddleAnswerHash == '' || data.riddleAnswerHash.matches('^[a-f0-9]{64}$'))))
         && data.readingMinutes is int && data.readingMinutes >= 1 && data.readingMinutes <= 60
         && data.resonanceCount is int && data.resonanceCount >= 0
         && data.echoCount is int && data.echoCount >= 0
@@ -435,6 +440,28 @@ service cloud.firestore {
         && data.replyType in ['comment', 'resonance', 'question', 'experience']
         && data.content is string && data.content.size() >= 2 && data.content.size() <= 1500
         && data.createdAt is timestamp;
+    }
+
+    function isValidPassageReaction(data) {
+      return data.keys().hasAll([
+          'reactionId', 'storyId', 'storyVisibility', 'chapterNumber', 'paragraphIndex',
+          'emotion', 'note', 'authorId', 'authorName', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'reactionId', 'storyId', 'storyVisibility', 'chapterNumber', 'paragraphIndex',
+          'emotion', 'note', 'authorId', 'authorName', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.reactionId)
+        && isValidId(data.storyId)
+        && data.storyVisibility == 'public'
+        && data.chapterNumber is int && data.chapterNumber >= 1 && data.chapterNumber <= 500
+        && data.paragraphIndex is int && data.paragraphIndex >= 0 && data.paragraphIndex <= 5000
+        && data.emotion in ['touche', 'frisson', 'sourire', 'etonne', 'profond']
+        && data.note is string && data.note.size() <= 220
+        && isValidId(data.authorId)
+        && data.authorName is string && data.authorName.size() >= 2 && data.authorName.size() <= 60
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
     }
 
     function isValidPlagiarismReport(data) {
@@ -1204,7 +1231,8 @@ service cloud.firestore {
               'storyFormat', 'novelGenre', 'coverUrl', 'plagiarismAttested',
               'releaseCadence', 'seriesStatus', 'minAge', 'isMature', 'matureReason',
               'charterAttested', 'themeTrackTitle', 'themeTrackArtist', 'themeTrackUrl',
-              'themeTrackSource', 'promptQuestion', 'visibility', 'isAnonymous',
+              'themeTrackSource', 'capsuleUnlockAt', 'riddleQuestion', 'riddleHint',
+              'riddleAnswerHash', 'promptQuestion', 'visibility', 'isAnonymous',
               'readingMinutes', 'updatedAt'
             ])
           )
@@ -1423,6 +1451,52 @@ service cloud.firestore {
           && isValidId(storyId)
           && isValidId(echoId)
           && isAdminEmail();
+      }
+
+      // Story passage-level micro-reactions and margin notes
+      match /passageReactions/{reactionId} {
+        allow get: if isValidId(storyId)
+          && isValidId(reactionId)
+          && (
+            get(/databases/$(database)/documents/stories/$(storyId)).data.visibility == 'public'
+            || (isSignedIn() && existing().authorId == request.auth.uid)
+          );
+        allow list: if resource.data.storyVisibility == 'public'
+          || (isSignedIn() && resource.data.authorId == request.auth.uid);
+        allow create: if isVerifiedUser()
+          && isValidId(storyId)
+          && isValidId(reactionId)
+          && isValidPassageReaction(incoming())
+          && incoming().reactionId == reactionId
+          && incoming().storyId == storyId
+          && incoming().authorId == request.auth.uid
+          && incoming().storyVisibility == 'public'
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && get(/databases/$(database)/documents/stories/$(storyId)).data.visibility == 'public'
+          && (
+            !exists(/databases/$(database)/documents/publicProfiles/$(get(/databases/$(database)/documents/stories/$(storyId)).data.authorId))
+            || !('commentsDisabled' in get(/databases/$(database)/documents/publicProfiles/$(get(/databases/$(database)/documents/stories/$(storyId)).data.authorId)).data)
+            || get(/databases/$(database)/documents/publicProfiles/$(get(/databases/$(database)/documents/stories/$(storyId)).data.authorId)).data.commentsDisabled != true
+          );
+        allow update: if isVerifiedUser()
+          && isValidId(storyId)
+          && isValidId(reactionId)
+          && existing().authorId == request.auth.uid
+          && isValidPassageReaction(incoming())
+          && incoming().reactionId == existing().reactionId
+          && incoming().storyId == existing().storyId
+          && incoming().storyVisibility == existing().storyVisibility
+          && incoming().chapterNumber == existing().chapterNumber
+          && incoming().paragraphIndex == existing().paragraphIndex
+          && incoming().authorId == existing().authorId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['emotion', 'note', 'authorName', 'updatedAt']);
+        allow delete: if isVerifiedUser()
+          && isValidId(storyId)
+          && isValidId(reactionId)
+          && (existing().authorId == request.auth.uid || isAdminEmail());
       }
 
       // Reader anti-plagiarism reports for public serialized novels

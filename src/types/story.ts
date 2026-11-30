@@ -163,12 +163,37 @@ export interface Story {
   themeTrackArtist?: string;
   themeTrackUrl?: string;
   themeTrackSource?: ThemeTrackSource;
+  capsuleUnlockAt?: Timestamp | null;
+  riddleQuestion?: string;
+  riddleHint?: string;
+  riddleAnswerHash?: string;
   readingMinutes: number;
   resonanceCount: number;
   echoCount: number;
   lastEchoId?: string;
   viewCount?: number;
   lastViewId?: string;
+  createdAt: Timestamp | null;
+  updatedAt: Timestamp | null;
+}
+
+export type PassageReactionEmotion =
+  | 'touche'
+  | 'frisson'
+  | 'sourire'
+  | 'etonne'
+  | 'profond';
+
+export interface PassageReaction {
+  reactionId: string;
+  storyId: string;
+  storyVisibility: 'public';
+  chapterNumber: number;
+  paragraphIndex: number;
+  emotion: PassageReactionEmotion;
+  note: string;
+  authorId: string;
+  authorName: string;
   createdAt: Timestamp | null;
   updatedAt: Timestamp | null;
 }
@@ -575,6 +600,9 @@ export const FIELD_LIMITS = {
   threadReply: { min: 2, max: 1200 },
   repostNote: { max: 280 },
   quoteText: { min: 3, max: 800 },
+  riddleQuestion: { min: 4, max: 180 },
+  riddleHint: { max: 140 },
+  passageNote: { max: 220 },
   coverUrl: { max: 160000 },
   plagiarismDetails: { min: 10, max: 600 },
   plagiarismRefUrl: { max: 300 },

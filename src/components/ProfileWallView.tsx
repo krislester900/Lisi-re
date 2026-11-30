@@ -7,12 +7,14 @@ import {
   Check,
   ChevronLeft,
   ChevronRight,
+  Clock,
   Eye,
   EyeOff,
   Feather,
   Flag,
   Globe,
   Image as ImageIcon,
+  KeyRound,
   Lock,
   MessageCircle,
   MessageSquareOff,
@@ -35,6 +37,7 @@ import {
   evaluateStoryFormatCompliance,
   isStoryCompliantForPublicFeed,
 } from '../lib/contentRegulation';
+import { getStoryCapsuleState } from '../lib/storySecrets';
 import { compressAvatarForProfile, compressPhotoForWall } from '../lib/storageService';
 import {
   claimAnonymousStory,
@@ -1969,9 +1972,22 @@ export function ProfileWallView({
                             <h3 className="font-display text-xl font-medium text-stone-900 dark:text-stone-100">
                               {story.title}
                             </h3>
-                            <p className="text-sm text-stone-600 dark:text-stone-400 leading-relaxed">
-                              {story.excerpt}
-                            </p>
+                            {getStoryCapsuleState(story, user?.uid).isLockedForViewer ? (
+                              <div className="rounded-md border border-[#CBD6E6] dark:border-sky-800/70 bg-[#F3F6FA] dark:bg-sky-950/35 px-3 py-2 text-xs text-[#1B365D] dark:text-sky-200 flex items-start gap-2">
+                                {getStoryCapsuleState(story, user?.uid).isTimeLocked ? (
+                                  <Clock className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                                ) : (
+                                  <KeyRound className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                                )}
+                                <span className="leading-relaxed line-clamp-3">
+                                  {getStoryCapsuleState(story, user?.uid).teaserLabel}
+                                </span>
+                              </div>
+                            ) : (
+                              <p className="text-sm text-stone-600 dark:text-stone-400 leading-relaxed">
+                                {story.excerpt}
+                              </p>
+                            )}
                           </div>
                         </div>
                       ) : (
@@ -1979,7 +1995,20 @@ export function ProfileWallView({
                           <h3 className="font-display text-xl font-medium text-stone-900 dark:text-stone-100">
                             {story.title}
                           </h3>
-                          <p className="text-sm text-stone-600 dark:text-stone-400 leading-relaxed">{story.excerpt}</p>
+                          {getStoryCapsuleState(story, user?.uid).isLockedForViewer ? (
+                            <div className="rounded-md border border-[#CBD6E6] dark:border-sky-800/70 bg-[#F3F6FA] dark:bg-sky-950/35 px-3 py-2 text-xs text-[#1B365D] dark:text-sky-200 flex items-start gap-2">
+                              {getStoryCapsuleState(story, user?.uid).isTimeLocked ? (
+                                <Clock className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                              ) : (
+                                <KeyRound className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                              )}
+                              <span className="leading-relaxed line-clamp-3">
+                                {getStoryCapsuleState(story, user?.uid).teaserLabel}
+                              </span>
+                            </div>
+                          ) : (
+                            <p className="text-sm text-stone-600 dark:text-stone-400 leading-relaxed">{story.excerpt}</p>
+                          )}
                         </>
                       )}
                     </div>

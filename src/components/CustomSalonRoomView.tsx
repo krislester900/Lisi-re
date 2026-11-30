@@ -12,6 +12,7 @@ import {
   Flag,
   Globe,
   Heart,
+  KeyRound,
   Lock,
   MessageCircle,
   MessageSquare,
@@ -35,6 +36,7 @@ import {
 } from '../lib/contentRegulation';
 import { sanitizeMediaUrl } from '../lib/urlSecurity';
 import { isModerationAdminEmail } from '../lib/moderationLabels';
+import { getStoryCapsuleState } from '../lib/storySecrets';
 import { stripSharedStoryUrlFromText } from '../lib/storyShare';
 import {
   createDefaultStoryFilterState,
@@ -265,8 +267,8 @@ export function CustomSalonRoomView({
 
   const deferredFilter = useDeferredValue(filterState);
   const filteredStories = useMemo(
-    () => filterAndSortStories(stories, deferredFilter),
-    [stories, deferredFilter]
+    () => filterAndSortStories(stories, deferredFilter, user?.uid ?? null),
+    [stories, deferredFilter, user?.uid]
   );
 
   const pendingRequests = useMemo(
@@ -995,9 +997,22 @@ export function CustomSalonRoomView({
                               <h3 className="font-display text-2xl font-medium text-stone-900 dark:text-stone-100 leading-snug">
                                 {story.title}
                               </h3>
-                              <p className="text-sm text-stone-600 dark:text-stone-300 leading-relaxed">
-                                {story.excerpt}
-                              </p>
+                              {getStoryCapsuleState(story, user?.uid).isLockedForViewer ? (
+                                <div className="rounded-md border border-[#CBD6E6] dark:border-sky-800/70 bg-[#F3F6FA] dark:bg-sky-950/35 px-3 py-2 text-xs text-[#1B365D] dark:text-sky-200 flex items-start gap-2">
+                                  {getStoryCapsuleState(story, user?.uid).isTimeLocked ? (
+                                    <Clock className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                                  ) : (
+                                    <KeyRound className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                                  )}
+                                  <span className="leading-relaxed line-clamp-3">
+                                    {getStoryCapsuleState(story, user?.uid).teaserLabel}
+                                  </span>
+                                </div>
+                              ) : (
+                                <p className="text-sm text-stone-600 dark:text-stone-300 leading-relaxed">
+                                  {story.excerpt}
+                                </p>
+                              )}
                             </div>
                           </div>
                         ) : (
@@ -1005,7 +1020,20 @@ export function CustomSalonRoomView({
                             <h3 className="font-display text-2xl font-medium text-stone-900 dark:text-stone-100 leading-snug">
                               {story.title}
                             </h3>
-                            <p className="text-sm text-stone-600 dark:text-stone-300 leading-relaxed">{story.excerpt}</p>
+                            {getStoryCapsuleState(story, user?.uid).isLockedForViewer ? (
+                              <div className="rounded-md border border-[#CBD6E6] dark:border-sky-800/70 bg-[#F3F6FA] dark:bg-sky-950/35 px-3 py-2 text-xs text-[#1B365D] dark:text-sky-200 flex items-start gap-2">
+                                {getStoryCapsuleState(story, user?.uid).isTimeLocked ? (
+                                  <Clock className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                                ) : (
+                                  <KeyRound className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                                )}
+                                <span className="leading-relaxed line-clamp-3">
+                                  {getStoryCapsuleState(story, user?.uid).teaserLabel}
+                                </span>
+                              </div>
+                            ) : (
+                              <p className="text-sm text-stone-600 dark:text-stone-300 leading-relaxed">{story.excerpt}</p>
+                            )}
                           </>
                         )}
                       </div>
