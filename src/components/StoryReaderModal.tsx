@@ -164,6 +164,7 @@ interface StoryReaderModalProps {
   onEditStory?: (story: Story) => void;
   onStoryClaimed?: (authorName: string) => void;
   onShareStory?: (story: Story) => void;
+  onReaderAudioActiveChange?: (active: boolean) => void;
 }
 
 export function StoryReaderModal({
@@ -191,6 +192,7 @@ export function StoryReaderModal({
   onEditStory,
   onStoryClaimed,
   onShareStory,
+  onReaderAudioActiveChange,
 }: StoryReaderModalProps) {
   const { user, profile, viewerAge, favoriteAuthors, signInWithGoogle } = useAuth();
   const isGlobalAdmin = isModerationAdminEmail(user?.email);
@@ -933,6 +935,24 @@ export function StoryReaderModal({
       }
     },
   });
+
+  const isReaderAudioActive = Boolean(
+    story &&
+      ((audioController.activeTrack && audioController.isPlaying) ||
+        (audioController.ambient.activeCount > 0 && !audioController.ambient.muted) ||
+        audioDescController.isPlaying ||
+        showAudioScreen)
+  );
+
+  useEffect(() => {
+    onReaderAudioActiveChange?.(isReaderAudioActive);
+  }, [isReaderAudioActive, onReaderAudioActiveChange]);
+
+  useEffect(() => {
+    return () => {
+      onReaderAudioActiveChange?.(false);
+    };
+  }, [onReaderAudioActiveChange]);
 
   useEffect(() => {
     const idx = audioDescController.activeParagraphIndex;

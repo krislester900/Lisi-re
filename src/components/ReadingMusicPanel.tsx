@@ -29,6 +29,10 @@ import {
   useAmbientSoundscapes,
 } from '../lib/ambientAudioEngine';
 import {
+  APP_THEME_TRACK,
+  toAppThemeReadingTrack,
+} from '../lib/appThemeMusic';
+import {
   fetchMusicProvidersStatus,
   fetchSpotifyAuthUrl,
   fetchSpotifyToken,
@@ -1291,6 +1295,28 @@ export function ReadingMusicPanel({
             type="button"
             onClick={() => void playAuthorMusic(authorFavoriteMusic, authorName)}
             className="min-h-[34px] px-3 py-1 rounded-md border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900 text-xs font-medium text-stone-800 dark:text-stone-200 hover:border-[#1B365D] dark:hover:border-[#6088C2] hover:text-[#1B365D] dark:hover:text-[#93B4E2] inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
+          >
+            <Play className="w-3 h-3 fill-current" />
+            <span>Écouter</span>
+          </button>
+        </div>
+      )}
+
+      {/* Lisière official app theme shortcut */}
+      {activeTrack?.id !== APP_THEME_TRACK.id && (
+        <div className="flex items-center justify-between gap-3 rounded-md border border-[#CBD6E6] dark:border-sky-800/70 bg-[#F3F6FA] dark:bg-sky-950/35 px-3 py-2">
+          <div className="min-w-0">
+            <p className="text-[11px] uppercase tracking-widest text-[#1B365D] dark:text-sky-300 font-medium">
+              Thème de Lisière
+            </p>
+            <p className="text-xs font-medium text-stone-900 dark:text-stone-100 truncate">
+              {APP_THEME_TRACK.title} · {APP_THEME_TRACK.artist}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => void playTrack(toAppThemeReadingTrack())}
+            className="min-h-[34px] px-3 py-1 rounded-md bg-[#1B365D] dark:bg-sky-700 text-white hover:bg-[#132744] dark:hover:bg-sky-600 text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
           >
             <Play className="w-3 h-3 fill-current" />
             <span>Écouter</span>

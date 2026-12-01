@@ -11,6 +11,10 @@ import {
   Upload,
   X,
 } from 'lucide-react';
+import {
+  APP_THEME_TRACK,
+  toAppThemeChapterSelection,
+} from '../lib/appThemeMusic';
 import { parseMusicSource, uploadStoryThemeAudio } from '../lib/storageService';
 import { FIELD_LIMITS, ThemeTrackSource } from '../types/story';
 import { MusicCatalogPicker, PickedWallMusic } from './MusicCatalogPicker';
@@ -396,13 +400,40 @@ export function ChapterMusicThemePicker({
               )}
             </div>
           ) : (
-            <MusicCatalogPicker
-              selectedUrl={value?.source === 'online' ? value.mediaUrl : ''}
-              selectedTitle={value?.source === 'online' ? value.title : ''}
-              onSelectTrack={handleOnlineSelect}
-              onManualUrlChange={handleManualUrlChange}
-              maxUrlLength={FIELD_LIMITS.themeTrackUrl.max}
-            />
+            <div className="space-y-3">
+              {value?.mediaUrl !== APP_THEME_TRACK.youtubeUrl && (
+                <div className="flex items-center justify-between gap-3 rounded-lg border border-[#CBD6E6] dark:border-sky-800/70 bg-[#F3F6FA] dark:bg-sky-950/35 px-3 py-2">
+                  <div className="min-w-0">
+                    <p className="text-[11px] font-medium uppercase tracking-wider text-[#1B365D] dark:text-sky-300">
+                      Thème de l’application
+                    </p>
+                    <p className="text-xs font-medium text-stone-900 dark:text-stone-100 truncate">
+                      {APP_THEME_TRACK.title} · {APP_THEME_TRACK.artist}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      stopPreview();
+                      setUploadError(null);
+                      onChange(toAppThemeChapterSelection());
+                      setExpanded(false);
+                    }}
+                    className="min-h-[34px] px-3 py-1 rounded-md bg-[#1B365D] dark:bg-sky-700 text-white hover:bg-[#132744] dark:hover:bg-sky-600 text-xs font-medium whitespace-nowrap shrink-0"
+                  >
+                    Utiliser ce thème
+                  </button>
+                </div>
+              )}
+
+              <MusicCatalogPicker
+                selectedUrl={value?.source === 'online' ? value.mediaUrl : ''}
+                selectedTitle={value?.source === 'online' ? value.title : ''}
+                onSelectTrack={handleOnlineSelect}
+                onManualUrlChange={handleManualUrlChange}
+                maxUrlLength={FIELD_LIMITS.themeTrackUrl.max}
+              />
+            </div>
           )}
         </div>
       )}

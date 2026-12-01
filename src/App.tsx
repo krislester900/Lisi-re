@@ -30,6 +30,10 @@ import { doc, getDoc } from 'firebase/firestore';
 import { AgeOnboardingModal } from './components/AgeOnboardingModal';
 import { CustomSalonModal } from './components/CustomSalonModal';
 import { AppSidebar } from './components/AppSidebar';
+import {
+  AppThemeHeaderButton,
+  useAppThemeMusic,
+} from './components/AppThemeMusicPlayer';
 import { CustomSalonRoomView } from './components/CustomSalonRoomView';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { ExchangesView } from './components/ExchangesView';
@@ -347,6 +351,8 @@ function SalonApp({ introActive }: { introActive: boolean }) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [showMobileAppModal, setShowMobileAppModal] = useState(false);
   const [openMobileModalWithDiagnostics, setOpenMobileModalWithDiagnostics] = useState(false);
+  const [readerAudioActive, setReaderAudioActive] = useState(false);
+  const appThemeAudio = useAppThemeMusic({ pausedByReader: readerAudioActive });
   const [themeMode, setThemeMode] = useState<'light' | 'dark'>(() => {
     try {
       const saved = window.localStorage.getItem('lisiere_theme');
@@ -1101,6 +1107,8 @@ function SalonApp({ introActive }: { introActive: boolean }) {
           </div>
 
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            <AppThemeHeaderButton controller={appThemeAudio} />
+
             <button
               type="button"
               onClick={() => {
@@ -1182,6 +1190,7 @@ function SalonApp({ introActive }: { introActive: boolean }) {
           customSalons={customSalons}
           themeMode={themeMode}
           onToggleTheme={() => setThemeMode((prev) => (prev === 'dark' ? 'light' : 'dark'))}
+          appThemeAudio={appThemeAudio}
           onNavigateTab={(tab) => {
             if (tab === 'membres') setProfilesSubTab('directory');
             if (tab === 'pelemele') setPeleMeleFocus('all');
@@ -2762,6 +2771,7 @@ function SalonApp({ introActive }: { introActive: boolean }) {
         onStoryClaimed={(claimedName) => {
           showNotice(`Cet écrit est désormais publié sous votre nom (${claimedName}).`);
         }}
+        onReaderAudioActiveChange={setReaderAudioActive}
       />
 
       {/* Social & In-App Share Modal */}
@@ -2904,6 +2914,7 @@ function SalonApp({ introActive }: { introActive: boolean }) {
       />
 
       <OfflineIndicator />
+      {appThemeAudio.renderPlayer()}
     </div>
   );
 }

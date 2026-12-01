@@ -21,6 +21,10 @@ import {
 import { ACCENT_TONE_PALETTES, STORY_THEMES } from '../lib/themes';
 import { sanitizeMediaUrl } from '../lib/urlSecurity';
 import { CustomSalon, StoryThemeId } from '../types/story';
+import {
+  AppThemeMusicController,
+  AppThemeSidebarControl,
+} from './AppThemeMusicPlayer';
 import { PWAInstallButton } from './MobileAppModal';
 import { SalonEmblem } from './SalonEmblem';
 
@@ -51,6 +55,7 @@ interface AppSidebarProps {
   customSalons: CustomSalon[];
   themeMode?: 'light' | 'dark';
   onToggleTheme?: () => void;
+  appThemeAudio?: AppThemeMusicController;
   onNavigateTab: (tab: SidebarNavTab) => void;
   onEnterSalon: (salonId: StoryThemeId | null) => void;
   onEnterCustomSalon: (customSalonId: string) => void;
@@ -75,6 +80,7 @@ export function AppSidebar({
   customSalons,
   themeMode = 'light',
   onToggleTheme,
+  appThemeAudio,
   onNavigateTab,
   onEnterSalon,
   onEnterCustomSalon,
@@ -433,12 +439,15 @@ export function AppSidebar({
           )}
         </div>
 
-        {/* Theme Toggle, Mobile Version & Privacy Footer */}
+        {/* Theme Audio, Light/Dark Toggle, Mobile Version & Privacy Footer */}
         <div
           className={`p-2.5 border-t border-stone-200/80 dark:border-stone-800 shrink-0 bg-[#F7F4EE] dark:bg-stone-900 space-y-2 ${
             isMobileDrawer ? 'pb-[max(0.75rem,env(safe-area-inset-bottom))]' : ''
           }`}
         >
+          {appThemeAudio && (
+            <AppThemeSidebarControl controller={appThemeAudio} compact={isCompact} />
+          )}
           {onToggleTheme &&
             (isCompact ? (
               <button
