@@ -55,6 +55,7 @@ import {
 import { buildEngagementBadgesByUser } from '../lib/memberBadges';
 import { checkNovelPlagiarism } from '../lib/plagiarismCheck';
 import { isModerationAdminEmail } from '../lib/moderationLabels';
+import { recordRecentRead } from '../lib/recentReads';
 import { parseMusicSource } from '../lib/storageService';
 import {
   getStoryCapsuleState,
@@ -222,6 +223,7 @@ export function StoryReaderModal({
     Record<string, PublicProfile | null>
   >({});
   const attemptedProfileFetchRef = React.useRef<Set<string>>(new Set());
+  const lastRecordedReadKeyRef = React.useRef<string | null>(null);
   const [resonateBusy, setResonateBusy] = useState(false);
   const [resonateError, setResonateError] = useState<string | null>(null);
 
@@ -755,6 +757,18 @@ export function StoryReaderModal({
       needsMatureGateForEffects ||
       capsuleStateForEffects?.isLockedForViewer
   );
+
+  useEffect(() => {
+    if (!story) {
+      lastRecordedReadKeyRef.current = null;
+      return;
+    }
+    if (isReadingBlockedForEffects) return;
+    const sessionKey = `${user?.uid ?? 'guest'}:${story.storyId}`;
+    if (lastRecordedReadKeyRef.current === sessionKey) return;
+    lastRecordedReadKeyRef.current = sessionKey;
+    recordRecentRead(user?.uid ?? null, story);
+  }, [story, user?.uid, isReadingBlockedForEffects]);
 
   const showThemeMusicPrompt = Boolean(
     story &&

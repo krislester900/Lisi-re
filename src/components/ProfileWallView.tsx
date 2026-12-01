@@ -85,10 +85,12 @@ import {
   MEMBER_BADGE_DEFINITIONS,
 } from '../lib/memberBadges';
 import { isModerationAdminEmail } from '../lib/moderationLabels';
+import { useRecentReads } from '../lib/recentReads';
 import { sanitizeMediaUrl } from '../lib/urlSecurity';
 import { ImmersiveMusicPlayer } from './ImmersiveMusicPlayer';
 import { MusicCatalogPicker } from './MusicCatalogPicker';
 import { NovelCoverArt } from './NovelCoverArt';
+import { RecentReadsSection } from './RecentReadsSection';
 import type { ReportDraft } from './ReportModal';
 import { RoleBadgesRow } from './RoleBadge';
 import { AppModal } from './AppModal';
@@ -253,6 +255,16 @@ export function ProfileWallView({
 
   const isOwner = Boolean(user && user.uid === memberId);
   const isGlobalAdmin = isModerationAdminEmail(user?.email);
+  const { recentReads } = useRecentReads(isOwner ? user?.uid : null);
+
+  const handleOpenRecentRead = (storyId: string) => {
+    const match = memberStories.find((s) => s.storyId === storyId);
+    if (match) {
+      onReadStory(match);
+    } else if (onOpenStoryById) {
+      onOpenStoryById(storyId);
+    }
+  };
 
   useEffect(() => {
     setLoaded(false);
@@ -2283,6 +2295,16 @@ export function ProfileWallView({
           </div>
           )}
         </section>
+      )}
+
+      {/* Owner-Only Personal Space: Derniers lus (local device history, never visible to visitors) */}
+      {isOwner && user && (
+        <RecentReadsSection
+          userId={user.uid}
+          entries={recentReads}
+          onOpenStory={handleOpenRecentRead}
+          privacyNote="Espace personnel · visible uniquement par vous"
+        />
       )}
 
       {/* Owner's Unified Wall Composer Modal */}

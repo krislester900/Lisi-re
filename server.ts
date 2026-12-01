@@ -20,9 +20,12 @@ import {
   safeFetchWithValidatedRedirects,
   SPOTIFY_DEVICE_ID_REGEX,
   SPOTIFY_URI_REGEX,
+  synthesizeSpeechWithGemini,
+  TtsVoiceProfileId,
   VALID_MODERATION_CATEGORIES,
   VALID_MODERATION_TARGET_TYPES,
   VALID_MUSIC_SEARCH_SOURCES,
+  VALID_TTS_VOICE_PROFILES,
   verifyFirebaseIdToken,
 } from './api-helpers.ts';
 
@@ -637,6 +640,7 @@ export function createApiApp(): express.Express {
   app.use('/api/moderation/', createIpRateLimiter(20, 60_000));
   app.use(['/api/spotify/', '/auth/spotify/'], createIpRateLimiter(30, 60_000));
   app.use('/api/music/', createIpRateLimiter(60, 60_000));
+  app.use('/api/tts', createIpRateLimiter(50, 60_000));
 
   const resolveRequestOrigin = (req: Request): string => {
     const configured = (process.env.APP_URL || '').trim().replace(/\/+$/, '');
@@ -1519,6 +1523,50 @@ export function createApiApp(): express.Express {
           status < 500
             ? e.message || 'Contenu invalide.'
             : 'Le bot de régulation IA est momentanément indisponible.',
+      });
+    }
+  });
+
+  app.post('/api/tts', async (req: Request, res: Response) => {
+    const body = (req.body || {}) as {
+      text?: unknown;
+      voiceProfileId?: unknown;
+    };
+
+    const text = typeof body.text === 'string' ? body.text.trim() : '';
+    if (!text) {
+      res.status(400).json({ error: 'Texte manquant pour la lecture vocale.', code: 'EMPTY_TEXT' });
+      return;
+    }
+
+    const rawProfile =
+      typeof body.voiceProfileId === 'string' ? body.voiceProfileId.trim() : 'conteur';
+    const voiceProfileId: TtsVoiceProfileId = VALID_TTS_VOICE_PROFILES.has(
+      rawProfile as TtsVoiceProfileId
+    )
+      ? (rawProfile as TtsVoiceProfileId)
+      : 'conteur';
+
+    try {
+      const { audioBuffer, mimeType, model, provider } =
+        await synthesizeSpeechWithGemini({
+          apiKey: process.env.GEMINI_API_KEY || '',
+          text,
+          voiceProfileId,
+        });
+
+      res.setHeader('Content-Type', mimeType);
+      res.setHeader('Content-Length', String(audioBuffer.length));
+      res.setHeader('Cache-Control', 'private, max-age=1800');
+      res.setHeader('X-Lisiere-Tts-Model', model);
+      res.setHeader('X-Lisiere-Tts-Provider', provider);
+      res.status(200).send(audioBuffer);
+    } catch (err) {
+      const e = err as Error & { statusCode?: number; code?: string };
+      const status = typeof e.statusCode === 'number' ? e.statusCode : 502;
+      res.status(status).json({
+        error: e.message || 'Impossible de générer la voix humaine IA pour le moment.',
+        code: e.code || 'UPSTREAM_ERROR',
       });
     }
   });

@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { GoogleGenAI, Type } from '@google/genai';
+import { MsEdgeTTS, OUTPUT_FORMAT } from 'msedge-tts';
 import firebaseConfig from './firebase-applet-config.json' with { type: 'json' };
 
 export const VALID_CASE_CRITERIA_IDS = [
@@ -853,5 +854,300 @@ export function applySecurityHeadersToFetchResponse(
     headers,
   });
 }
+
+// --- Server-Side Expressive Human TTS (Gemini 3.8 TTS + Microsoft Edge Neural Failover) ---
+
+export type TtsVoiceProfileId = 'conteur' | 'douce' | 'grave' | 'dynamique';
+export type TtsProviderId = 'gemini' | 'microsoft-edge';
+
+export const VALID_TTS_VOICE_PROFILES = new Set<TtsVoiceProfileId>([
+  'conteur',
+  'douce',
+  'grave',
+  'dynamique',
+]);
+
+interface GeminiVoiceConfigMeta {
+  voiceName: 'Charon' | 'Kore' | 'Fenrir' | 'Zephyr' | 'Puck';
+  style: string;
+}
+
+interface EdgeVoiceConfigMeta {
+  voiceName: string;
+  rate: string;
+  pitch: string;
+}
+
+const GEMINI_VOICE_PROFILE_MAP: Record<TtsVoiceProfileId, GeminiVoiceConfigMeta> = {
+  conteur: {
+    voiceName: 'Charon',
+    style:
+      'Natural native French literary storyteller, warm intimate human voice, nuanced emotional phrasing, subtle natural breathing and realistic pauses, never robotic',
+  },
+  douce: {
+    voiceName: 'Kore',
+    style:
+      'Soft, gentle, soothing French female narrator, calm evening warmth, delicate pacing, subtle natural breath pauses, deeply human and tender',
+  },
+  grave: {
+    voiceName: 'Fenrir',
+    style:
+      'Deep, calm, resonant French male narrator, grounded literary audiobook delivery, unhurried human cadence, rich warmth',
+  },
+  dynamique: {
+    voiceName: 'Zephyr',
+    style:
+      'Bright, expressive, articulate French female narrator, lively natural storytelling inflection, crisp pronunciation, warm human presence',
+  },
+};
+
+const EDGE_VOICE_PROFILE_MAP: Record<TtsVoiceProfileId, EdgeVoiceConfigMeta> = {
+  conteur: {
+    voiceName: 'fr-FR-RemyMultilingualNeural',
+    rate: '-4%',
+    pitch: '-1Hz',
+  },
+  douce: {
+    voiceName: 'fr-FR-VivienneMultilingualNeural',
+    rate: '-6%',
+    pitch: '-2Hz',
+  },
+  grave: {
+    voiceName: 'fr-FR-HenriNeural',
+    rate: '-5%',
+    pitch: '-4Hz',
+  },
+  dynamique: {
+    voiceName: 'fr-FR-DeniseNeural',
+    rate: '+4%',
+    pitch: '+1Hz',
+  },
+};
+
+export interface SynthesizedSpeechResult {
+  audioBuffer: Buffer;
+  mimeType: 'audio/wav' | 'audio/mpeg';
+  model: string;
+  provider: TtsProviderId;
+}
+
+const TTS_CACHE_MAX = 60;
+const TTS_CACHE_TTL_MS = 30 * 60 * 1000;
+const GEMINI_QUOTA_COOLDOWN_MS = 5 * 60 * 1000;
+
+let geminiQuotaCooldownUntil = 0;
+
+const ttsAudioCache = new Map<
+  string,
+  SynthesizedSpeechResult & { createdAt: number }
+>();
+
+function getCachedTtsAudio(key: string): SynthesizedSpeechResult | null {
+  const hit = ttsAudioCache.get(key);
+  if (!hit) return null;
+  if (Date.now() - hit.createdAt > TTS_CACHE_TTL_MS) {
+    ttsAudioCache.delete(key);
+    return null;
+  }
+  ttsAudioCache.delete(key);
+  ttsAudioCache.set(key, hit);
+  return {
+    audioBuffer: hit.audioBuffer,
+    mimeType: hit.mimeType,
+    model: hit.model,
+    provider: hit.provider,
+  };
+}
+
+function setCachedTtsAudio(key: string, result: SynthesizedSpeechResult): void {
+  const now = Date.now();
+  if (ttsAudioCache.size >= TTS_CACHE_MAX) {
+    for (const [entryKey, entry] of ttsAudioCache.entries()) {
+      if (now - entry.createdAt > TTS_CACHE_TTL_MS) {
+        ttsAudioCache.delete(entryKey);
+      }
+    }
+    while (ttsAudioCache.size >= TTS_CACHE_MAX) {
+      const oldestKey = ttsAudioCache.keys().next().value;
+      if (!oldestKey) break;
+      ttsAudioCache.delete(oldestKey);
+    }
+  }
+  ttsAudioCache.set(key, { ...result, createdAt: now });
+}
+
+function escapeXmlForSsml(text: string): string {
+  return text
+    .replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g, '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
+export async function synthesizeSpeechWithMicrosoftEdge(params: {
+  text: string;
+  voiceProfileId: TtsVoiceProfileId;
+}): Promise<SynthesizedSpeechResult> {
+  const edgeMeta =
+    EDGE_VOICE_PROFILE_MAP[params.voiceProfileId] ?? EDGE_VOICE_PROFILE_MAP.conteur;
+  const safeSsmlText = escapeXmlForSsml(params.text);
+
+  const tts = new MsEdgeTTS({
+    connectionTimeoutMs: 8000,
+    synthesisTimeoutMs: 15000,
+  });
+
+  try {
+    await tts.setMetadata(
+      edgeMeta.voiceName,
+      OUTPUT_FORMAT.AUDIO_24KHZ_48KBITRATE_MONO_MP3,
+      { voiceLocale: 'fr-FR' }
+    );
+    const { audioStream } = tts.toStream(safeSsmlText, {
+      rate: edgeMeta.rate,
+      pitch: edgeMeta.pitch,
+    });
+    const chunks: Buffer[] = [];
+    for await (const chunk of audioStream) {
+      chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+    }
+    const audioBuffer = Buffer.concat(chunks);
+    if (audioBuffer.length === 0) {
+      throw new Error('Flux audio vide reçu depuis Microsoft Edge TTS.');
+    }
+    return {
+      audioBuffer,
+      mimeType: 'audio/mpeg',
+      model: edgeMeta.voiceName,
+      provider: 'microsoft-edge',
+    };
+  } finally {
+    try {
+      tts.close();
+    } catch {
+      // Ignore WebSocket close cleanup errors
+    }
+  }
+}
+
+export async function synthesizeSpeechWithGemini(params: {
+  apiKey: string;
+  text: string;
+  voiceProfileId: TtsVoiceProfileId;
+}): Promise<SynthesizedSpeechResult> {
+  const text = clampText(params.text, 1000);
+  if (!text) {
+    const err = new Error('Le texte à lire est vide.') as Error & {
+      statusCode?: number;
+      code?: string;
+    };
+    err.statusCode = 400;
+    err.code = 'EMPTY_TEXT';
+    throw err;
+  }
+
+  const profileMeta =
+    GEMINI_VOICE_PROFILE_MAP[params.voiceProfileId] ?? GEMINI_VOICE_PROFILE_MAP.conteur;
+
+  const cacheKey = createHash('sha256')
+    .update(`${params.voiceProfileId}:${profileMeta.voiceName}:${text}`)
+    .digest('hex');
+
+  const cached = getCachedTtsAudio(cacheKey);
+  if (cached) {
+    return cached;
+  }
+
+  const cleanKey = (params.apiKey || '').trim();
+  const hasUsableGeminiKey = Boolean(cleanKey && cleanKey !== 'MY_GEMINI_API_KEY');
+  const shouldTryGemini = hasUsableGeminiKey && Date.now() >= geminiQuotaCooldownUntil;
+
+  if (shouldTryGemini) {
+    const ai = new GoogleGenAI({
+      apiKey: cleanKey,
+      httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
+    });
+
+    const modelsToTry = ['gemini-3.8-flash-tts', 'gemini-3.8-flash-lite-tts'] as const;
+
+    for (const modelName of modelsToTry) {
+      try {
+        const response = await ai.models.generateContent({
+          model: modelName,
+          contents: [
+            {
+              role: 'user',
+              parts: [
+                {
+                  text,
+                  speechMetadata: {
+                    style: profileMeta.style,
+                  },
+                },
+              ],
+            },
+          ],
+          config: {
+            responseModalities: ['AUDIO'],
+            speechConfig: {
+              voiceConfig: {
+                prebuiltVoiceConfig: {
+                  voiceName: profileMeta.voiceName,
+                },
+              },
+            },
+          },
+        });
+
+        const base64Audio =
+          response.candidates?.[0]?.content?.parts?.[0]?.inlineData?.data;
+        if (typeof base64Audio === 'string' && base64Audio.length > 0) {
+          const wavBuffer = Buffer.from(base64Audio, 'base64');
+          if (wavBuffer.length > 44) {
+            const result: SynthesizedSpeechResult = {
+              audioBuffer: wavBuffer,
+              mimeType: 'audio/wav',
+              model: modelName,
+              provider: 'gemini',
+            };
+            setCachedTtsAudio(cacheKey, result);
+            return result;
+          }
+        }
+      } catch (err) {
+        const errMsg = err instanceof Error ? err.message : String(err);
+        if (
+          errMsg.includes('RESOURCE_EXHAUSTED') ||
+          errMsg.includes('QUOTA') ||
+          errMsg.includes('429') ||
+          errMsg.includes('BILLING') ||
+          errMsg.includes('API_KEY_INVALID') ||
+          errMsg.includes('PERMISSION_DENIED')
+        ) {
+          geminiQuotaCooldownUntil = Date.now() + GEMINI_QUOTA_COOLDOWN_MS;
+          break;
+        }
+      }
+    }
+  }
+
+  // Automatic free failover to Microsoft Edge Neural TTS
+  try {
+    const edgeResult = await synthesizeSpeechWithMicrosoftEdge({
+      text,
+      voiceProfileId: params.voiceProfileId,
+    });
+    setCachedTtsAudio(cacheKey, edgeResult);
+    return edgeResult;
+  } catch {
+    const err = new Error(
+      'Impossible de générer la voix humaine IA pour le moment.'
+    ) as Error & { statusCode?: number; code?: string };
+    err.statusCode = 502;
+    err.code = 'UPSTREAM_ERROR';
+    throw err;
+  }
+}
+
 
 

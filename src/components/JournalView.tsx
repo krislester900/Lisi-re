@@ -42,6 +42,7 @@ import {
   WARNING_SEVERITY_LABELS,
 } from '../lib/moderationLabels';
 import { sortStories, StorySortMode } from '../lib/storyFilter';
+import { useRecentReads } from '../lib/recentReads';
 import { getStoryCapsuleState } from '../lib/storySecrets';
 import {
   computeSoloWritingStreak,
@@ -82,6 +83,7 @@ import {
 import { MatureContentBadge } from './MatureContentBadge';
 import { NovelCoverArt } from './NovelCoverArt';
 import { QuoteCardDraft, QuoteCardModal } from './QuoteCardModal';
+import { RecentReadsSection } from './RecentReadsSection';
 import { StoryAnalyticsChart } from './StoryAnalyticsChart';
 import { StoryFormatKicker } from './StoryFormatKicker';
 
@@ -168,6 +170,16 @@ export function JournalView({
   const [streakPaused, setStreakPaused] = useState<boolean>(() =>
     getWritingStreakPausePreference()
   );
+  const { recentReads } = useRecentReads(user?.uid);
+
+  const handleOpenRecentRead = (storyId: string) => {
+    const ownMatch = myStories.find((s) => s.storyId === storyId);
+    if (ownMatch) {
+      onReadStory(ownMatch);
+    } else if (onOpenStoryById) {
+      onOpenStoryById(storyId);
+    }
+  };
 
   useEffect(() => {
     if (requestedSubTab) {
@@ -794,6 +806,13 @@ export function JournalView({
 
         {/* Right Main Content Area */}
         <div className="lg:col-span-9 space-y-5 min-w-0">
+          <RecentReadsSection
+            userId={user.uid}
+            entries={recentReads}
+            onOpenStory={handleOpenRecentRead}
+            collapsible
+          />
+
           {/* Tab 1: My Stories & Serialized Novels */}
           {subTab === 'stories' && (
             <section aria-label="Mes écrits" className="space-y-4">

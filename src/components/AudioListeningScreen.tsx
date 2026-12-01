@@ -1,8 +1,9 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  AudioLines,
+  AlertCircle,
   ChevronLeft,
   ChevronRight,
+  Loader2,
   Moon,
   Pause,
   Play,
@@ -33,10 +34,8 @@ interface AudioListeningScreenProps {
   onClose: () => void;
 }
 
-const SPEECH_BAR_COUNT = 15;
-const SPEECH_BAR_WEIGHTS = [
-  0.34, 0.46, 0.58, 0.72, 0.85, 0.94, 1.0, 1.0, 1.0, 0.94, 0.85, 0.72, 0.58, 0.46, 0.34,
-];
+const FLOATING_ORB_VIDEO_SRC =
+  '/assets/aistudio/Floating_Blue_Object_Wallpaper_Sites_layout__Mobile_app_desi_eb1590d4.mp4';
 
 export function AudioListeningScreen({
   title,
@@ -57,62 +56,57 @@ export function AudioListeningScreen({
   const [showSetupModal, setShowSetupModal] = useState(false);
   const [wakeLockActive, setWakeLockActive] = useState(false);
 
-  // Smooth vocal cadence envelope driven by speaking state + word boundary impulses
-  const [bars, setBars] = useState<number[]>(() =>
-    SPEECH_BAR_WEIGHTS.map((w) => w * 0.22)
-  );
-  const impulseRef = useRef(0);
-  const phaseRef = useRef(0);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const orbWrapperRef = useRef<HTMLButtonElement | null>(null);
 
+  // Sync looping 3D orb video playback strictly with speaking state (respecting reduced motion)
   useEffect(() => {
-    if (controller.isSpeakingNow) {
-      impulseRef.current = 1;
+    const video = videoRef.current;
+    if (!video) return;
+
+    const prefersReducedMotion =
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+
+    if (controller.isSpeakingNow && !prefersReducedMotion) {
+      video.playbackRate = Math.min(1.4, Math.max(0.85, controller.speechRate));
+      void video.play().catch(() => {});
+    } else {
+      video.pause();
     }
-  }, [controller.wordPulseTick, controller.isSpeakingNow]);
+  }, [controller.isSpeakingNow, controller.speechRate]);
 
+  // Subtle 60fps amplitude breathing on the orb container driven by real vocal energy
   useEffect(() => {
+    const wrapper = orbWrapperRef.current;
+    if (!wrapper) return;
+
     const prefersReducedMotion =
       typeof window !== 'undefined' &&
       window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
     if (!controller.isSpeakingNow || prefersReducedMotion) {
-      setBars(
-        SPEECH_BAR_WEIGHTS.map((w) =>
-          controller.isSpeakingNow ? Math.max(0.28, w * 0.62) : Math.max(0.18, w * 0.22)
-        )
-      );
+      wrapper.style.transform = 'scale(1)';
       return;
     }
 
     let rafId = 0;
-    let lastTime = performance.now();
+    let smoothed = 0;
 
-    const tick = (now: number) => {
-      const dt = Math.min(0.06, (now - lastTime) / 1000);
-      lastTime = now;
-      phaseRef.current += dt * (4.6 * Math.max(0.85, controller.speechRate));
-      impulseRef.current = Math.max(0.18, impulseRef.current - dt * 2.1);
-
-      const t = phaseRef.current;
-      const energy = impulseRef.current;
-
-      const nextBars = SPEECH_BAR_WEIGHTS.map((weight, idx) => {
-        const waveA = Math.sin(t * 2.1 + idx * 0.68) * 0.5 + 0.5;
-        const waveB = Math.sin(t * 3.5 - idx * 0.43) * 0.5 + 0.5;
-        const speechMod = 0.32 + 0.42 * waveA + 0.26 * waveB;
-        const level = weight * (0.28 + energy * 0.72 * speechMod);
-        return Math.min(1, Math.max(0.18, level));
-      });
-
-      setBars(nextBars);
+    const tick = () => {
+      const level = controller.getAudioLevel();
+      smoothed += (level - smoothed) * 0.25;
+      const scale = 1 + smoothed * 0.065;
+      wrapper.style.transform = `scale(${scale.toFixed(4)})`;
       rafId = window.requestAnimationFrame(tick);
     };
 
     rafId = window.requestAnimationFrame(tick);
     return () => {
       window.cancelAnimationFrame(rafId);
+      wrapper.style.transform = 'scale(1)';
     };
-  }, [controller.isSpeakingNow, controller.speechRate]);
+  }, [controller.isSpeakingNow, controller.getAudioLevel]);
 
   // Keep screen awake on compatible mobile browsers during car listening
   useEffect(() => {
@@ -177,7 +171,7 @@ export function AudioListeningScreen({
         <mark
           className={
             nightAmbiance
-              ? 'bg-amber-300/25 text-amber-200 rounded px-1 py-0.5'
+              ? 'bg-sky-400/25 text-sky-200 rounded px-1 py-0.5'
               : 'bg-[#1B365D]/15 text-[#1B365D] rounded px-1 py-0.5 font-semibold'
           }
         >
@@ -200,8 +194,8 @@ export function AudioListeningScreen({
     ? isAdFormat
       ? 'bg-[#0C1915] text-[#EAF5F0]'
       : isCarFormat
-        ? 'bg-[#0F172A] text-[#F1F5F9]'
-        : 'bg-[#121110] text-[#F4EFE6]'
+        ? 'bg-[#0B1220] text-[#F1F5F9]'
+        : 'bg-[#0F131A] text-[#EEF2F7]'
     : isAdFormat
       ? 'bg-[#EEF5F1] text-[#112621]'
       : 'bg-[#FBF9F5] text-stone-900';
@@ -210,8 +204,8 @@ export function AudioListeningScreen({
     ? isAdFormat
       ? 'bg-[#132620] border-[#224237] text-[#EAF5F0]'
       : isCarFormat
-        ? 'bg-[#162238] border-[#253654] text-[#F1F5F9]'
-        : 'bg-[#1C1A18] border-[#2E2A26] text-[#F4EFE6]'
+        ? 'bg-[#111B2E] border-[#1F3150] text-[#F1F5F9]'
+        : 'bg-[#161C26] border-[#253042] text-[#EEF2F7]'
     : isAdFormat
       ? 'bg-white border-[#C4DDD1] text-[#112621]'
       : 'bg-white border-stone-200 text-stone-900';
@@ -220,8 +214,8 @@ export function AudioListeningScreen({
     ? isAdFormat
       ? 'border-[#274A3E] bg-[#183129] text-[#E2F2EB] hover:border-emerald-300/60'
       : isCarFormat
-        ? 'border-[#2D4061] bg-[#1B2A45] text-[#E2E8F0] hover:border-amber-300/60'
-        : 'border-[#332E29] bg-[#23201D] text-[#EDE7DC] hover:border-amber-300/60'
+        ? 'border-[#263B5E] bg-[#16233B] text-[#E2E8F0] hover:border-sky-400/60'
+        : 'border-[#2B374B] bg-[#1D2532] text-[#E2E8F0] hover:border-sky-400/60'
     : isAdFormat
       ? 'border-[#BDD6CA] bg-white text-[#112621] hover:border-[#145344]'
       : 'border-stone-200 bg-white text-stone-800 hover:border-[#1B365D]';
@@ -229,7 +223,7 @@ export function AudioListeningScreen({
   const primaryBtn = nightAmbiance
     ? isAdFormat
       ? 'bg-emerald-300 text-stone-950 border-emerald-300 hover:bg-emerald-200'
-      : 'bg-amber-300 text-stone-950 border-amber-300 hover:bg-amber-200'
+      : 'bg-sky-400 text-slate-950 border-sky-400 hover:bg-sky-300'
     : isAdFormat
       ? 'bg-[#145344] text-white border-[#145344] hover:bg-[#0F4236]'
       : 'bg-[#1B365D] text-white border-[#1B365D] hover:bg-[#132744]';
@@ -251,7 +245,7 @@ export function AudioListeningScreen({
       {/* Minimal Top Bar */}
       <header
         className={`px-4 sm:px-6 pt-[max(0.75rem,env(safe-area-inset-top))] pb-3 border-b flex items-center justify-between gap-3 shrink-0 ${
-          nightAmbiance ? 'border-[#2B2723]' : 'border-stone-200'
+          nightAmbiance ? 'border-[#1F2A3C]' : 'border-stone-200'
         }`}
       >
         <div className="min-w-0 flex-1 space-y-0.5">
@@ -260,7 +254,11 @@ export function AudioListeningScreen({
           </h2>
           <p className="text-xs opacity-70 truncate">
             {authorLabel}
-            {chapterTitle ? ` · ${chapterTitle}` : isRoman ? ` · Ch. ${currentChapterNumber}/${totalChapters}` : ''}
+            {chapterTitle
+              ? ` · ${chapterTitle}`
+              : isRoman
+                ? ` · Ch. ${currentChapterNumber}/${totalChapters}`
+                : ''}
             {wakeLockActive ? '' : ''}
           </p>
         </div>
@@ -284,7 +282,7 @@ export function AudioListeningScreen({
             className={`min-h-[44px] min-w-[44px] px-2.5 py-2 rounded-lg border inline-flex items-center justify-center transition-colors ${secondaryBtn}`}
           >
             {nightAmbiance ? (
-              <Sun className="w-4 h-4 text-amber-200" />
+              <Sun className="w-4 h-4 text-sky-300" />
             ) : (
               <Moon className="w-4 h-4 text-[#1B365D]" />
             )}
@@ -305,96 +303,75 @@ export function AudioListeningScreen({
       {/* Scrollable Center Stage */}
       <main className="flex-1 overflow-y-auto px-4 sm:px-8 py-5 sm:py-8">
         <div className="max-w-3xl mx-auto space-y-6">
-          {/* Speaking Voice Pulse Visualizer */}
           <section
-            aria-label="Pulsation vocale de la lecture"
+            aria-label="Animation de la lecture audio"
             className={`rounded-2xl border p-6 sm:p-8 flex flex-col items-center text-center space-y-5 ${cardSurface}`}
           >
-            <div className="relative w-36 h-36 sm:w-44 sm:h-44 flex items-center justify-center">
-              {/* Concentric organic ripples when speaking */}
-              <div
-                aria-hidden="true"
-                className={`absolute inset-0 rounded-full border transition-opacity duration-300 ${
-                  nightAmbiance ? 'border-amber-200/35' : 'border-[#1B365D]/30'
-                } ${
-                  controller.isSpeakingNow
-                    ? 'lisiere-voice-ring-outer opacity-100'
-                    : 'opacity-20 scale-95'
-                }`}
-              />
-              <div
-                aria-hidden="true"
-                className={`absolute inset-4 rounded-full border transition-opacity duration-300 ${
-                  nightAmbiance ? 'border-amber-200/50' : 'border-[#1B365D]/45'
-                } ${
-                  controller.isSpeakingNow
-                    ? 'lisiere-voice-ring-inner opacity-100'
-                    : 'opacity-25 scale-95'
-                }`}
-              />
-
-              {/* Central Vocal Core */}
-              <button
-                type="button"
-                onClick={controller.startOrTogglePlay}
-                aria-label={
-                  controller.isPlaying && !controller.isPaused
-                    ? 'Mettre la lecture audio en pause'
-                    : 'Lancer ou reprendre la lecture audio'
-                }
-                className={`relative z-10 w-24 h-24 sm:w-28 sm:h-28 rounded-full border flex flex-col items-center justify-center gap-1 shadow-lg transition-transform active:scale-95 ${
-                  controller.isSpeakingNow
-                    ? nightAmbiance
-                      ? 'bg-amber-200 text-stone-950 border-amber-100'
-                      : 'bg-[#1B365D] text-white border-[#1B365D]'
-                    : nightAmbiance
-                      ? 'bg-[#262320] text-amber-200 border-[#3A342E] hover:border-amber-200/60'
-                      : 'bg-[#F3F6FA] text-[#1B365D] border-[#C9D6E8] hover:border-[#1B365D]'
-                }`}
-              >
-                {controller.isSpeakingNow ? (
-                  <>
-                    <AudioLines className="w-8 h-8" />
-                    <span className="text-[11px] font-semibold">
-                      {controller.isTestingVoice ? 'Aperçu' : 'En voix'}
-                    </span>
-                  </>
-                ) : (
-                  <>
-                    <Play className="w-8 h-8 fill-current translate-x-0.5" />
-                    <span className="text-[11px] font-semibold">
-                      {controller.isPaused ? 'Reprendre' : 'Écouter'}
-                    </span>
-                  </>
-                )}
-              </button>
-            </div>
-
-            {/* 15-bar Speech Cadence Pulse */}
-            <div
-              aria-hidden="true"
-              className="h-11 flex items-center justify-center gap-1.5 sm:gap-2 px-4"
+            {/* Floating Blue 3D Animation Orb */}
+            <button
+              ref={orbWrapperRef}
+              type="button"
+              onClick={controller.startOrTogglePlay}
+              aria-label={
+                controller.isPlaying && !controller.isPaused
+                  ? 'Mettre la lecture audio en pause'
+                  : 'Lancer ou reprendre la lecture audio'
+              }
+              className={`relative w-44 h-44 sm:w-52 sm:h-52 rounded-full overflow-hidden shrink-0 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 transition-shadow duration-300 ${
+                controller.isSpeakingNow
+                  ? 'shadow-[0_14px_44px_-8px_rgba(56,189,248,0.55)]'
+                  : 'shadow-[0_10px_30px_-10px_rgba(37,99,235,0.35)] opacity-90 hover:opacity-100'
+              }`}
             >
-              {bars.slice(0, SPEECH_BAR_COUNT).map((level, idx) => (
-                <span
-                  key={idx}
-                  style={{
-                    transform: `scaleY(${level.toFixed(3)})`,
-                    opacity: controller.isSpeakingNow ? 0.45 + level * 0.55 : 0.25,
-                  }}
-                  className={`w-1.5 sm:w-2 h-10 rounded-full origin-center transition-[transform,opacity] duration-75 ${
-                    nightAmbiance ? 'bg-amber-200' : 'bg-[#1B365D]'
-                  }`}
-                />
-              ))}
-            </div>
+              <video
+                ref={videoRef}
+                src={FLOATING_ORB_VIDEO_SRC}
+                muted
+                loop
+                playsInline
+                preload="auto"
+                onLoadedData={(e) => {
+                  const el = e.currentTarget;
+                  if (el.paused && el.currentTime === 0) {
+                    el.currentTime = 0.05;
+                  }
+                }}
+                aria-hidden="true"
+                className="w-full h-full object-cover scale-[1.9] pointer-events-none select-none"
+              />
+            </button>
+
+            {controller.isLoadingAudio && (
+              <div className="inline-flex items-center gap-2 text-xs opacity-80">
+                <Loader2 className="w-4 h-4 animate-spin text-sky-400" />
+                <span>Préparation de la voix…</span>
+              </div>
+            )}
+
+            {controller.voiceError && (
+              <div className="w-full rounded-xl border border-rose-400/40 bg-rose-500/10 px-4 py-2.5 text-xs text-rose-700 dark:text-rose-200 flex items-center justify-between gap-3 text-left">
+                <div className="flex items-start gap-2 min-w-0">
+                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                  <span>{controller.voiceError}</span>
+                </div>
+                {controller.isBrowserSpeechSupported && controller.voiceEngine === 'neural' && (
+                  <button
+                    type="button"
+                    onClick={() => controller.setVoiceEngine('browser')}
+                    className="shrink-0 underline font-medium hover:opacity-80 whitespace-nowrap"
+                  >
+                    Voix appareil
+                  </button>
+                )}
+              </div>
+            )}
 
             {/* Live Spoken Phrase */}
             {controller.activeChunkText ? (
               <div
                 className={`w-full rounded-xl border p-4 sm:p-5 text-left ${
                   nightAmbiance
-                    ? 'bg-[#151413] border-[#2C2824]'
+                    ? 'bg-[#0E1523] border-[#1E2B42]'
                     : 'bg-[#FBF9F5] border-stone-200'
                 }`}
               >
@@ -403,9 +380,11 @@ export function AudioListeningScreen({
                 </p>
               </div>
             ) : (
-              <p className="text-xs opacity-65">
-                Appuyez sur Écouter pour démarrer
-              </p>
+              !controller.isLoadingAudio && (
+                <p className="text-xs opacity-65">
+                  Appuyez sur l’animation ou sur Écouter pour démarrer
+                </p>
+              )
             )}
           </section>
         </div>
@@ -415,7 +394,7 @@ export function AudioListeningScreen({
       <footer
         className={`px-4 sm:px-8 pt-3 pb-[max(0.85rem,env(safe-area-inset-bottom))] border-t shrink-0 ${
           nightAmbiance
-            ? 'bg-[#171513] border-[#2B2723]'
+            ? 'bg-[#0F1727] border-[#1F2A3C]'
             : 'bg-white border-stone-200'
         }`}
       >
@@ -433,13 +412,13 @@ export function AudioListeningScreen({
             <div
               aria-hidden="true"
               className={`h-1.5 w-full rounded-full overflow-hidden ${
-                nightAmbiance ? 'bg-[#2C2824]' : 'bg-stone-200'
+                nightAmbiance ? 'bg-[#1E2A40]' : 'bg-stone-200'
               }`}
             >
               <div
                 style={{ width: `${controller.progressPercent}%` }}
                 className={`h-full transition-[width] duration-300 ${
-                  nightAmbiance ? 'bg-amber-200' : 'bg-[#1B365D]'
+                  nightAmbiance ? 'bg-sky-400' : 'bg-[#1B365D]'
                 }`}
               />
             </div>

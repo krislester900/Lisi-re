@@ -1,10 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import {
   Accessibility,
+  AlertCircle,
   BookOpen,
   CarFront,
   Check,
   Headphones,
+  Loader2,
+  Sparkles,
   Volume2,
 } from 'lucide-react';
 import { AppModal } from './AppModal';
@@ -14,6 +17,7 @@ import {
   SPEECH_RATES,
   StoryAudioDescriptionController,
   VOICE_PROFILES,
+  VoiceEngineMode,
   VoiceProfileId,
 } from './ReadingAudioDescriptionBar';
 
@@ -38,19 +42,19 @@ const FORMAT_THEMES: Record<AudioReadingFormat, AudioThemePalette> = {
     canvasClass: 'bg-[#0F172A] text-slate-100 border-[#24344D]',
     headerClass: 'bg-[#152036] border-[#24344D]',
     footerClass: 'bg-[#152036] border-[#24344D]',
-    kickerClass: 'text-amber-300',
+    kickerClass: 'text-sky-300',
     titleClass: 'text-white',
     closeBtnClass:
-      'border-[#2D4160] bg-[#1C2A45] text-slate-200 hover:text-white hover:border-amber-300/60',
+      'border-[#2D4160] bg-[#1C2A45] text-slate-200 hover:text-white hover:border-sky-400/60',
     cardIdleClass:
-      'bg-[#17233B]/80 border-[#283B5C] text-slate-100 hover:border-amber-300/50',
+      'bg-[#17233B]/80 border-[#283B5C] text-slate-100 hover:border-sky-400/50',
     cardActiveClass:
-      'bg-[#1F2F4F] border-amber-300 text-white ring-1 ring-amber-300',
+      'bg-[#1E3256] border-sky-400 text-white ring-1 ring-sky-400',
     primaryBtnClass:
-      'bg-amber-300 text-stone-950 border-amber-300 hover:bg-amber-200 font-semibold',
+      'bg-sky-400 text-slate-950 border-sky-400 hover:bg-sky-300 font-semibold',
     secondaryBtnClass:
-      'bg-[#1A2742] text-slate-100 border-[#2E4266] hover:border-amber-300/60',
-    badgeBoxClass: 'bg-amber-300/15 text-amber-300 border border-amber-300/30',
+      'bg-[#1A2742] text-slate-100 border-[#2E4266] hover:border-sky-400/60',
+    badgeBoxClass: 'bg-sky-400/15 text-sky-300 border border-sky-400/30',
   },
   complete: {
     kicker: 'Lecture complète',
@@ -69,7 +73,7 @@ const FORMAT_THEMES: Record<AudioReadingFormat, AudioThemePalette> = {
     cardActiveClass:
       'bg-[#F3F6FA] dark:bg-[#1E2A3C] border-[#1B365D] dark:border-sky-400 text-stone-900 dark:text-white ring-1 ring-[#1B365D] dark:ring-sky-400',
     primaryBtnClass:
-      'bg-[#1B365D] dark:bg-sky-600 text-white dark:text-stone-950 border-[#1B365D] dark:border-sky-500 hover:bg-[#132744] dark:hover:bg-sky-400 font-semibold',
+      'bg-[#1B365D] dark:bg-sky-500 text-white dark:text-slate-950 border-[#1B365D] dark:border-sky-400 hover:bg-[#132744] dark:hover:bg-sky-400 font-semibold',
     secondaryBtnClass:
       'bg-white dark:bg-stone-900 text-stone-800 dark:text-stone-200 border-stone-200 dark:border-stone-700 hover:border-[#1B365D]',
     badgeBoxClass:
@@ -135,6 +139,9 @@ export function AudioReadingSetupModal({
   onConfirmLaunch,
 }: AudioReadingSetupModalProps) {
   const [draftFormat, setDraftFormat] = useState<AudioReadingFormat>(controller.audioFormat);
+  const [draftVoiceEngine, setDraftVoiceEngine] = useState<VoiceEngineMode>(
+    controller.voiceEngine
+  );
   const [draftVoiceId, setDraftVoiceId] = useState<VoiceProfileId>(controller.voiceProfileId);
   const [draftVoiceURI, setDraftVoiceURI] = useState<string>(controller.selectedVoiceURI);
   const [draftRate, setDraftRate] = useState<number>(controller.speechRate);
@@ -145,6 +152,7 @@ export function AudioReadingSetupModal({
   useEffect(() => {
     if (!open) return;
     setDraftFormat(controller.audioFormat);
+    setDraftVoiceEngine(controller.voiceEngine);
     setDraftVoiceId(controller.voiceProfileId);
     setDraftVoiceURI(controller.selectedVoiceURI);
     setDraftRate(controller.speechRate);
@@ -152,6 +160,7 @@ export function AudioReadingSetupModal({
   }, [
     open,
     controller.audioFormat,
+    controller.voiceEngine,
     controller.voiceProfileId,
     controller.selectedVoiceURI,
     controller.speechRate,
@@ -173,6 +182,7 @@ export function AudioReadingSetupModal({
   const handleConfirmOk = () => {
     controller.applyAndLaunch({
       format: draftFormat,
+      voiceEngine: draftVoiceEngine,
       voiceProfileId: draftVoiceId,
       selectedVoiceURI: draftVoiceURI,
       speechRate: draftRate,
@@ -274,19 +284,96 @@ export function AudioReadingSetupModal({
             </div>
           </div>
 
-          {/* Voice + Speed */}
+          {/* Voice Engine + Profile + Speed */}
           <div className="space-y-2.5 pt-3 border-t border-current/15">
             <div className="flex items-center justify-between gap-2">
               <span className="text-xs font-semibold">Voix</span>
               <button
                 type="button"
-                onClick={() => controller.testVoice(draftVoiceId)}
-                className={`min-h-[34px] px-2.5 py-1 rounded-lg border text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap transition-colors ${theme.secondaryBtnClass}`}
+                disabled={controller.isLoadingAudio}
+                onClick={() => controller.testVoice(draftVoiceId, draftVoiceEngine)}
+                className={`min-h-[34px] px-2.5 py-1 rounded-lg border text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap transition-colors disabled:opacity-60 ${theme.secondaryBtnClass}`}
               >
-                <Volume2 className="w-3.5 h-3.5" />
-                <span>{controller.isTestingVoice ? 'Aperçu…' : 'Tester'}</span>
+                {controller.isLoadingAudio ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Volume2 className="w-3.5 h-3.5" />
+                )}
+                <span>
+                  {controller.isLoadingAudio
+                    ? 'Préparation…'
+                    : controller.isTestingVoice
+                      ? 'Aperçu…'
+                      : 'Tester'}
+                </span>
               </button>
             </div>
+
+            {/* Voice Quality Engine */}
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                aria-pressed={draftVoiceEngine === 'neural'}
+                onClick={() => {
+                  controller.clearVoiceError();
+                  setDraftVoiceEngine('neural');
+                }}
+                className={`min-h-[44px] px-3 py-2 rounded-xl border text-left transition-all flex items-center gap-2 ${
+                  draftVoiceEngine === 'neural' ? theme.cardActiveClass : theme.cardIdleClass
+                }`}
+              >
+                <Sparkles className="w-3.5 h-3.5 shrink-0" />
+                <div className="min-w-0">
+                  <span className="block text-xs font-semibold truncate">Voix humaine IA</span>
+                  <span className="block text-[11px] opacity-75 truncate">
+                    Naturelle & expressive
+                  </span>
+                </div>
+              </button>
+
+              <button
+                type="button"
+                disabled={!controller.isBrowserSpeechSupported}
+                aria-pressed={draftVoiceEngine === 'browser'}
+                onClick={() => {
+                  controller.clearVoiceError();
+                  setDraftVoiceEngine('browser');
+                }}
+                className={`min-h-[44px] px-3 py-2 rounded-xl border text-left transition-all flex items-center gap-2 disabled:opacity-40 ${
+                  draftVoiceEngine === 'browser' ? theme.cardActiveClass : theme.cardIdleClass
+                }`}
+              >
+                <Volume2 className="w-3.5 h-3.5 shrink-0" />
+                <div className="min-w-0">
+                  <span className="block text-xs font-semibold truncate">Voix appareil</span>
+                  <span className="block text-[11px] opacity-75 truncate">
+                    Locale & hors ligne
+                  </span>
+                </div>
+              </button>
+            </div>
+
+            {controller.voiceError && (
+              <div className="rounded-xl border border-rose-400/40 bg-rose-500/10 px-3 py-2 text-xs text-rose-700 dark:text-rose-200 flex items-start justify-between gap-2">
+                <div className="flex items-start gap-2 min-w-0">
+                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                  <span className="leading-snug">{controller.voiceError}</span>
+                </div>
+                {controller.isBrowserSpeechSupported && draftVoiceEngine === 'neural' && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      controller.clearVoiceError();
+                      setDraftVoiceEngine('browser');
+                      controller.setVoiceEngine('browser');
+                    }}
+                    className="shrink-0 underline font-medium hover:opacity-80 whitespace-nowrap"
+                  >
+                    Voix appareil
+                  </button>
+                )}
+              </div>
+            )}
 
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
               {VOICE_PROFILES.map((voiceProfile) => {
@@ -302,12 +389,13 @@ export function AudioReadingSetupModal({
                     }`}
                   >
                     <span className="block text-xs font-semibold">{voiceProfile.label}</span>
+                    <span className="block text-[10px] opacity-70">{voiceProfile.tone}</span>
                   </button>
                 );
               })}
             </div>
 
-            {controller.frenchVoices.length > 1 && (
+            {draftVoiceEngine === 'browser' && controller.frenchVoices.length > 1 && (
               <select
                 aria-label="Voix système"
                 value={draftVoiceURI}
