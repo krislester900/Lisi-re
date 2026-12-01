@@ -7,7 +7,9 @@ import {
   Check,
   Headphones,
   Loader2,
+  RotateCcw,
   Sparkles,
+  Square,
   Volume2,
 } from 'lucide-react';
 import { AppModal } from './AppModal';
@@ -197,14 +199,47 @@ export function AudioReadingSetupModal({
   };
 
   const footerContent = (
-    <div className="flex items-center justify-between gap-2.5">
-      <button
-        type="button"
-        onClick={onClose}
-        className={`min-h-[44px] px-4 py-2 rounded-xl border text-xs font-medium transition-colors whitespace-nowrap ${theme.secondaryBtnClass}`}
-      >
-        Annuler
-      </button>
+    <div className="flex flex-wrap items-center justify-between gap-2.5">
+      <div className="flex items-center gap-2">
+        <button
+          type="button"
+          onClick={onClose}
+          className={`min-h-[44px] px-4 py-2 rounded-xl border text-xs font-medium transition-colors whitespace-nowrap ${theme.secondaryBtnClass}`}
+        >
+          Annuler
+        </button>
+
+        {isUpdatingActiveSession && controller.isPlaying && (
+          <>
+            <button
+              type="button"
+              onClick={() => {
+                controller.restartWithDescription();
+                onClose();
+              }}
+              aria-label="Reprendre depuis le début"
+              title="Reprendre depuis le début"
+              className={`min-h-[44px] px-3 py-2 rounded-xl border text-xs font-medium inline-flex items-center gap-1.5 transition-colors whitespace-nowrap ${theme.secondaryBtnClass}`}
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Début</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                controller.stop();
+                onClose();
+              }}
+              aria-label="Arrêter la lecture audio"
+              title="Arrêter la lecture audio"
+              className={`min-h-[44px] px-3 py-2 rounded-xl border text-xs font-medium inline-flex items-center gap-1.5 transition-colors whitespace-nowrap ${theme.secondaryBtnClass}`}
+            >
+              <Square className="w-3.5 h-3.5 fill-current" />
+              <span className="hidden sm:inline">Arrêter</span>
+            </button>
+          </>
+        )}
+      </div>
 
       <button
         type="button"

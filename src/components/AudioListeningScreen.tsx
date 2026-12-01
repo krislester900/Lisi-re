@@ -7,11 +7,9 @@ import {
   Moon,
   Pause,
   Play,
-  RotateCcw,
   SkipBack,
   SkipForward,
   SlidersHorizontal,
-  Square,
   Sun,
   X,
 } from 'lucide-react';
@@ -37,6 +35,65 @@ interface AudioListeningScreenProps {
 const FLOATING_ORB_VIDEO_SRC =
   '/assets/aistudio/Floating_Blue_Object_Wallpaper_Sites_layout__Mobile_app_desi_eb1590d4.mp4';
 
+function sliceCaptionWindow(
+  raw: string,
+  wordStart: number | null,
+  wordLength: number | null,
+  maxChars = 125
+): {
+  text: string;
+  localWordStart: number | null;
+  localWordLength: number | null;
+} {
+  if (!raw || raw.length <= maxChars) {
+    return {
+      text: raw,
+      localWordStart: wordStart,
+      localWordLength: wordLength,
+    };
+  }
+
+  const anchor =
+    wordStart !== null && wordStart >= 0 && wordStart < raw.length ? wordStart : 0;
+  let winStart = Math.max(0, anchor - Math.floor(maxChars * 0.36));
+  let winEnd = Math.min(raw.length, winStart + maxChars);
+
+  if (winEnd === raw.length) {
+    winStart = Math.max(0, raw.length - maxChars);
+  }
+
+  if (winStart > 0) {
+    const nextSpace = raw.indexOf(' ', winStart);
+    if (nextSpace !== -1 && nextSpace < anchor) {
+      winStart = nextSpace + 1;
+    }
+  }
+
+  if (winEnd < raw.length) {
+    const prevSpace = raw.lastIndexOf(' ', winEnd);
+    const minEnd = anchor + (wordLength ?? 6);
+    if (prevSpace > minEnd) {
+      winEnd = prevSpace;
+    }
+  }
+
+  const prefix = winStart > 0 ? '… ' : '';
+  const suffix = winEnd < raw.length ? ' …' : '';
+  const slice = raw.slice(winStart, winEnd).trim();
+  const trimOffset = raw.slice(winStart, winEnd).search(/\S|$/);
+
+  const localStart =
+    wordStart !== null && wordStart >= winStart && wordStart < winEnd
+      ? prefix.length + Math.max(0, wordStart - winStart - trimOffset)
+      : null;
+
+  return {
+    text: `${prefix}${slice}${suffix}`,
+    localWordStart: localStart,
+    localWordLength: localStart !== null ? wordLength : null,
+  };
+}
+
 export function AudioListeningScreen({
   title,
   authorLabel,
@@ -54,7 +111,6 @@ export function AudioListeningScreen({
 }: AudioListeningScreenProps) {
   const [nightAmbiance, setNightAmbiance] = useState(true);
   const [showSetupModal, setShowSetupModal] = useState(false);
-  const [wakeLockActive, setWakeLockActive] = useState(false);
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const orbWrapperRef = useRef<HTMLButtonElement | null>(null);
@@ -128,55 +184,55 @@ export function AudioListeningScreen({
             return;
           }
           sentinel = lock;
-          setWakeLockActive(true);
         })
-        .catch(() => {
-          setWakeLockActive(false);
-        });
-    } else {
-      setWakeLockActive(false);
+        .catch(() => {});
     }
 
     return () => {
       cancelled = true;
-      setWakeLockActive(false);
       if (sentinel) {
         void sentinel.release().catch(() => {});
       }
     };
   }, [controller.isPlaying, controller.isPaused]);
 
-  const highlightedSpokenChunk = useMemo(() => {
+  const highlightedCaption = useMemo(() => {
     const raw = controller.activeChunkText;
     if (!raw) return null;
-    const start = controller.activeWordStart;
-    if (start === null || start < 0 || start >= raw.length) {
-      return <span>{raw}</span>;
+
+    const { text, localWordStart, localWordLength } = sliceCaptionWindow(
+      raw,
+      controller.activeWordStart,
+      controller.activeWordLength
+    );
+
+    if (localWordStart === null || localWordStart < 0 || localWordStart >= text.length) {
+      return <span>{text}</span>;
     }
 
     let end =
-      controller.activeWordLength && controller.activeWordLength > 0
-        ? start + controller.activeWordLength
-        : raw.indexOf(' ', start);
-    if (end === -1 || end <= start) end = raw.length;
-    end = Math.min(raw.length, end);
+      localWordLength && localWordLength > 0
+        ? localWordStart + localWordLength
+        : text.indexOf(' ', localWordStart);
+    if (end === -1 || end <= localWordStart) end = text.length;
+    end = Math.min(text.length, end);
 
-    const before = raw.slice(0, start);
-    const word = raw.slice(start, end);
-    const after = raw.slice(end);
+    const before = text.slice(0, localWordStart);
+    const word = text.slice(localWordStart, end);
+    const after = text.slice(end);
 
     return (
       <>
         <span>{before}</span>
-        <mark
+        <span
           className={
             nightAmbiance
-              ? 'bg-sky-400/25 text-sky-200 rounded px-1 py-0.5'
-              : 'bg-[#1B365D]/15 text-[#1B365D] rounded px-1 py-0.5 font-semibold'
+              ? 'text-white font-medium'
+              : 'text-[#1B365D] font-semibold'
           }
         >
           {word}
-        </mark>
+        </span>
         <span>{after}</span>
       </>
     );
@@ -188,103 +244,76 @@ export function AudioListeningScreen({
   ]);
 
   const isAdFormat = controller.audioFormat === 'audiodescription';
-  const isCarFormat = controller.audioFormat === 'story';
 
   const rootSurface = nightAmbiance
     ? isAdFormat
-      ? 'bg-[#0C1915] text-[#EAF5F0]'
-      : isCarFormat
-        ? 'bg-[#0B1220] text-[#F1F5F9]'
-        : 'bg-[#0F131A] text-[#EEF2F7]'
+      ? 'bg-[#07110E] text-[#E6F2EC]'
+      : 'bg-[#060911] text-[#EAEFF7]'
     : isAdFormat
-      ? 'bg-[#EEF5F1] text-[#112621]'
-      : 'bg-[#FBF9F5] text-stone-900';
+      ? 'bg-[#EFF6F2] text-[#112621]'
+      : 'bg-[#FAF8F4] text-stone-900';
 
-  const cardSurface = nightAmbiance
-    ? isAdFormat
-      ? 'bg-[#132620] border-[#224237] text-[#EAF5F0]'
-      : isCarFormat
-        ? 'bg-[#111B2E] border-[#1F3150] text-[#F1F5F9]'
-        : 'bg-[#161C26] border-[#253042] text-[#EEF2F7]'
-    : isAdFormat
-      ? 'bg-white border-[#C4DDD1] text-[#112621]'
-      : 'bg-white border-stone-200 text-stone-900';
+  const ghostBtn = nightAmbiance
+    ? 'text-slate-300/70 hover:text-white hover:bg-white/[0.06]'
+    : 'text-stone-600 hover:text-stone-900 hover:bg-stone-900/[0.05]';
 
-  const secondaryBtn = nightAmbiance
+  const playCircleBtn = nightAmbiance
     ? isAdFormat
-      ? 'border-[#274A3E] bg-[#183129] text-[#E2F2EB] hover:border-emerald-300/60'
-      : isCarFormat
-        ? 'border-[#263B5E] bg-[#16233B] text-[#E2E8F0] hover:border-sky-400/60'
-        : 'border-[#2B374B] bg-[#1D2532] text-[#E2E8F0] hover:border-sky-400/60'
+      ? 'bg-emerald-300 text-stone-950 hover:bg-emerald-200'
+      : 'bg-white text-slate-950 hover:bg-sky-100'
     : isAdFormat
-      ? 'border-[#BDD6CA] bg-white text-[#112621] hover:border-[#145344]'
-      : 'border-stone-200 bg-white text-stone-800 hover:border-[#1B365D]';
-
-  const primaryBtn = nightAmbiance
-    ? isAdFormat
-      ? 'bg-emerald-300 text-stone-950 border-emerald-300 hover:bg-emerald-200'
-      : 'bg-sky-400 text-slate-950 border-sky-400 hover:bg-sky-300'
-    : isAdFormat
-      ? 'bg-[#145344] text-white border-[#145344] hover:bg-[#0F4236]'
-      : 'bg-[#1B365D] text-white border-[#1B365D] hover:bg-[#132744]';
+      ? 'bg-[#145344] text-white hover:bg-[#0F4236]'
+      : 'bg-[#1B365D] text-white hover:bg-[#132744]';
 
   const currentParaDisplay =
     controller.activeParagraphIndex !== null
       ? controller.activeParagraphIndex + 1
-      : controller.isPlaying
-        ? 0
-        : 1;
+      : 1;
 
   return (
     <div
       role="dialog"
       aria-modal="true"
       aria-label={`Écran d’écoute audio : ${title}`}
-      className={`fixed inset-0 z-[70] flex flex-col overflow-hidden transition-colors ${rootSurface}`}
+      className={`fixed inset-0 z-[70] flex flex-col overflow-hidden transition-colors duration-300 ${rootSurface}`}
     >
-      {/* Minimal Top Bar */}
-      <header
-        className={`px-4 sm:px-6 pt-[max(0.75rem,env(safe-area-inset-top))] pb-3 border-b flex items-center justify-between gap-3 shrink-0 ${
-          nightAmbiance ? 'border-[#1F2A3C]' : 'border-stone-200'
-        }`}
-      >
-        <div className="min-w-0 flex-1 space-y-0.5">
-          <h2 className="font-display text-base sm:text-lg font-medium truncate">
+      {/* Borderless Whisper-Quiet Top Bar */}
+      <header className="px-5 sm:px-8 pt-[max(1rem,env(safe-area-inset-top))] pb-2 flex items-center justify-between gap-4 shrink-0">
+        <div className="min-w-0 flex-1">
+          <h2 className="font-display text-base sm:text-lg font-medium truncate opacity-90">
             {title}
           </h2>
-          <p className="text-xs opacity-70 truncate">
+          <p className="text-xs opacity-45 truncate mt-0.5">
             {authorLabel}
             {chapterTitle
               ? ` · ${chapterTitle}`
               : isRoman
                 ? ` · Ch. ${currentChapterNumber}/${totalChapters}`
                 : ''}
-            {wakeLockActive ? '' : ''}
           </p>
         </div>
 
-        <div className="flex items-center gap-1.5 shrink-0">
+        <div className="flex items-center gap-0.5 shrink-0">
           <button
             type="button"
             onClick={() => setShowSetupModal(true)}
             aria-label="Réglages audio"
             title="Réglages audio"
-            className={`min-h-[44px] min-w-[44px] px-3 py-2 rounded-lg border text-xs font-medium inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors ${secondaryBtn}`}
+            className={`min-h-[44px] min-w-[44px] rounded-full inline-flex items-center justify-center transition-colors ${ghostBtn}`}
           >
-            <SlidersHorizontal className="w-4 h-4" />
-            <span className="hidden sm:inline">Réglages</span>
+            <SlidersHorizontal className="w-[18px] h-[18px]" />
           </button>
 
           <button
             type="button"
             onClick={() => setNightAmbiance((prev) => !prev)}
             aria-label={nightAmbiance ? 'Ambiance jour' : 'Ambiance nuit'}
-            className={`min-h-[44px] min-w-[44px] px-2.5 py-2 rounded-lg border inline-flex items-center justify-center transition-colors ${secondaryBtn}`}
+            className={`min-h-[44px] min-w-[44px] rounded-full inline-flex items-center justify-center transition-colors ${ghostBtn}`}
           >
             {nightAmbiance ? (
-              <Sun className="w-4 h-4 text-sky-300" />
+              <Sun className="w-[18px] h-[18px]" />
             ) : (
-              <Moon className="w-4 h-4 text-[#1B365D]" />
+              <Moon className="w-[18px] h-[18px]" />
             )}
           </button>
 
@@ -292,22 +321,25 @@ export function AudioListeningScreen({
             type="button"
             onClick={onClose}
             aria-label="Revenir au texte"
-            className={`min-h-[44px] min-w-[44px] px-3 py-2 rounded-lg border text-xs font-medium inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors ${secondaryBtn}`}
+            className={`min-h-[44px] min-w-[44px] rounded-full inline-flex items-center justify-center transition-colors ${ghostBtn}`}
           >
-            <X className="w-4 h-4" />
-            <span className="hidden sm:inline">Texte</span>
+            <X className="w-5 h-5" />
           </button>
         </div>
       </header>
 
-      {/* Scrollable Center Stage */}
-      <main className="flex-1 overflow-y-auto px-4 sm:px-8 py-5 sm:py-8">
-        <div className="max-w-3xl mx-auto space-y-6">
-          <section
-            aria-label="Animation de la lecture audio"
-            className={`rounded-2xl border p-6 sm:p-8 flex flex-col items-center text-center space-y-5 ${cardSurface}`}
-          >
-            {/* Floating Blue 3D Animation Orb */}
+      {/* Open Minimalist Center Sanctuary */}
+      <main className="flex-1 flex flex-col items-center justify-center px-6 sm:px-10 py-4 overflow-y-auto">
+        <div className="w-full max-w-xl mx-auto flex flex-col items-center text-center space-y-8">
+          {/* Seamless Floating Blue 3D Orb (feathered edge mask removes pale backdrop ring) */}
+          <div className="relative flex items-center justify-center">
+            <div
+              aria-hidden="true"
+              className={`absolute w-64 h-64 sm:w-72 sm:h-72 rounded-full blur-3xl transition-opacity duration-700 pointer-events-none ${
+                nightAmbiance ? 'bg-blue-600/25' : 'bg-blue-500/15'
+              } ${controller.isSpeakingNow ? 'opacity-100' : 'opacity-45'}`}
+            />
+
             <button
               ref={orbWrapperRef}
               type="button"
@@ -317,11 +349,13 @@ export function AudioListeningScreen({
                   ? 'Mettre la lecture audio en pause'
                   : 'Lancer ou reprendre la lecture audio'
               }
-              className={`relative w-44 h-44 sm:w-52 sm:h-52 rounded-full overflow-hidden shrink-0 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 transition-shadow duration-300 ${
-                controller.isSpeakingNow
-                  ? 'shadow-[0_14px_44px_-8px_rgba(56,189,248,0.55)]'
-                  : 'shadow-[0_10px_30px_-10px_rgba(37,99,235,0.35)] opacity-90 hover:opacity-100'
-              }`}
+              style={{
+                maskImage:
+                  'radial-gradient(circle closest-side, #000 68%, rgba(0,0,0,0.6) 85%, transparent 100%)',
+                WebkitMaskImage:
+                  'radial-gradient(circle closest-side, #000 68%, rgba(0,0,0,0.6) 85%, transparent 100%)',
+              }}
+              className="relative z-10 w-52 h-52 sm:w-60 sm:h-60 rounded-full overflow-hidden shrink-0 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/70"
             >
               <video
                 ref={videoRef}
@@ -337,19 +371,34 @@ export function AudioListeningScreen({
                   }
                 }}
                 aria-hidden="true"
-                className="w-full h-full object-cover scale-[1.9] pointer-events-none select-none"
+                className="w-full h-full object-cover scale-[2.12] pointer-events-none select-none"
               />
             </button>
+          </div>
 
-            {controller.isLoadingAudio && (
-              <div className="inline-flex items-center gap-2 text-xs opacity-80">
-                <Loader2 className="w-4 h-4 animate-spin text-sky-400" />
+          {/* Unboxed Calm Caption / Subtle State */}
+          <div className="w-full max-w-md min-h-[4.75rem] flex flex-col items-center justify-center space-y-3">
+            {controller.isLoadingAudio ? (
+              <div className="inline-flex items-center gap-2 text-xs opacity-60">
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
                 <span>Préparation de la voix…</span>
               </div>
+            ) : controller.activeChunkText ? (
+              <p
+                className={`font-display text-lg sm:text-xl leading-relaxed line-clamp-3 transition-opacity duration-300 ${
+                  nightAmbiance ? 'text-slate-300/65' : 'text-stone-600/80'
+                }`}
+              >
+                {highlightedCaption}
+              </p>
+            ) : (
+              <p className="text-xs tracking-wide opacity-45">
+                Toucher l’animation pour écouter
+              </p>
             )}
 
             {controller.voiceError && (
-              <div className="w-full rounded-xl border border-rose-400/40 bg-rose-500/10 px-4 py-2.5 text-xs text-rose-700 dark:text-rose-200 flex items-center justify-between gap-3 text-left">
+              <div className="w-full rounded-xl bg-rose-500/10 px-4 py-2 text-xs text-rose-700 dark:text-rose-200 flex items-center justify-between gap-3 text-left">
                 <div className="flex items-start gap-2 min-w-0">
                   <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
                   <span>{controller.voiceError}</span>
@@ -365,85 +414,52 @@ export function AudioListeningScreen({
                 )}
               </div>
             )}
-
-            {/* Live Spoken Phrase */}
-            {controller.activeChunkText ? (
-              <div
-                className={`w-full rounded-xl border p-4 sm:p-5 text-left ${
-                  nightAmbiance
-                    ? 'bg-[#0E1523] border-[#1E2B42]'
-                    : 'bg-[#FBF9F5] border-stone-200'
-                }`}
-              >
-                <p className="font-display text-lg sm:text-xl leading-relaxed">
-                  {highlightedSpokenChunk}
-                </p>
-              </div>
-            ) : (
-              !controller.isLoadingAudio && (
-                <p className="text-xs opacity-65">
-                  Appuyez sur l’animation ou sur Écouter pour démarrer
-                </p>
-              )
-            )}
-          </section>
+          </div>
         </div>
       </main>
 
-      {/* Car-Friendly Bottom Transport Bar */}
-      <footer
-        className={`px-4 sm:px-8 pt-3 pb-[max(0.85rem,env(safe-area-inset-bottom))] border-t shrink-0 ${
-          nightAmbiance
-            ? 'bg-[#0F1727] border-[#1F2A3C]'
-            : 'bg-white border-stone-200'
-        }`}
-      >
-        <div className="max-w-3xl mx-auto space-y-3">
-          {/* Progress */}
+      {/* Borderless Minimal Bottom Transport */}
+      <footer className="px-6 sm:px-10 pt-2 pb-[max(1.25rem,env(safe-area-inset-bottom))] shrink-0">
+        <div className="max-w-sm mx-auto space-y-4">
+          {/* Hairline Progress */}
           <div className="space-y-1.5">
-            <div className="flex items-center justify-between text-xs opacity-80 tabular-nums">
-              <span>
-                Paragraphe {currentParaDisplay} / {Math.max(1, controller.totalParagraphs)}
-              </span>
-              <span>
-                {controller.progressPercent}% · ~{controller.remainingMinutes} min restantes
-              </span>
-            </div>
             <div
               aria-hidden="true"
-              className={`h-1.5 w-full rounded-full overflow-hidden ${
-                nightAmbiance ? 'bg-[#1E2A40]' : 'bg-stone-200'
+              className={`h-[2px] w-full rounded-full overflow-hidden ${
+                nightAmbiance ? 'bg-white/10' : 'bg-stone-900/10'
               }`}
             >
               <div
                 style={{ width: `${controller.progressPercent}%` }}
                 className={`h-full transition-[width] duration-300 ${
-                  nightAmbiance ? 'bg-sky-400' : 'bg-[#1B365D]'
+                  nightAmbiance
+                    ? isAdFormat
+                      ? 'bg-emerald-300'
+                      : 'bg-sky-400'
+                    : isAdFormat
+                      ? 'bg-[#145344]'
+                      : 'bg-[#1B365D]'
                 }`}
               />
             </div>
+            <div className="flex items-center justify-between text-[11px] opacity-40 tabular-nums">
+              <span>
+                {currentParaDisplay} / {Math.max(1, controller.totalParagraphs)}
+              </span>
+              <span>~{controller.remainingMinutes} min</span>
+            </div>
           </div>
 
-          {/* Primary Car Buttons */}
-          <div className="flex items-center justify-center gap-3 sm:gap-4">
-            <button
-              type="button"
-              onClick={controller.restartWithDescription}
-              aria-label="Reprendre depuis le début"
-              className={`min-h-[52px] min-w-[52px] px-3 rounded-xl border inline-flex items-center justify-center transition-colors ${secondaryBtn}`}
-            >
-              <RotateCcw className="w-5 h-5" />
-            </button>
-
+          {/* Pure 3-Control Transport */}
+          <div className="flex items-center justify-center gap-8">
             <button
               type="button"
               disabled={controller.totalParagraphs === 0}
               onClick={() => controller.stepParagraph(-1)}
               aria-label="Paragraphe précédent"
-              className={`min-h-[56px] flex-1 max-w-[130px] px-3 rounded-xl border text-sm font-medium inline-flex items-center justify-center gap-1.5 disabled:opacity-45 transition-colors ${secondaryBtn}`}
+              className={`min-h-[48px] min-w-[48px] rounded-full inline-flex items-center justify-center disabled:opacity-30 transition-colors ${ghostBtn}`}
             >
               <SkipBack className="w-5 h-5" />
-              <span className="hidden min-[400px]:inline">Précédent</span>
             </button>
 
             <button
@@ -451,21 +467,15 @@ export function AudioListeningScreen({
               onClick={controller.startOrTogglePlay}
               aria-label={
                 controller.isPlaying && !controller.isPaused
-                  ? 'Pause'
+                  ? 'Mettre en pause'
                   : 'Écouter'
               }
-              className={`min-h-[60px] min-w-[116px] sm:min-w-[144px] px-5 rounded-2xl border text-base font-semibold inline-flex items-center justify-center gap-2 shadow-md transition-transform active:scale-95 ${primaryBtn}`}
+              className={`w-14 h-14 rounded-full inline-flex items-center justify-center shadow-lg transition-transform active:scale-95 ${playCircleBtn}`}
             >
               {controller.isPlaying && !controller.isPaused ? (
-                <>
-                  <Pause className="w-5 h-5" />
-                  <span>Pause</span>
-                </>
+                <Pause className="w-6 h-6 fill-current" />
               ) : (
-                <>
-                  <Play className="w-5 h-5 fill-current" />
-                  <span>{controller.isPaused ? 'Reprendre' : 'Écouter'}</span>
-                </>
+                <Play className="w-6 h-6 fill-current translate-x-0.5" />
               )}
             </button>
 
@@ -474,44 +484,34 @@ export function AudioListeningScreen({
               disabled={controller.totalParagraphs === 0}
               onClick={() => controller.stepParagraph(1)}
               aria-label="Paragraphe suivant"
-              className={`min-h-[56px] flex-1 max-w-[130px] px-3 rounded-xl border text-sm font-medium inline-flex items-center justify-center gap-1.5 disabled:opacity-45 transition-colors ${secondaryBtn}`}
+              className={`min-h-[48px] min-w-[48px] rounded-full inline-flex items-center justify-center disabled:opacity-30 transition-colors ${ghostBtn}`}
             >
-              <span className="hidden min-[400px]:inline">Suivant</span>
               <SkipForward className="w-5 h-5" />
             </button>
-
-            {controller.isPlaying && (
-              <button
-                type="button"
-                onClick={controller.stop}
-                aria-label="Arrêter la lecture audio"
-                className={`min-h-[52px] min-w-[52px] px-3 rounded-xl border inline-flex items-center justify-center transition-colors ${secondaryBtn}`}
-              >
-                <Square className="w-4 h-4 fill-current" />
-              </button>
-            )}
           </div>
 
-          {/* Multi-Chapter Quick Navigation */}
+          {/* Quiet Multi-Chapter Switcher (Only when Roman > 1 chapter) */}
           {isRoman && totalChapters > 1 && (
-            <div className="flex items-center justify-between gap-2 pt-1">
+            <div className="flex items-center justify-center gap-6 pt-0.5">
               <button
                 type="button"
                 disabled={currentChapterNumber <= 1}
                 onClick={onPrevChapter}
-                className={`min-h-[44px] flex-1 px-3 rounded-xl border text-xs font-medium inline-flex items-center justify-center gap-1.5 disabled:opacity-40 transition-colors ${secondaryBtn}`}
+                aria-label="Chapitre précédent"
+                className="min-h-[36px] px-2 text-[11px] opacity-50 hover:opacity-90 disabled:opacity-20 inline-flex items-center gap-1 transition-opacity"
               >
-                <ChevronLeft className="w-4 h-4" />
-                <span>Chapitre précédent</span>
+                <ChevronLeft className="w-3.5 h-3.5" />
+                <span>Ch. préc.</span>
               </button>
               <button
                 type="button"
                 disabled={currentChapterNumber >= totalChapters}
                 onClick={onNextChapter}
-                className={`min-h-[44px] flex-1 px-3 rounded-xl border text-xs font-medium inline-flex items-center justify-center gap-1.5 disabled:opacity-40 transition-colors ${secondaryBtn}`}
+                aria-label="Chapitre suivant"
+                className="min-h-[36px] px-2 text-[11px] opacity-50 hover:opacity-90 disabled:opacity-20 inline-flex items-center gap-1 transition-opacity"
               >
-                <span>Chapitre suivant</span>
-                <ChevronRight className="w-4 h-4" />
+                <span>Ch. suiv.</span>
+                <ChevronRight className="w-3.5 h-3.5" />
               </button>
             </div>
           )}
