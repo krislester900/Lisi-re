@@ -44,6 +44,7 @@ import { LisiereLogo } from './components/LisiereLogo';
 import { MatureContentBadge } from './components/MatureContentBadge';
 import { MembersDirectoryView } from './components/MembersDirectoryView';
 import {
+  AppUpdateToast,
   MobileAppModal,
   OfflineIndicator,
   PWAInstallButton,
@@ -2905,6 +2906,7 @@ function SalonApp({ introActive }: { introActive: boolean }) {
         }}
       />
 
+      <AppUpdateToast />
       <OfflineIndicator />
       {appThemeAudio.renderPlayer()}
     </div>

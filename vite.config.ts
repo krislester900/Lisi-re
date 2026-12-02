@@ -6,7 +6,15 @@ import {defineConfig} from 'vite';
 import {VitePWA} from 'vite-plugin-pwa';
 
 export default defineConfig(() => {
+  const buildId =
+    process.env.LISIERE_BUILD_ID ||
+    new Date().toISOString().replace(/[-:.TZ]/g, '').slice(0, 14);
+  const builtAt = new Date().toISOString();
+
   return {
+    define: {
+      __LISIERE_BUILD_ID__: JSON.stringify(buildId),
+    },
     plugins: [
       react(),
       tailwindcss(),
@@ -25,8 +33,8 @@ export default defineConfig(() => {
           short_name: 'Lisière',
           description:
             'Partagez vos récits personnels, romans et confessions sur Lisière, laissez des commentaires et tissez des échanges humains durables.',
-          theme_color: '#FBF9F5',
-          background_color: '#FBF9F5',
+          theme_color: '#FAF8F5',
+          background_color: '#FAF8F5',
           display: 'standalone',
           orientation: 'portrait-primary',
           lang: 'fr',
@@ -54,9 +62,12 @@ export default defineConfig(() => {
           ],
         },
         workbox: {
+          cleanupOutdatedCaches: true,
+          skipWaiting: true,
+          clientsClaim: true,
           maximumFileSizeToCacheInBytes: 10 * 1024 * 1024,
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
-          navigateFallbackDenylist: [/^\/api\//, /^\/auth\//, /^\/__\//],
+          navigateFallbackDenylist: [/^\/api\//, /^\/auth\//, /^\/__\//, /^\/version\.json$/],
           runtimeCaching: [
             {
               urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
@@ -93,6 +104,27 @@ export default defineConfig(() => {
           type: 'module',
         },
       }),
+      {
+        name: 'emit-version-manifest',
+        configureServer(server) {
+          server.middlewares.use('/version.json', (_req, res) => {
+            res.setHeader('Content-Type', 'application/json; charset=utf-8');
+            res.setHeader('Cache-Control', 'no-store');
+            res.end(JSON.stringify({ version: 'dev', builtAt }));
+          });
+        },
+        closeBundle(error?: Error): void {
+          if (error) return;
+          const distDir = path.resolve(import.meta.dirname, 'dist');
+          if (fs.existsSync(distDir)) {
+            fs.writeFileSync(
+              path.join(distDir, 'version.json'),
+              JSON.stringify({ version: buildId, builtAt }),
+              'utf8'
+            );
+          }
+        },
+      },
       // Copies src/assets into dist/ so root-relative URLs like
       // "/src/assets/images/..." (e.g. generate_image output) still resolve
       // in production builds. Do not remove.

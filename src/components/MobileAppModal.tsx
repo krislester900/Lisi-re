@@ -10,6 +10,7 @@ import {
   Film,
   FolderGit2,
   Loader2,
+  RefreshCw,
   Settings2,
   Share2,
   ShieldCheck,
@@ -17,10 +18,12 @@ import {
   Trash2,
   WifiOff,
   Workflow,
+  X,
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { useOnlineStatus } from '../hooks/useOnlineStatus';
 import { usePWAInstall } from '../hooks/usePWAInstall';
+import { useAppUpdater } from '../lib/appUpdater';
 import { isModerationAdminEmail } from '../lib/moderationLabels';
 import { AppModal } from './AppModal';
 import { AuthDiagnosticsPanel } from './AuthDiagnosticsPanel';
@@ -51,6 +54,49 @@ export function OfflineIndicator() {
   );
 }
 
+export function AppUpdateToast() {
+  const { status, hasUpdate, applyUpdate } = useAppUpdater();
+  const [dismissed, setDismissed] = useState(false);
+
+  if (!hasUpdate || dismissed) return null;
+
+  const isApplying = status === 'updating';
+
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      className="fixed bottom-[76px] lg:bottom-5 right-4 z-50 max-w-xs rounded-2xl border border-stone-200/85 dark:border-white/[0.1] bg-[#FAF8F5]/95 dark:bg-[#10131C]/95 backdrop-blur-xl px-4 py-3 shadow-lg flex items-center gap-3"
+    >
+      <div className="min-w-0 flex-1">
+        <p className="text-xs font-semibold text-stone-950 dark:text-white">
+          Mise à jour disponible
+        </p>
+        <p className="text-[11px] text-stone-500 dark:text-slate-400 leading-snug mt-0.5">
+          Une version plus récente est prête.
+        </p>
+      </div>
+      <button
+        type="button"
+        disabled={isApplying}
+        onClick={() => void applyUpdate()}
+        className="shrink-0 min-h-[32px] px-3 py-1.5 rounded-full bg-stone-950 dark:bg-white text-white dark:text-stone-950 text-xs font-medium hover:opacity-90 transition-opacity disabled:opacity-60 inline-flex items-center gap-1.5"
+      >
+        <RefreshCw className={`w-3 h-3 ${isApplying ? 'animate-spin' : ''}`} />
+        <span>{isApplying ? 'Application…' : 'Actualiser'}</span>
+      </button>
+      <button
+        type="button"
+        onClick={() => setDismissed(true)}
+        aria-label="Masquer la notification de mise à jour"
+        className="shrink-0 w-7 h-7 rounded-full text-stone-400 hover:text-stone-700 dark:hover:text-slate-200 inline-flex items-center justify-center transition-colors"
+      >
+        <X className="w-3.5 h-3.5" />
+      </button>
+    </div>
+  );
+}
+
 interface PWAInstallButtonProps {
   onOpenMobileGuide: () => void;
   variant?: 'header' | 'sidebar' | 'footer';
@@ -60,18 +106,36 @@ export function PWAInstallButton({
   onOpenMobileGuide,
   variant = 'header',
 }: PWAInstallButtonProps) {
-  const { isInstallable, isInstalled, isIOS, isInIframe, install } = usePWAInstall();
+  const { isInstallable, isInstalled, isNativeApp, isIOS, isInIframe, install } = usePWAInstall();
+  const { hasUpdate, isChecking, applyUpdate } = useAppUpdater();
+
+  const installedOrNative = isInstalled || isNativeApp;
 
   const handleClick = async () => {
-    if (isInstallable && !isInIframe) {
+    if (installedOrNative && hasUpdate) {
+      await applyUpdate();
+      return;
+    }
+    if (!installedOrNative && isInstallable && !isInIframe) {
       const accepted = await install();
       if (accepted) return;
     }
     onOpenMobileGuide();
   };
 
-  if (isInstalled && variant === 'header') {
-    return null;
+  if (installedOrNative && variant === 'header') {
+    if (!hasUpdate) return null;
+    return (
+      <button
+        type="button"
+        onClick={() => void applyUpdate()}
+        title="Appliquer la mise à jour disponible"
+        className="min-h-[36px] px-3 py-1.5 text-xs font-medium rounded-full bg-stone-950 dark:bg-white text-white dark:text-stone-950 hover:opacity-90 transition-opacity whitespace-nowrap shrink-0 inline-flex items-center gap-1.5"
+      >
+        <RefreshCw className="w-3.5 h-3.5 shrink-0" />
+        <span>Mettre à jour</span>
+      </button>
+    );
   }
 
   if (variant === 'footer') {
@@ -81,10 +145,16 @@ export function PWAInstallButton({
         onClick={() => void handleClick()}
         className="text-stone-500 dark:text-slate-400 hover:text-stone-900 dark:hover:text-white transition-colors inline-flex items-center gap-1.5 font-medium"
       >
-        <Smartphone className="w-3.5 h-3.5" />
+        {hasUpdate ? (
+          <RefreshCw className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+        ) : (
+          <Smartphone className="w-3.5 h-3.5" />
+        )}
         <span>
-          {isInstalled
-            ? 'Application mobile active'
+          {installedOrNative
+            ? hasUpdate
+              ? 'Mise à jour prête'
+              : 'Application à jour'
             : isInstallable && !isInIframe
               ? 'Installer la version mobile'
               : 'Version mobile'}
@@ -101,16 +171,32 @@ export function PWAInstallButton({
         className="w-full min-h-[36px] px-2.5 py-2 rounded-xl border border-stone-200/75 dark:border-white/[0.08] bg-white/80 dark:bg-white/[0.04] text-xs font-medium text-stone-800 dark:text-slate-200 hover:border-stone-400 dark:hover:border-white/20 transition-colors flex items-center justify-between gap-2"
       >
         <span className="inline-flex items-center gap-2 min-w-0">
-          <Smartphone className="w-3.5 h-3.5 shrink-0" />
+          {installedOrNative ? (
+            <RefreshCw
+              className={`w-3.5 h-3.5 shrink-0 ${
+                isChecking
+                  ? 'animate-spin text-stone-500 dark:text-slate-400'
+                  : hasUpdate
+                    ? 'text-emerald-600 dark:text-emerald-400'
+                    : 'text-stone-500 dark:text-slate-400'
+              }`}
+            />
+          ) : (
+            <Smartphone className="w-3.5 h-3.5 shrink-0" />
+          )}
           <span className="truncate">
-            {isInstalled
-              ? 'App mobile installée'
+            {installedOrNative
+              ? hasUpdate
+                ? 'Mise à jour prête'
+                : isChecking
+                  ? 'Vérification…'
+                  : 'App à jour'
               : isInstallable && !isInIframe
                 ? 'Installer sur mobile'
                 : 'Version mobile'}
           </span>
         </span>
-        {!isInstalled && <Download className="w-3.5 h-3.5 shrink-0 opacity-75" />}
+        {!installedOrNative && <Download className="w-3.5 h-3.5 shrink-0 opacity-75" />}
       </button>
     );
   }
@@ -153,7 +239,17 @@ export function MobileAppModal({
   initialShowDiagnostics = false,
 }: MobileAppModalProps) {
   const { user, profile, authReady } = useAuth();
-  const { isInstallable, isInstalled, isIOS, isAndroid, isInIframe, install } = usePWAInstall();
+  const { isInstallable, isInstalled, isNativeApp, isIOS, isAndroid, isInIframe, install } =
+    usePWAInstall();
+  const {
+    status: updateStatus,
+    hasUpdate,
+    isChecking: isCheckingUpdate,
+    lastCheckedAt,
+    checkForUpdates,
+    applyUpdate,
+  } = useAppUpdater();
+  const installedOrNative = isInstalled || isNativeApp;
   const [copied, setCopied] = useState(false);
   const [shareFeedback, setShareFeedback] = useState<string | null>(null);
 
@@ -394,17 +490,129 @@ Vos retours et premières histoires sont les bienvenus !
       subtitle="APK Android via GitHub & application web installable"
     >
       <div className="space-y-5">
+          {/* Automatic updates & installed state (prevents install/update conflict) */}
+          <div className="p-4 rounded-2xl bg-white dark:bg-[#10131C] border border-stone-200/80 dark:border-white/[0.08] space-y-3">
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-start gap-2.5 min-w-0">
+                <RefreshCw
+                  className={`w-4 h-4 shrink-0 mt-0.5 ${
+                    isCheckingUpdate
+                      ? 'animate-spin text-stone-600 dark:text-slate-300'
+                      : hasUpdate
+                        ? 'text-emerald-600 dark:text-emerald-400'
+                        : 'text-stone-700 dark:text-slate-300'
+                  }`}
+                />
+                <div className="min-w-0">
+                  <p className="text-sm font-semibold text-stone-950 dark:text-white">
+                    {installedOrNative
+                      ? isNativeApp
+                        ? 'Application Android active'
+                        : 'Application déjà installée — Mises à jour auto'
+                      : 'Mises à jour automatiques'}
+                  </p>
+                  <p className="text-xs text-stone-600 dark:text-slate-400 leading-relaxed mt-0.5">
+                    {isNativeApp
+                      ? 'Vous utilisez la version Android. Pour les nouveautés automatiques sans réinstaller, la version web installable (PWA) se met à jour toute seule.'
+                      : 'Lisière recherche et applique les nouvelles versions automatiquement en arrière-plan, sans jamais avoir à réinstaller l’application.'}
+                  </p>
+                </div>
+              </div>
+              {hasUpdate ? (
+                <button
+                  type="button"
+                  disabled={updateStatus === 'updating'}
+                  onClick={() => void applyUpdate()}
+                  className="shrink-0 min-h-[34px] px-3.5 py-1.5 rounded-full bg-stone-950 dark:bg-white text-white dark:text-stone-950 text-xs font-medium hover:opacity-90 transition-opacity disabled:opacity-60 inline-flex items-center gap-1.5"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${updateStatus === 'updating' ? 'animate-spin' : ''}`} />
+                  <span>{updateStatus === 'updating' ? 'Application…' : 'Appliquer'}</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  disabled={isCheckingUpdate}
+                  onClick={() => void checkForUpdates()}
+                  className="shrink-0 min-h-[34px] px-3 py-1.5 rounded-full border border-stone-200 dark:border-white/[0.1] bg-[#FAF8F5] dark:bg-white/[0.04] text-xs font-medium text-stone-800 dark:text-slate-200 hover:border-stone-400 dark:hover:border-white/25 transition-colors disabled:opacity-60 inline-flex items-center gap-1.5"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${isCheckingUpdate ? 'animate-spin' : ''}`} />
+                  <span>{isCheckingUpdate ? 'Vérification…' : 'Vérifier'}</span>
+                </button>
+              )}
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-stone-500 dark:text-slate-400 pt-1 border-t border-stone-200/60 dark:border-white/[0.06]">
+              <span>
+                État :{' '}
+                <strong className="font-medium text-stone-800 dark:text-slate-200">
+                  {hasUpdate
+                    ? 'Nouvelle version prête'
+                    : updateStatus === 'checking' || updateStatus === 'downloading'
+                      ? 'Recherche en cours…'
+                      : 'À jour'}
+                </strong>
+              </span>
+              {lastCheckedAt && (
+                <span>
+                  Dernier contrôle :{' '}
+                  {new Date(lastCheckedAt).toLocaleTimeString('fr-FR', {
+                    hour: '2-digit',
+                    minute: '2-digit',
+                  })}
+                </span>
+              )}
+            </div>
+          </div>
+
+          {!installedOrNative && isInIframe ? (
+            <div className="p-4 rounded-2xl bg-amber-50/80 dark:bg-sky-950/35 border border-amber-200 dark:border-sky-800/60 space-y-3">
+              <div className="flex items-start gap-2.5">
+                <AlertCircle className="w-4 h-4 text-amber-700 dark:text-sky-400 shrink-0 mt-0.5" />
+                <div className="space-y-1 text-xs text-amber-950 dark:text-sky-100 leading-relaxed">
+                  <p className="font-semibold">
+                    Installation rapide sur iPhone / navigateur (hors aperçu) :
+                  </p>
+                  <p>
+                    Les navigateurs bloquent l’ajout à l’écran d’accueil dans un cadre d’aperçu intégré. Ouvrez l’adresse directement dans Chrome (Android) ou Safari (iPhone).
+                  </p>
+                </div>
+              </div>
+              <a
+                href={mobileUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="w-full min-h-[40px] px-4 py-2 rounded-full border border-stone-900 dark:border-white/25 text-stone-900 dark:text-white bg-white dark:bg-white/[0.06] text-xs font-medium hover:opacity-90 inline-flex items-center justify-center gap-2 transition-opacity"
+              >
+                <ExternalLink className="w-4 h-4" />
+                <span>Ouvrir la version web mobile</span>
+              </a>
+            </div>
+          ) : !installedOrNative && isInstallable ? (
+            <div className="p-4 rounded-2xl bg-stone-50 dark:bg-[#10131C] border border-stone-200/80 dark:border-white/[0.08] space-y-3">
+              <p className="text-xs text-stone-700 dark:text-slate-300 leading-relaxed">
+                Installez Lisière une seule fois sur votre écran d’accueil : elle fonctionnera en plein écran et recevra ensuite toutes les mises à jour automatiquement.
+              </p>
+              <button
+                type="button"
+                onClick={() => void install()}
+                className="w-full min-h-[42px] px-4 py-2 rounded-full bg-stone-950 dark:bg-white text-white dark:text-stone-950 text-sm font-medium hover:opacity-90 inline-flex items-center justify-center gap-2 transition-opacity"
+              >
+                <Download className="w-4 h-4" />
+                <span>Installer sur l’écran d’accueil</span>
+              </button>
+            </div>
+          ) : null}
+
           {/* Android APK via GitHub Actions / GitHub Releases */}
-          <div className="p-4 rounded-lg bg-white dark:bg-stone-900 border border-[#CBD6E6] dark:border-stone-700 space-y-3">
+          <div className="p-4 rounded-2xl bg-white dark:bg-[#10131C] border border-stone-200/80 dark:border-white/[0.08] space-y-3">
             <div className="flex items-start justify-between gap-2">
               <div className="flex items-start gap-2.5 min-w-0">
-                <FolderGit2 className="w-4 h-4 text-[#1B365D] dark:text-sky-300 shrink-0 mt-0.5" />
+                <FolderGit2 className="w-4 h-4 text-stone-700 dark:text-slate-300 shrink-0 mt-0.5" />
                 <div className="min-w-0">
-                  <p className="text-sm font-semibold text-stone-900 dark:text-stone-100">
-                    Application Android (.APK) via GitHub
+                  <p className="text-sm font-semibold text-stone-950 dark:text-white">
+                    Paquet Android autonome (.APK)
                   </p>
-                  <p className="text-xs text-stone-600 dark:text-stone-400 leading-relaxed mt-0.5">
-                    Compilée automatiquement par GitHub Actions à chaque mise à jour du dépôt.
+                  <p className="text-xs text-stone-600 dark:text-slate-400 leading-relaxed mt-0.5">
+                    Optionnel : si vous utilisez déjà la version installée depuis le navigateur, inutile de télécharger l’APK (vos mises à jour sont automatiques).
                   </p>
                 </div>
               </div>
@@ -613,52 +821,6 @@ Vos retours et premières histoires sont les bienvenus !
               )}
             </div>
           )}
-
-          {isInstalled ? (
-            <div className="p-3.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 text-xs text-emerald-950 dark:text-emerald-100 flex items-center gap-2">
-              <Check className="w-4 h-4 text-emerald-700 dark:text-emerald-400 shrink-0" />
-              <span>
-                Vous utilisez actuellement Lisière en mode application mobile autonome.
-              </span>
-            </div>
-          ) : isInIframe ? (
-            <div className="p-4 rounded-lg bg-amber-50 dark:bg-sky-950/40 border border-amber-200 dark:border-sky-800 space-y-3">
-              <div className="flex items-start gap-2.5">
-                <AlertCircle className="w-4 h-4 text-amber-700 dark:text-sky-400 shrink-0 mt-0.5" />
-                <div className="space-y-1 text-xs text-amber-950 dark:text-sky-100 leading-relaxed">
-                  <p className="font-semibold">
-                    Installation rapide sur iPhone / navigateur (hors aperçu) :
-                  </p>
-                  <p>
-                    Les navigateurs bloquent l’ajout à l’écran d’accueil dans un cadre d’aperçu intégré. Ouvrez l’adresse directement dans Chrome (Android) ou Safari (iPhone).
-                  </p>
-                </div>
-              </div>
-              <a
-                href={mobileUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="w-full min-h-[42px] px-4 py-2 rounded-md border border-[#1B365D] dark:border-sky-500 text-[#1B365D] dark:text-sky-300 bg-white dark:bg-stone-900 text-sm font-medium hover:bg-[#F3F6FA] dark:hover:bg-stone-800 inline-flex items-center justify-center gap-2 transition-colors"
-              >
-                <ExternalLink className="w-4 h-4" />
-                <span>Ouvrir la version web mobile</span>
-              </a>
-            </div>
-          ) : isInstallable ? (
-            <div className="p-4 rounded-lg bg-[#F3F6FA] dark:bg-stone-900 border border-[#CBD6E6] dark:border-stone-700 space-y-3">
-              <p className="text-xs text-stone-700 dark:text-stone-300 leading-relaxed">
-                Installez directement Lisière sur l’écran d’accueil de votre téléphone pour une lecture plein écran, rapide et avec barre de navigation mobile dédiée.
-              </p>
-              <button
-                type="button"
-                onClick={() => void install()}
-                className="w-full min-h-[42px] px-4 py-2 rounded-md border border-[#1B365D] dark:border-sky-500 text-[#1B365D] dark:text-sky-300 bg-white dark:bg-stone-950 text-sm font-medium hover:bg-[#F3F6FA] dark:hover:bg-stone-800 inline-flex items-center justify-center gap-2 transition-colors"
-              >
-                <Download className="w-4 h-4" />
-                <span>Installer sur l’écran d’accueil (PWA)</span>
-              </button>
-            </div>
-          ) : null}
 
           {/* Direct mobile link sharing */}
           <div className="bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 rounded-lg p-4 space-y-3">

@@ -13,6 +13,10 @@
       "/robots.txt",
       "/sitemap.xml",
       "/google*.html",
+      "/sw.js",
+      "/registerSW.js",
+      "/manifest.webmanifest",
+      "/version.json",
       "/"
     ]
   }

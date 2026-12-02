@@ -1159,21 +1159,47 @@ export async function handleWorkerRequest(request: Request, env: WorkerEnv): Pro
 
   if (env.ASSETS) {
     const assetResponse = await env.ASSETS.fetch(request);
+    const isSwOrVersionAsset =
+      pathname === '/sw.js' ||
+      pathname === '/registerSW.js' ||
+      pathname === '/version.json';
+    const isManifestAsset = pathname === '/manifest.webmanifest';
+    const isHtmlAsset = (assetResponse.headers.get('content-type') || '').includes('text/html');
+
+    const applyAssetCacheHeader = (resp: Response): Response => {
+      if (!isSwOrVersionAsset && !isManifestAsset && !isHtmlAsset) {
+        return resp;
+      }
+      const headers = new Headers(resp.headers);
+      headers.set(
+        'Cache-Control',
+        isSwOrVersionAsset
+          ? 'no-cache, no-store, must-revalidate'
+          : 'no-cache, must-revalidate'
+      );
+      return new Response(resp.body, {
+        status: resp.status,
+        statusText: resp.statusText,
+        headers,
+      });
+    };
+
     const verificationToken = normalizeGoogleSiteVerificationToken(env.GOOGLE_SITE_VERIFICATION);
     if (
       verificationToken &&
       pathname === '/' &&
       assetResponse.ok &&
-      (assetResponse.headers.get('content-type') || '').includes('text/html')
+      isHtmlAsset
     ) {
       const html = await assetResponse.text();
+      const headers = new Headers(assetResponse.headers);
+      headers.delete('content-length');
+      headers.set('Cache-Control', 'no-cache, must-revalidate');
       if (!html.includes('name="google-site-verification"')) {
         const injected = html.replace(
           '</head>',
           `    <meta name="google-site-verification" content="${verificationToken}" />\n  </head>`
         );
-        const headers = new Headers(assetResponse.headers);
-        headers.delete('content-length');
         return new Response(injected, {
           status: assetResponse.status,
           headers,
@@ -1181,10 +1207,10 @@ export async function handleWorkerRequest(request: Request, env: WorkerEnv): Pro
       }
       return new Response(html, {
         status: assetResponse.status,
-        headers: assetResponse.headers,
+        headers,
       });
     }
-    return assetResponse;
+    return applyAssetCacheHeader(assetResponse);
   }
   return new Response('Ressource introuvable.', { status: 404 });
 }
