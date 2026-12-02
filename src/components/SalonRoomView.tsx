@@ -561,21 +561,21 @@ export function SalonRoomView({
         </section>
       )}
 
-      {/* Clean 3-Tab Room Switcher: Stories | Chat | Repères & Pistes (or FAQ Guide) */}
+      {/* Clean Tab Room Switcher */}
       <div
         role="tablist"
         aria-label={`Espaces de ${salon.salonName}`}
-        className="flex items-center gap-1.5 p-1 bg-stone-100 dark:bg-stone-900 rounded-md overflow-x-auto w-full sm:w-fit"
+        className="flex items-center gap-1 p-1 bg-stone-200/60 dark:bg-white/[0.04] rounded-full overflow-x-auto w-full sm:w-fit"
       >
         <button
           type="button"
           role="tab"
           aria-selected={roomSection === 'stories'}
           onClick={() => setRoomSection('stories')}
-          className={`min-h-[38px] px-3.5 py-1.5 text-xs font-medium rounded transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
+          className={`min-h-[36px] px-3.5 py-1.5 text-xs font-medium rounded-full transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
             roomSection === 'stories'
-              ? 'bg-white dark:bg-stone-800 text-stone-900 dark:text-stone-100 shadow-sm'
-              : 'text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-100'
+              ? 'bg-white dark:bg-white text-stone-950 shadow-xs'
+              : 'text-stone-600 dark:text-slate-400 hover:text-stone-950 dark:hover:text-white'
           }`}
         >
           <BookOpen className="w-3.5 h-3.5" />
@@ -587,10 +587,10 @@ export function SalonRoomView({
           role="tab"
           aria-selected={roomSection === 'threads'}
           onClick={() => setRoomSection('threads')}
-          className={`min-h-[38px] px-3.5 py-1.5 text-xs font-medium rounded transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
+          className={`min-h-[36px] px-3.5 py-1.5 text-xs font-medium rounded-full transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
             roomSection === 'threads'
-              ? 'bg-white dark:bg-stone-800 text-stone-900 dark:text-stone-100 shadow-sm'
-              : 'text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-100'
+              ? 'bg-white dark:bg-white text-stone-950 shadow-xs'
+              : 'text-stone-600 dark:text-slate-400 hover:text-stone-950 dark:hover:text-white'
           }`}
         >
           <MessagesSquare className="w-3.5 h-3.5" />
@@ -602,10 +602,10 @@ export function SalonRoomView({
           role="tab"
           aria-selected={roomSection === 'chat'}
           onClick={() => setRoomSection('chat')}
-          className={`min-h-[38px] px-3.5 py-1.5 text-xs font-medium rounded transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
+          className={`min-h-[36px] px-3.5 py-1.5 text-xs font-medium rounded-full transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
             roomSection === 'chat'
-              ? 'bg-white dark:bg-stone-800 text-stone-900 dark:text-stone-100 shadow-sm'
-              : 'text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-100'
+              ? 'bg-white dark:bg-white text-stone-950 shadow-xs'
+              : 'text-stone-600 dark:text-slate-400 hover:text-stone-950 dark:hover:text-white'
           }`}
         >
           <MessageSquare className="w-3.5 h-3.5" />
@@ -617,10 +617,10 @@ export function SalonRoomView({
           role="tab"
           aria-selected={roomSection === 'guide'}
           onClick={() => setRoomSection('guide')}
-          className={`min-h-[38px] px-3.5 py-1.5 text-xs font-medium rounded transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
+          className={`min-h-[36px] px-3.5 py-1.5 text-xs font-medium rounded-full transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
             roomSection === 'guide'
-              ? 'bg-white dark:bg-stone-800 text-stone-900 dark:text-stone-100 shadow-sm'
-              : 'text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-100'
+              ? 'bg-white dark:bg-white text-stone-950 shadow-xs'
+              : 'text-stone-600 dark:text-slate-400 hover:text-stone-950 dark:hover:text-white'
           }`}
         >
           {salonId === 'faq' ? (
@@ -735,7 +735,7 @@ export function SalonRoomView({
             ) : (
               <div className="space-y-6">
                 {leadStory && (
-                  <article className="bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 rounded-lg p-5 sm:p-8 grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
+                  <article className="bg-white/95 dark:bg-[#10131C]/95 border border-stone-200/75 dark:border-white/[0.07] rounded-2xl p-6 sm:p-8 grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
                     <div className="lg:col-span-8 space-y-3.5">
                       <div className="flex flex-wrap items-center gap-2 text-xs text-stone-500 dark:text-stone-400">
                         <StoryFormatKicker story={leadStory} showDetails={true} uppercase={true} />
@@ -877,8 +877,7 @@ export function SalonRoomView({
                           <button
                             type="button"
                             onClick={() => onReadStory(leadStory)}
-                            style={{ backgroundColor: salon.palette.accent }}
-                            className="flex-1 min-h-[40px] px-4 py-2 text-sm font-medium text-white rounded-md hover:opacity-90 transition-[opacity,transform] duration-150 ease-out active:scale-[0.97] inline-flex items-center justify-center gap-2 whitespace-nowrap"
+                            className="flex-1 min-h-[42px] px-4 py-2 text-sm font-medium text-white dark:text-stone-950 bg-stone-900 dark:bg-white rounded-full hover:opacity-90 transition-[opacity,transform] duration-150 ease-out active:scale-[0.97] inline-flex items-center justify-center gap-2 whitespace-nowrap"
                           >
                             <span>Lire le récit</span>
                             <ArrowRight className="w-4 h-4" />
@@ -894,10 +893,10 @@ export function SalonRoomView({
                                   : 'Enregistrer pour lire plus tard'
                               }
                               aria-label="Enregistrer pour lire plus tard"
-                              className={`min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-md border transition-colors shrink-0 ${
+                              className={`min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-full transition-colors shrink-0 ${
                                 bookmarkedStoryIds?.has(leadStory.storyId)
-                                  ? 'border-[#1B365D] dark:border-sky-400 bg-[#F3F6FA] dark:bg-stone-800 text-[#1B365D] dark:text-sky-300'
-                                  : 'border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-800 text-stone-600 dark:text-stone-300 hover:border-stone-400'
+                                  ? 'bg-stone-900/[0.08] dark:bg-white/[0.12] text-stone-950 dark:text-white'
+                                  : 'text-stone-400 dark:text-slate-400 hover:text-stone-950 dark:hover:text-white hover:bg-stone-900/[0.05] dark:hover:bg-white/[0.07]'
                               }`}
                             >
                               <Bookmark
@@ -918,10 +917,10 @@ export function SalonRoomView({
                                   : 'Repartager sur mon compte'
                               }
                               aria-label="Repartager"
-                              className={`min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-md border transition-colors shrink-0 ${
+                              className={`min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-full transition-colors shrink-0 ${
                                 repostedStoryIds?.has(leadStory.storyId)
-                                  ? 'border-[#1B365D] dark:border-sky-400 bg-[#F3F6FA] dark:bg-stone-800 text-[#1B365D] dark:text-sky-300'
-                                  : 'border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-800 text-stone-600 dark:text-stone-300 hover:border-stone-400'
+                                  ? 'bg-stone-900/[0.08] dark:bg-white/[0.12] text-stone-950 dark:text-white'
+                                  : 'text-stone-400 dark:text-slate-400 hover:text-stone-950 dark:hover:text-white hover:bg-stone-900/[0.05] dark:hover:bg-white/[0.07]'
                               }`}
                             >
                               <Repeat2 className="w-4 h-4" />
@@ -936,7 +935,7 @@ export function SalonRoomView({
                                 onClick={() => onShareStory(leadStory)}
                                 title="Partager ce récit"
                                 aria-label={`Partager ${leadStory.title}`}
-                                className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-800 text-stone-600 dark:text-stone-300 hover:border-[#1B365D] hover:text-[#1B365D] dark:hover:text-sky-300 transition-colors shrink-0"
+                                className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-full text-stone-400 dark:text-slate-400 hover:text-stone-950 dark:hover:text-white hover:bg-stone-900/[0.05] dark:hover:bg-white/[0.07] transition-colors shrink-0"
                               >
                                 <Share2 className="w-4 h-4" />
                               </button>
@@ -952,7 +951,7 @@ export function SalonRoomView({
                     {secondaryStories.map((story) => (
                       <article
                         key={story.storyId}
-                        className="bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 rounded-lg p-5 sm:p-6 flex flex-col justify-between space-y-4"
+                        className="bg-white/95 dark:bg-[#10131C]/95 border border-stone-200/75 dark:border-white/[0.07] rounded-2xl p-6 flex flex-col justify-between space-y-4 transition-colors hover:border-stone-300/90 dark:hover:border-white/[0.14]"
                       >
                         <div className="space-y-2.5">
                           <div className="flex flex-wrap items-center gap-2 text-xs text-stone-500 dark:text-stone-400">
@@ -1047,8 +1046,8 @@ export function SalonRoomView({
                           )}
                         </div>
 
-                        <div className="pt-3.5 border-t border-stone-100 dark:border-stone-800 flex items-center justify-between gap-2">
-                          <div className="flex items-center gap-3.5 text-xs text-stone-500 dark:text-stone-400 tabular-nums">
+                        <div className="pt-3.5 border-t border-stone-200/60 dark:border-white/[0.06] flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex items-center gap-3.5 text-xs text-stone-500 dark:text-slate-400 tabular-nums">
                             <span className="inline-flex items-center gap-1" title="Vues">
                               <Eye className="w-3.5 h-3.5" />
                               {story.viewCount ?? 0}
@@ -1063,7 +1062,7 @@ export function SalonRoomView({
                             </span>
                           </div>
 
-                          <div className="flex items-center gap-1">
+                          <div className="flex items-center gap-0.5 shrink-0">
                             {onToggleBookmark && (
                               <button
                                 type="button"
@@ -1074,10 +1073,10 @@ export function SalonRoomView({
                                     : 'Enregistrer pour lire plus tard'
                                 }
                                 aria-label="Enregistrer pour lire plus tard"
-                                className={`min-h-[32px] min-w-[32px] inline-flex items-center justify-center rounded border transition-colors ${
+                                className={`min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-full transition-colors ${
                                   bookmarkedStoryIds?.has(story.storyId)
-                                    ? 'border-[#1B365D] dark:border-sky-400 bg-[#F3F6FA] dark:bg-stone-800 text-[#1B365D] dark:text-sky-300'
-                                    : 'border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-800 text-stone-500 dark:text-stone-300 hover:border-stone-400 hover:text-stone-800'
+                                    ? 'bg-stone-900/[0.08] dark:bg-white/[0.12] text-stone-950 dark:text-white'
+                                    : 'text-stone-400 dark:text-slate-400 hover:text-stone-950 dark:hover:text-white hover:bg-stone-900/[0.05] dark:hover:bg-white/[0.07]'
                                 }`}
                               >
                                 <Bookmark
@@ -1097,10 +1096,10 @@ export function SalonRoomView({
                                     : 'Repartager sur mon compte'
                                 }
                                 aria-label="Repartager"
-                                className={`min-h-[32px] min-w-[32px] inline-flex items-center justify-center rounded border transition-colors ${
+                                className={`min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-full transition-colors ${
                                   repostedStoryIds?.has(story.storyId)
-                                    ? 'border-[#1B365D] dark:border-sky-400 bg-[#F3F6FA] dark:bg-stone-800 text-[#1B365D] dark:text-sky-300'
-                                    : 'border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-800 text-stone-500 dark:text-stone-300 hover:border-stone-400 hover:text-stone-800'
+                                    ? 'bg-stone-900/[0.08] dark:bg-white/[0.12] text-stone-950 dark:text-white'
+                                    : 'text-stone-400 dark:text-slate-400 hover:text-stone-950 dark:hover:text-white hover:bg-stone-900/[0.05] dark:hover:bg-white/[0.07]'
                                 }`}
                               >
                                 <Repeat2 className="w-3.5 h-3.5" />
@@ -1114,7 +1113,7 @@ export function SalonRoomView({
                                   onClick={() => onShareStory(story)}
                                   title="Partager ce récit"
                                   aria-label={`Partager ${story.title}`}
-                                  className="min-h-[32px] min-w-[32px] inline-flex items-center justify-center rounded border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-800 text-stone-500 dark:text-stone-300 hover:border-[#1B365D] hover:text-[#1B365D] dark:hover:text-sky-300 transition-colors"
+                                  className="min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-full text-stone-400 dark:text-slate-400 hover:text-stone-950 dark:hover:text-white hover:bg-stone-900/[0.05] dark:hover:bg-white/[0.07] transition-colors"
                                 >
                                   <Share2 className="w-3.5 h-3.5" />
                                 </button>
@@ -1122,8 +1121,7 @@ export function SalonRoomView({
                             <button
                               type="button"
                               onClick={() => onReadStory(story)}
-                              style={{ color: salon.palette.textAccent }}
-                              className="min-h-[36px] px-2.5 py-1.5 text-xs font-medium hover:underline inline-flex items-center gap-1.5 whitespace-nowrap transition-transform duration-150 ease-out active:scale-[0.96] dark:brightness-125"
+                              className="min-h-[36px] pl-2.5 pr-1.5 py-1 text-xs font-semibold text-stone-900 dark:text-white hover:opacity-70 inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition-opacity"
                             >
                               <span>Lire</span>
                               <ArrowRight className="w-3.5 h-3.5" />

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Accessibility,
   AlertCircle,
@@ -151,8 +151,12 @@ export function AudioReadingSetupModal({
     defaultOpenListeningScreen || controller.audioFormat === 'story'
   );
 
+  const wasOpenRef = useRef(false);
+
   useEffect(() => {
-    if (!open) return;
+    const justOpened = open && !wasOpenRef.current;
+    wasOpenRef.current = open;
+    if (!justOpened) return;
     setDraftFormat(controller.audioFormat);
     setDraftVoiceEngine(controller.voiceEngine);
     setDraftVoiceId(controller.voiceProfileId);
@@ -326,7 +330,14 @@ export function AudioReadingSetupModal({
               <button
                 type="button"
                 disabled={controller.isLoadingAudio}
-                onClick={() => controller.testVoice(draftVoiceId, draftVoiceEngine)}
+                onClick={() =>
+                  controller.testVoice(
+                    draftVoiceId,
+                    draftVoiceEngine,
+                    draftVoiceURI,
+                    draftRate
+                  )
+                }
                 className={`min-h-[34px] px-2.5 py-1 rounded-lg border text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap transition-colors disabled:opacity-60 ${theme.secondaryBtnClass}`}
               >
                 {controller.isLoadingAudio ? (

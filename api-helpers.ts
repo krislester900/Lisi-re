@@ -1,6 +1,4 @@
-import { createHash } from 'node:crypto';
 import { GoogleGenAI, Type } from '@google/genai';
-import { MsEdgeTTS, OUTPUT_FORMAT } from 'msedge-tts';
 import firebaseConfig from './firebase-applet-config.json' with { type: 'json' };
 
 export const VALID_CASE_CRITERIA_IDS = [
@@ -43,8 +41,45 @@ const verifiedTokenCache = new Map<
   { caller: VerifiedFirebaseCaller; expiresAt: number }
 >();
 
-function hashIdToken(token: string): string {
-  return createHash('sha256').update(token).digest('hex');
+const textEncoder = new TextEncoder();
+const textDecoder = new TextDecoder();
+
+async function sha256Hex(input: string): Promise<string> {
+  const digest = new Uint8Array(
+    await crypto.subtle.digest('SHA-256', textEncoder.encode(input))
+  );
+  let hex = '';
+  for (let i = 0; i < digest.length; i++) {
+    hex += digest[i].toString(16).padStart(2, '0');
+  }
+  return hex;
+}
+
+function decodeBase64ToUint8Array(base64: string): Uint8Array<ArrayBuffer> {
+  const binary = atob(base64);
+  const bytes = new Uint8Array(new ArrayBuffer(binary.length));
+  for (let i = 0; i < binary.length; i++) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return bytes;
+}
+
+function concatUint8Arrays(chunks: Uint8Array[]): Uint8Array<ArrayBuffer> {
+  let totalLength = 0;
+  for (const chunk of chunks) {
+    totalLength += chunk.byteLength;
+  }
+  const merged = new Uint8Array(new ArrayBuffer(totalLength));
+  let offset = 0;
+  for (const chunk of chunks) {
+    merged.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return merged;
+}
+
+async function hashIdToken(token: string): Promise<string> {
+  return sha256Hex(token);
 }
 
 export async function verifyFirebaseIdToken(
@@ -54,7 +89,7 @@ export async function verifyFirebaseIdToken(
   const token = idToken.trim();
   if (!token || token.length > 4096) return null;
 
-  const cacheKey = hashIdToken(token);
+  const cacheKey = await hashIdToken(token);
   const cached = verifiedTokenCache.get(cacheKey);
   const now = Date.now();
   if (cached && cached.expiresAt > now) {
@@ -687,6 +722,9 @@ const TRUSTED_SERVER_ORIGIN_PATTERNS: RegExp[] = [
   /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i,
   /^https:\/\/[a-z0-9-]+\.run\.app$/i,
   /^https:\/\/[a-z0-9-]+\.[a-z0-9-]+\.workers\.dev$/i,
+  /^https:\/\/([a-z0-9-]+\.)?pages\.dev$/i,
+  /^https:\/\/([a-z0-9-]+\.)?netlify\.app$/i,
+  /^https:\/\/([a-z0-9-]+\.)?vercel\.app$/i,
 ];
 
 export function resolveTrustedOAuthTargetOrigin(
@@ -901,7 +939,7 @@ const GEMINI_VOICE_PROFILE_MAP: Record<TtsVoiceProfileId, GeminiVoiceConfigMeta>
   },
 };
 
-const EDGE_VOICE_PROFILE_MAP: Record<TtsVoiceProfileId, EdgeVoiceConfigMeta> = {
+export const EDGE_VOICE_PROFILE_MAP: Record<TtsVoiceProfileId, EdgeVoiceConfigMeta> = {
   conteur: {
     voiceName: 'fr-FR-RemyMultilingualNeural',
     rate: '-4%',
@@ -925,7 +963,7 @@ const EDGE_VOICE_PROFILE_MAP: Record<TtsVoiceProfileId, EdgeVoiceConfigMeta> = {
 };
 
 export interface SynthesizedSpeechResult {
-  audioBuffer: Buffer;
+  audioBuffer: Uint8Array<ArrayBuffer>;
   mimeType: 'audio/wav' | 'audio/mpeg';
   model: string;
   provider: TtsProviderId;
@@ -976,7 +1014,7 @@ function setCachedTtsAudio(key: string, result: SynthesizedSpeechResult): void {
   ttsAudioCache.set(key, { ...result, createdAt: now });
 }
 
-function escapeXmlForSsml(text: string): string {
+export function escapeXmlForSsml(text: string): string {
   return text
     .replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g, '')
     .replace(/&/g, '&amp;')
@@ -984,37 +1022,255 @@ function escapeXmlForSsml(text: string): string {
     .replace(/>/g, '&gt;');
 }
 
-export async function synthesizeSpeechWithMicrosoftEdge(params: {
+const EDGE_TRUSTED_CLIENT_TOKEN = '6A5AA1D4EAFF4E9FB37E23D68491D6F4';
+const EDGE_COPYRIGHT = 'Copyright (C) Microsoft Corporation. All rights reserved.';
+const EDGE_SWAP_FIRST = {
+  swappedWord: 0xef0569fb,
+  swappedSum: 0x76f50f34,
+  swappedProduct: 0xc3efea97,
+};
+const EDGE_SWAP_SECOND = {
+  swappedWord: 0xc31713db,
+  swappedSum: 0x1881ce3c,
+  swappedProduct: 0x35bd1ec9,
+};
+const EDGE_MIX_FIRST = [0xcf98b111, 0x87085b9f, 0x12ceb96d, 0x257e1d83];
+const EDGE_MIX_SECOND = [0xa27416f5, 0xd38396ff, 0x7c932b89, 0xbfa49f69];
+const EDGE_AUDIO_DELIM_BYTES = textEncoder.encode('Path:audio\r\n');
+
+let edgeClockOffsetMs = 0;
+
+function swapHalves(value: number): number {
+  return ((value << 16) | (value >>> 16)) >>> 0;
+}
+
+function swapTerm(
+  word: number,
+  key: number,
+  mult: { swappedWord: number; swappedSum: number; swappedProduct: number }
+): number {
+  const sum = Math.imul(word, key) + Math.imul(swapHalves(word), mult.swappedWord);
+  const product = Math.imul(swapHalves(sum), mult.swappedSum) >>> 0;
+  return (Math.imul(swapHalves(product), mult.swappedProduct) + product) >>> 0;
+}
+
+function swapAndMultiply(value: number, multipliers: readonly number[]): number {
+  let out = value;
+  for (const m of multipliers) {
+    out = Math.imul(swapHalves(out), m) >>> 0;
+  }
+  return out;
+}
+
+function cs64Edge(message: Uint8Array, digest: Uint8Array): Uint8Array {
+  const digestView = new DataView(digest.buffer, digest.byteOffset, digest.byteLength);
+  const firstKey = (digestView.getUint32(0, true) | 1) >>> 0;
+  const secondKey = (digestView.getUint32(4, true) | 1) >>> 0;
+  const padded = new Uint8Array(Math.ceil(message.length / 8) * 8);
+  padded.set(message);
+  const words = new DataView(padded.buffer);
+  let swapSum = 0;
+  let lastSwap = 0;
+  let mix = 0;
+  let mixSum = 0;
+  for (let offset = 0; offset < padded.length; offset += 8) {
+    const firstWord = words.getUint32(offset, true);
+    const secondWord = words.getUint32(offset + 4, true);
+    const firstSwap = swapTerm(firstWord, firstKey, EDGE_SWAP_FIRST);
+    lastSwap = swapTerm(secondWord, secondKey, EDGE_SWAP_SECOND);
+    swapSum = (swapSum + firstSwap + lastSwap) >>> 0;
+    mix = swapAndMultiply(Math.imul(mix + firstWord, firstKey), EDGE_MIX_FIRST);
+    mixSum = (mixSum + mix) >>> 0;
+    mix = swapAndMultiply(Math.imul(mix + secondWord, secondKey), EDGE_MIX_SECOND);
+    mixSum = (mixSum + mix) >>> 0;
+  }
+  const checksum = new Uint8Array(8);
+  const checksumView = new DataView(checksum.buffer);
+  checksumView.setUint32(0, lastSwap ^ mix, true);
+  checksumView.setUint32(4, swapSum ^ mixSum, true);
+  return checksum;
+}
+
+function toUpperHex(bytes: Uint8Array): string {
+  let hex = '';
+  for (let i = 0; i < bytes.length; i++) {
+    hex += bytes[i].toString(16).padStart(2, '0');
+  }
+  return hex.toUpperCase();
+}
+
+async function generateSecMsGecV2(): Promise<string> {
+  const ticks = Math.floor((Date.now() + edgeClockOffsetMs) / 1000) + 11644473600;
+  const rounded = ticks - (ticks % 300);
+  const windowsTicks = rounded * 10000000;
+  const message = textEncoder.encode(`${EDGE_COPYRIGHT}${windowsTicks}${EDGE_TRUSTED_CLIENT_TOKEN}`);
+  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', message));
+  return `${toUpperHex(cs64Edge(message, digest))}-${toUpperHex(digest)}`;
+}
+
+function findByteSequence(haystack: Uint8Array, needle: Uint8Array, maxSearchEnd = haystack.length): number {
+  const limit = Math.min(haystack.length, maxSearchEnd) - needle.length;
+  for (let i = 0; i <= limit; i++) {
+    let matched = true;
+    for (let j = 0; j < needle.length; j++) {
+      if (haystack[i + j] !== needle[j]) {
+        matched = false;
+        break;
+      }
+    }
+    if (matched) return i;
+  }
+  return -1;
+}
+
+interface CloudflareAcceptWebSocket {
+  accept(): void;
+  send(data: string | ArrayBuffer): void;
+  close(code?: number, reason?: string): void;
+  addEventListener(type: string, listener: (event: unknown) => void): void;
+}
+
+async function openEdgeWebSocketUpgrade(): Promise<CloudflareAcceptWebSocket> {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const connectionId = crypto.randomUUID();
+    const secMsGec = await generateSecMsGecV2();
+    const targetUrl =
+      `https://speech.platform.bing.com/consumer/speech/synthesize/readaloud/edge/v1` +
+      `?TrustedClientToken=${EDGE_TRUSTED_CLIENT_TOKEN}` +
+      `&Sec-MS-GEC=${secMsGec}` +
+      `&Sec-MS-GEC-Version=2-143.0.3650.96` +
+      `&ConnectionId=${connectionId}`;
+
+    const resp = await fetch(targetUrl, {
+      headers: {
+        Upgrade: 'websocket',
+        Origin: 'chrome-extension://jdiccldimpdaibmpdkjnbmckianbfold',
+        'User-Agent':
+          'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36 Edg/143.0.0.0',
+      },
+      signal: AbortSignal.timeout(8000),
+    });
+
+    if (resp.status === 403 && attempt === 0) {
+      const serverDateHeader = resp.headers.get('date');
+      await resp.body?.cancel().catch(() => {});
+      const parsedDate = serverDateHeader ? Date.parse(serverDateHeader) : NaN;
+      if (Number.isFinite(parsedDate)) {
+        edgeClockOffsetMs = parsedDate - Date.now();
+        continue;
+      }
+      throw new Error('Edge TTS WebSocket HTTP 403');
+    }
+
+    const ws = (resp as unknown as { webSocket?: CloudflareAcceptWebSocket }).webSocket;
+    if (!ws) {
+      await resp.body?.cancel().catch(() => {});
+      throw new Error('EDGE_WS_UPGRADE_UNAVAILABLE');
+    }
+    ws.accept();
+    return ws;
+  }
+  throw new Error('Edge TTS WebSocket handshake failed.');
+}
+
+export async function synthesizeSpeechWithMicrosoftEdgeWebSocket(params: {
   text: string;
   voiceProfileId: TtsVoiceProfileId;
 }): Promise<SynthesizedSpeechResult> {
   const edgeMeta =
     EDGE_VOICE_PROFILE_MAP[params.voiceProfileId] ?? EDGE_VOICE_PROFILE_MAP.conteur;
   const safeSsmlText = escapeXmlForSsml(params.text);
+  const ws = await openEdgeWebSocketUpgrade();
 
-  const tts = new MsEdgeTTS({
-    connectionTimeoutMs: 8000,
-    synthesisTimeoutMs: 15000,
-  });
+  const requestIdBytes = crypto.getRandomValues(new Uint8Array(16));
+  let requestId = '';
+  for (let i = 0; i < requestIdBytes.length; i++) {
+    requestId += requestIdBytes[i].toString(16).padStart(2, '0');
+  }
+
+  const audioChunks: Uint8Array[] = [];
 
   try {
-    await tts.setMetadata(
-      edgeMeta.voiceName,
-      OUTPUT_FORMAT.AUDIO_24KHZ_48KBITRATE_MONO_MP3,
-      { voiceLocale: 'fr-FR' }
-    );
-    const { audioStream } = tts.toStream(safeSsmlText, {
-      rate: edgeMeta.rate,
-      pitch: edgeMeta.pitch,
+    await new Promise<void>((resolve, reject) => {
+      let settled = false;
+      const finish = (err?: unknown) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timeoutId);
+        if (err) reject(err);
+        else resolve();
+      };
+
+      const timeoutId = setTimeout(() => {
+        finish(new Error('Edge TTS WebSocket synthesis timed out.'));
+      }, 15000);
+
+      ws.addEventListener('message', (rawEvent: unknown) => {
+        const data = (rawEvent as { data?: unknown })?.data;
+        if (typeof data === 'string') {
+          if (data.includes(`X-RequestId:${requestId}`) && data.includes('Path:turn.end')) {
+            finish();
+          }
+          return;
+        }
+        let bytes: Uint8Array | null = null;
+        if (data instanceof ArrayBuffer) {
+          bytes = new Uint8Array(data);
+        } else if (ArrayBuffer.isView(data)) {
+          bytes = new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
+        }
+        if (!bytes || bytes.length === 0) return;
+
+        const delimIdx = findByteSequence(bytes, EDGE_AUDIO_DELIM_BYTES, 512);
+        if (delimIdx === -1) return;
+        const headerText = textDecoder.decode(bytes.subarray(0, delimIdx + EDGE_AUDIO_DELIM_BYTES.length));
+        if (!headerText.includes(`X-RequestId:${requestId}`)) return;
+
+        const audioStart = delimIdx + EDGE_AUDIO_DELIM_BYTES.length;
+        if (audioStart < bytes.length) {
+          audioChunks.push(bytes.slice(audioStart));
+        }
+      });
+
+      ws.addEventListener('error', () => {
+        finish(new Error('Edge TTS WebSocket error.'));
+      });
+
+      ws.addEventListener('close', () => {
+        if (!settled) {
+          if (audioChunks.length > 0) finish();
+          else finish(new Error('Edge TTS WebSocket closed before audio completion.'));
+        }
+      });
+
+      const speechConfigPayload = JSON.stringify({
+        context: {
+          synthesis: {
+            audio: {
+              metadataoptions: {
+                sentenceBoundaryEnabled: 'false',
+                wordBoundaryEnabled: 'false',
+              },
+              outputFormat: 'audio-24khz-48kbitrate-mono-mp3',
+            },
+          },
+        },
+      });
+      ws.send(
+        `Content-Type:application/json; charset=utf-8\r\nPath:speech.config\r\n\r\n${speechConfigPayload}`
+      );
+
+      const ssml = `<speak version="1.0" xmlns="http://www.w3.org/2001/10/synthesis" xmlns:mstts="https://www.w3.org/2001/mstts" xml:lang="fr-FR"><voice name="${edgeMeta.voiceName}"><prosody pitch="${edgeMeta.pitch}" rate="${edgeMeta.rate}" volume="+0%">${safeSsmlText}</prosody></voice></speak>`;
+      ws.send(
+        `X-RequestId:${requestId}\r\nContent-Type:application/ssml+xml\r\nPath:ssml\r\n\r\n${ssml}`
+      );
     });
-    const chunks: Buffer[] = [];
-    for await (const chunk of audioStream) {
-      chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
-    }
-    const audioBuffer = Buffer.concat(chunks);
-    if (audioBuffer.length === 0) {
+
+    const audioBuffer = concatUint8Arrays(audioChunks);
+    if (audioBuffer.byteLength === 0) {
       throw new Error('Flux audio vide reçu depuis Microsoft Edge TTS.');
     }
+
     return {
       audioBuffer,
       mimeType: 'audio/mpeg',
@@ -1023,9 +1279,9 @@ export async function synthesizeSpeechWithMicrosoftEdge(params: {
     };
   } finally {
     try {
-      tts.close();
+      ws.close();
     } catch {
-      // Ignore WebSocket close cleanup errors
+      // Ignore cleanup close error
     }
   }
 }
@@ -1034,6 +1290,10 @@ export async function synthesizeSpeechWithGemini(params: {
   apiKey: string;
   text: string;
   voiceProfileId: TtsVoiceProfileId;
+  edgeFallback?: (params: {
+    text: string;
+    voiceProfileId: TtsVoiceProfileId;
+  }) => Promise<SynthesizedSpeechResult>;
 }): Promise<SynthesizedSpeechResult> {
   const text = clampText(params.text, 1000);
   if (!text) {
@@ -1049,9 +1309,9 @@ export async function synthesizeSpeechWithGemini(params: {
   const profileMeta =
     GEMINI_VOICE_PROFILE_MAP[params.voiceProfileId] ?? GEMINI_VOICE_PROFILE_MAP.conteur;
 
-  const cacheKey = createHash('sha256')
-    .update(`${params.voiceProfileId}:${profileMeta.voiceName}:${text}`)
-    .digest('hex');
+  const cacheKey = await sha256Hex(
+    `${params.voiceProfileId}:${profileMeta.voiceName}:${text}`
+  );
 
   const cached = getCachedTtsAudio(cacheKey);
   if (cached) {
@@ -1102,8 +1362,8 @@ export async function synthesizeSpeechWithGemini(params: {
         const base64Audio =
           response.candidates?.[0]?.content?.parts?.[0]?.inlineData?.data;
         if (typeof base64Audio === 'string' && base64Audio.length > 0) {
-          const wavBuffer = Buffer.from(base64Audio, 'base64');
-          if (wavBuffer.length > 44) {
+          const wavBuffer = decodeBase64ToUint8Array(base64Audio);
+          if (wavBuffer.byteLength > 44) {
             const result: SynthesizedSpeechResult = {
               audioBuffer: wavBuffer,
               mimeType: 'audio/wav',
@@ -1133,10 +1393,15 @@ export async function synthesizeSpeechWithGemini(params: {
 
   // Automatic free failover to Microsoft Edge Neural TTS
   try {
-    const edgeResult = await synthesizeSpeechWithMicrosoftEdge({
-      text,
-      voiceProfileId: params.voiceProfileId,
-    });
+    const edgeResult = params.edgeFallback
+      ? await params.edgeFallback({
+          text,
+          voiceProfileId: params.voiceProfileId,
+        })
+      : await synthesizeSpeechWithMicrosoftEdgeWebSocket({
+          text,
+          voiceProfileId: params.voiceProfileId,
+        });
     setCachedTtsAudio(cacheKey, edgeResult);
     return edgeResult;
   } catch {

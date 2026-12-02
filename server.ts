@@ -12,6 +12,8 @@ import {
   buildRobotsTxt,
   buildSitemapXml,
   ContentGuardKind,
+  EDGE_VOICE_PROFILE_MAP,
+  escapeXmlForSsml,
   guardContentWithGemini,
   isSafePublicHttpsUrl,
   normalizeGoogleSiteVerificationToken,
@@ -20,6 +22,7 @@ import {
   safeFetchWithValidatedRedirects,
   SPOTIFY_DEVICE_ID_REGEX,
   SPOTIFY_URI_REGEX,
+  SynthesizedSpeechResult,
   synthesizeSpeechWithGemini,
   TtsVoiceProfileId,
   VALID_MODERATION_CATEGORIES,
@@ -1527,6 +1530,55 @@ export function createApiApp(): express.Express {
     }
   });
 
+  const synthesizeSpeechWithMicrosoftEdgeNode = async (params: {
+    text: string;
+    voiceProfileId: TtsVoiceProfileId;
+  }): Promise<SynthesizedSpeechResult> => {
+    const edgeMeta =
+      EDGE_VOICE_PROFILE_MAP[params.voiceProfileId] ?? EDGE_VOICE_PROFILE_MAP.conteur;
+    const safeSsmlText = escapeXmlForSsml(params.text);
+
+    const { MsEdgeTTS, OUTPUT_FORMAT } = await import('msedge-tts');
+    const tts = new MsEdgeTTS({
+      connectionTimeoutMs: 8000,
+      synthesisTimeoutMs: 15000,
+    });
+
+    try {
+      await tts.setMetadata(
+        edgeMeta.voiceName,
+        OUTPUT_FORMAT.AUDIO_24KHZ_48KBITRATE_MONO_MP3,
+        { voiceLocale: 'fr-FR' }
+      );
+      const { audioStream } = tts.toStream(safeSsmlText, {
+        rate: edgeMeta.rate,
+        pitch: edgeMeta.pitch,
+      });
+      const chunks: Buffer[] = [];
+      for await (const chunk of audioStream) {
+        chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+      }
+      const nodeBuffer = Buffer.concat(chunks);
+      if (nodeBuffer.length === 0) {
+        throw new Error('Flux audio vide reçu depuis Microsoft Edge TTS.');
+      }
+      const audioBuffer = new Uint8Array(new ArrayBuffer(nodeBuffer.length));
+      audioBuffer.set(nodeBuffer);
+      return {
+        audioBuffer,
+        mimeType: 'audio/mpeg',
+        model: edgeMeta.voiceName,
+        provider: 'microsoft-edge',
+      };
+    } finally {
+      try {
+        tts.close();
+      } catch {
+        // Ignore cleanup close error
+      }
+    }
+  };
+
   app.post('/api/tts', async (req: Request, res: Response) => {
     const body = (req.body || {}) as {
       text?: unknown;
@@ -1553,14 +1605,20 @@ export function createApiApp(): express.Express {
           apiKey: process.env.GEMINI_API_KEY || '',
           text,
           voiceProfileId,
+          edgeFallback: synthesizeSpeechWithMicrosoftEdgeNode,
         });
 
+      const nodePayload = Buffer.from(
+        audioBuffer.buffer,
+        audioBuffer.byteOffset,
+        audioBuffer.byteLength
+      );
       res.setHeader('Content-Type', mimeType);
-      res.setHeader('Content-Length', String(audioBuffer.length));
+      res.setHeader('Content-Length', String(nodePayload.length));
       res.setHeader('Cache-Control', 'private, max-age=1800');
       res.setHeader('X-Lisiere-Tts-Model', model);
       res.setHeader('X-Lisiere-Tts-Provider', provider);
-      res.status(200).send(audioBuffer);
+      res.status(200).send(nodePayload);
     } catch (err) {
       const e = err as Error & { statusCode?: number; code?: string };
       const status = typeof e.statusCode === 'number' ? e.statusCode : 502;

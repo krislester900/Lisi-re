@@ -1071,19 +1071,19 @@ function SalonApp({ introActive }: { introActive: boolean }) {
   const headerAvatarUrl = sanitizeMediaUrl(profile?.avatarUrl || user?.photoURL || '');
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#FBF9F5] dark:bg-[#12100E] text-stone-900 dark:text-stone-100 transition-colors">
-      {/* Clean Single-Row Sticky Header (sidebar handles all destination & salon navigation) */}
-      <header className="sticky top-0 z-40 min-h-[65px] pt-[env(safe-area-inset-top)] border-b border-stone-200 dark:border-stone-800 bg-[#FBF9F5]/95 dark:bg-[#12100E]/95 backdrop-blur-xs">
-        <div className="h-[64px] px-3 sm:px-6 flex items-center justify-between gap-2 sm:gap-3">
-          <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
+    <div className="min-h-screen flex flex-col bg-[#FAF8F5] dark:bg-[#080A0F] text-stone-900 dark:text-slate-100 transition-colors">
+      {/* Compact Frosted Minimal Header */}
+      <header className="sticky top-0 z-40 min-h-[57px] pt-[env(safe-area-inset-top)] border-b border-stone-200/60 dark:border-white/[0.06] bg-[#FAF8F5]/80 dark:bg-[#080A0F]/80 backdrop-blur-xl">
+        <div className="h-[56px] px-3 sm:px-6 flex items-center justify-between gap-2 sm:gap-3">
+          <div className="flex items-center gap-1.5 sm:gap-2.5 min-w-0">
             <button
               type="button"
               onClick={() => setMobileMenuOpen((prev) => !prev)}
               aria-expanded={mobileMenuOpen}
               aria-label={mobileMenuOpen ? 'Fermer le menu' : 'Ouvrir le menu'}
-              className="lg:hidden min-h-[38px] min-w-[38px] inline-flex items-center justify-center rounded-md border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900 text-stone-800 dark:text-stone-200 hover:border-stone-500 transition-colors shrink-0"
+              className="lg:hidden min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-full text-stone-700 dark:text-slate-300 hover:text-stone-950 dark:hover:text-white hover:bg-stone-900/[0.05] dark:hover:bg-white/[0.07] transition-colors shrink-0"
             >
-              {mobileMenuOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
+              {mobileMenuOpen ? <X className="w-[18px] h-[18px]" /> : <Menu className="w-[18px] h-[18px]" />}
             </button>
 
             <button
@@ -1091,18 +1091,18 @@ function SalonApp({ introActive }: { introActive: boolean }) {
               onClick={handleToggleSidebarCollapsed}
               aria-label={sidebarCollapsed ? 'Déployer le menu latéral' : 'Réduire le menu latéral'}
               title={sidebarCollapsed ? 'Déployer le menu latéral' : 'Réduire le menu latéral'}
-              className="hidden lg:inline-flex min-h-[38px] min-w-[38px] items-center justify-center rounded-md border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 text-stone-700 dark:text-stone-300 hover:border-stone-400 hover:text-stone-900 dark:hover:text-stone-100 transition-colors shrink-0"
+              className="hidden lg:inline-flex min-h-[36px] min-w-[36px] items-center justify-center rounded-full text-stone-600 dark:text-slate-400 hover:text-stone-950 dark:hover:text-white hover:bg-stone-900/[0.05] dark:hover:bg-white/[0.07] transition-colors shrink-0"
             >
-              <Menu className="w-4 h-4" />
+              <Menu className="w-[18px] h-[18px]" />
             </button>
 
             <button
               type="button"
               onClick={() => enterSalon(null)}
               aria-label="Lisière — Retour aux salons"
-              className="text-stone-900 dark:text-stone-100 whitespace-nowrap shrink-0 text-left focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#1E3A8A] flex items-center"
+              className="text-stone-950 dark:text-white whitespace-nowrap shrink-0 text-left focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-stone-400 flex items-center"
             >
-              <LisiereLogo className="h-6 sm:h-8 w-auto" />
+              <LisiereLogo className="h-6 sm:h-7 w-auto" />
             </button>
           </div>
 
@@ -1116,7 +1116,7 @@ function SalonApp({ introActive }: { introActive: boolean }) {
                 void openComposer();
               }}
               aria-label="Écrire un récit"
-              className="min-h-[36px] sm:min-h-[38px] px-2.5 sm:px-3.5 py-1.5 text-xs sm:text-sm font-medium text-white bg-[#1E3A8A] dark:bg-sky-700 rounded-md hover:bg-[#172D6B] dark:hover:bg-sky-600 transition-colors whitespace-nowrap shrink-0 inline-flex items-center gap-1.5"
+              className="min-h-[36px] px-3.5 sm:px-4 py-1.5 text-xs sm:text-sm font-medium text-white dark:text-stone-950 bg-stone-900 dark:bg-white rounded-full hover:opacity-90 transition-opacity whitespace-nowrap shrink-0 inline-flex items-center gap-1.5"
             >
               <Feather className="w-3.5 h-3.5" />
               <span className="md:hidden">Écrire</span>
@@ -1134,10 +1134,10 @@ function SalonApp({ introActive }: { introActive: boolean }) {
                 aria-current={isMyProfileActive ? 'page' : undefined}
                 aria-label="Mon profil"
                 title="Mon profil"
-                className={`min-h-[36px] sm:min-h-[38px] pl-1.5 pr-2.5 sm:pr-3 py-1 rounded-md border transition-colors whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 text-xs sm:text-sm font-medium ${
+                className={`min-h-[36px] pl-1 pr-2.5 sm:pr-3 py-1 rounded-full transition-colors whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 text-xs sm:text-sm font-medium ${
                   isMyProfileActive
-                    ? 'border-[#1E3A8A] dark:border-sky-400 bg-[#F3F6FA] dark:bg-stone-800 text-[#1E3A8A] dark:text-sky-300'
-                    : 'border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 text-stone-800 dark:text-stone-100 hover:border-stone-400 dark:hover:border-stone-500'
+                    ? 'bg-stone-900/[0.09] dark:bg-white/[0.14] text-stone-950 dark:text-white'
+                    : 'bg-stone-900/[0.04] dark:bg-white/[0.06] border border-stone-200/70 dark:border-white/[0.08] text-stone-800 dark:text-slate-100 hover:bg-stone-900/[0.08] dark:hover:bg-white/[0.10]'
                 }`}
               >
                 {headerAvatarUrl && !headerAvatarFailed ? (
@@ -1146,10 +1146,10 @@ function SalonApp({ introActive }: { introActive: boolean }) {
                     alt=""
                     referrerPolicy="no-referrer"
                     onError={() => setHeaderAvatarFailed(true)}
-                    className="w-6 h-6 rounded-full object-cover border border-stone-200 dark:border-stone-700 shrink-0"
+                    className="w-6 h-6 rounded-full object-cover shrink-0"
                   />
                 ) : (
-                  <span className="w-6 h-6 rounded-full bg-[#1E3A8A]/10 dark:bg-sky-600/20 text-[#1E3A8A] dark:text-sky-300 font-display text-xs flex items-center justify-center shrink-0">
+                  <span className="w-6 h-6 rounded-full bg-stone-900/10 dark:bg-white/15 text-stone-900 dark:text-white font-display text-xs flex items-center justify-center shrink-0">
                     {authorDisplayName.slice(0, 1).toUpperCase()}
                   </span>
                 )}
@@ -1163,7 +1163,7 @@ function SalonApp({ introActive }: { introActive: boolean }) {
                   setMobileMenuOpen(false);
                   void signInWithGoogle();
                 }}
-                className="min-h-[36px] sm:min-h-[38px] px-2.5 sm:px-3.5 py-1.5 text-xs sm:text-sm font-medium text-stone-800 dark:text-stone-100 bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-700 rounded-md hover:border-stone-400 transition-colors whitespace-nowrap shrink-0"
+                className="min-h-[36px] px-3.5 py-1.5 text-xs sm:text-sm font-medium text-stone-800 dark:text-slate-100 bg-stone-900/[0.04] dark:bg-white/[0.06] border border-stone-200/70 dark:border-white/[0.08] rounded-full hover:bg-stone-900/[0.08] dark:hover:bg-white/[0.10] transition-colors whitespace-nowrap shrink-0"
               >
                 Se connecter
               </button>
@@ -1517,7 +1517,7 @@ function SalonApp({ introActive }: { introActive: boolean }) {
                     <button
                       type="button"
                       onClick={() => void openComposer()}
-                      className="min-h-[44px] px-5 py-2.5 text-sm font-medium text-white bg-[#1B365D] dark:bg-sky-700 rounded-md hover:bg-[#132744] dark:hover:bg-sky-600 transition-colors inline-flex items-center gap-2 whitespace-nowrap shrink-0"
+                      className="min-h-[44px] px-6 py-2.5 text-sm font-medium text-white dark:text-stone-950 bg-stone-900 dark:bg-white rounded-full hover:opacity-90 transition-opacity inline-flex items-center gap-2 whitespace-nowrap shrink-0"
                     >
                       <Feather className="w-4 h-4" />
                       <span>Partager une histoire</span>
@@ -1525,7 +1525,7 @@ function SalonApp({ introActive }: { introActive: boolean }) {
                     <button
                       type="button"
                       onClick={() => navigateTo('pelemele')}
-                      className="min-h-[44px] px-4 py-2.5 text-sm font-medium text-stone-800 dark:text-stone-200 bg-white dark:bg-stone-900 border border-stone-300 dark:border-stone-700 rounded-md hover:border-stone-500 dark:hover:border-stone-500 transition-colors inline-flex items-center gap-2 whitespace-nowrap shrink-0"
+                      className="min-h-[44px] px-5 py-2.5 text-sm font-medium text-stone-800 dark:text-slate-200 bg-white/80 dark:bg-white/[0.04] border border-stone-200/80 dark:border-white/[0.10] rounded-full hover:border-stone-400 dark:hover:border-white/25 transition-colors inline-flex items-center gap-2 whitespace-nowrap shrink-0"
                     >
                       <Compass className="w-4 h-4" />
                       <span>Histoires pêle-mêle</span>
@@ -1533,24 +1533,24 @@ function SalonApp({ introActive }: { introActive: boolean }) {
                   </div>
 
                   {/* Operational strip */}
-                  <div className="grid grid-cols-3 gap-3 sm:gap-6 pt-5 sm:pt-6 border-t border-stone-200 dark:border-stone-800">
+                  <div className="grid grid-cols-3 gap-3 sm:gap-6 pt-5 sm:pt-6 border-t border-stone-200/60 dark:border-white/[0.06]">
                     <div>
-                      <p className="font-display text-2xl font-medium text-stone-900 dark:text-stone-100 tabular-nums">
+                      <p className="font-display text-2xl font-medium text-stone-900 dark:text-slate-100 tabular-nums">
                         {STORY_THEMES.length}
                       </p>
-                      <p className="text-xs text-stone-600 dark:text-stone-400 mt-1">Salons ouverts à la visite</p>
+                      <p className="text-xs text-stone-500 dark:text-slate-400 mt-1">Salons ouverts à la visite</p>
                     </div>
                     <div>
-                      <p className="font-display text-2xl font-medium text-stone-900 dark:text-stone-100 tabular-nums">
+                      <p className="font-display text-2xl font-medium text-stone-900 dark:text-slate-100 tabular-nums">
                         {publicStories.length}
                       </p>
-                      <p className="text-xs text-stone-600 dark:text-stone-400 mt-1">Récits de la communauté</p>
+                      <p className="text-xs text-stone-500 dark:text-slate-400 mt-1">Récits de la communauté</p>
                     </div>
                     <div>
-                      <p className="font-display text-2xl font-medium text-stone-900 dark:text-stone-100 tabular-nums">
+                      <p className="font-display text-2xl font-medium text-stone-900 dark:text-slate-100 tabular-nums">
                         {user ? exchanges.length : '1 à 1'}
                       </p>
-                      <p className="text-xs text-stone-600 dark:text-stone-400 mt-1">
+                      <p className="text-xs text-stone-500 dark:text-slate-400 mt-1">
                         {user ? 'Passerelles ouvertes' : 'Passerelles privées'}
                       </p>
                     </div>
@@ -1566,9 +1566,9 @@ function SalonApp({ introActive }: { introActive: boolean }) {
                     onError={() => setHeroImgFailed(true)}
                   />
                 ) : (
-                  <div className="w-full aspect-[702/360] rounded-md border border-stone-200/80 dark:border-stone-700/70 bg-[#F4F0E8] dark:bg-stone-900 shadow-[0_18px_42px_-12px_rgba(28,25,23,0.20),0_6px_16px_-6px_rgba(28,25,23,0.10)] dark:shadow-[0_20px_48px_-12px_rgba(0,0,0,0.65)] flex flex-col items-center justify-center p-8 text-center">
-                    <BookOpen className="w-8 h-8 text-stone-500 dark:text-stone-400 mb-3" />
-                    <p className="font-display text-lg text-stone-800 dark:text-stone-200">
+                  <div className="w-full aspect-[702/360] rounded-2xl border border-stone-200/75 dark:border-white/[0.07] bg-white/80 dark:bg-[#10131C] flex flex-col items-center justify-center p-8 text-center">
+                    <BookOpen className="w-8 h-8 text-stone-500 dark:text-slate-400 mb-3" />
+                    <p className="font-display text-lg text-stone-800 dark:text-slate-200">
                       La table calme de la page écrite
                     </p>
                   </div>
@@ -1580,21 +1580,21 @@ function SalonApp({ introActive }: { introActive: boolean }) {
             <section
               id="galerie-salons"
               aria-labelledby="galerie-salons-title"
-              className="pt-10 border-t border-stone-200 dark:border-stone-800 space-y-8"
+              className="pt-10 border-t border-stone-200/60 dark:border-white/[0.06] space-y-8"
             >
               <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
                 <div className="space-y-2 max-w-2xl">
-                  <p className="text-xs uppercase tracking-widest text-stone-500 dark:text-stone-400">
+                  <p className="text-xs uppercase tracking-widest text-stone-500 dark:text-slate-400">
                     Architecture des lieux · Parcours thématique
                   </p>
                   <h2
                     id="galerie-salons-title"
-                    className="font-display text-3xl font-medium text-stone-900 dark:text-stone-100"
+                    className="font-display text-3xl font-medium text-stone-900 dark:text-slate-100"
                     style={{ textWrap: 'balance' }}
                   >
                     Les six salons de Lisière
                   </h2>
-                  <p className="text-sm sm:text-base text-stone-600 dark:text-stone-400 leading-relaxed">
+                  <p className="text-sm sm:text-base text-stone-600 dark:text-slate-400 leading-relaxed">
                     Chaque salon porte une couleur, une ambiance et une question posée sur la table — dont un Salon FAQ dédié aux questions et à l’entraide.
                   </p>
                 </div>
@@ -1602,7 +1602,7 @@ function SalonApp({ introActive }: { introActive: boolean }) {
                 <button
                   type="button"
                   onClick={() => enterSalon(STORY_THEMES[0].id)}
-                  className="min-h-[40px] px-4 py-2 text-xs font-medium text-[#1B365D] dark:text-sky-300 bg-white dark:bg-stone-900 border border-[#1B365D] dark:border-sky-400/60 rounded-md hover:bg-[#1B365D] hover:text-white dark:hover:bg-sky-600 dark:hover:text-white transition-colors inline-flex items-center gap-2 whitespace-nowrap shrink-0 self-start md:self-auto"
+                  className="min-h-[40px] px-4 py-2 text-xs font-medium text-stone-800 dark:text-slate-200 bg-white/80 dark:bg-white/[0.04] border border-stone-200/80 dark:border-white/[0.10] rounded-full hover:border-stone-400 dark:hover:border-white/25 transition-colors inline-flex items-center gap-2 whitespace-nowrap shrink-0 self-start md:self-auto"
                 >
                   <span>Commencer la visite au Salon I</span>
                   <ArrowRight className="w-3.5 h-3.5" />
@@ -1625,11 +1625,7 @@ function SalonApp({ introActive }: { introActive: boolean }) {
                   return (
                     <article
                       key={salon.id}
-                      style={{
-                        borderColor: salon.palette.borderTint,
-                        borderTopColor: salon.palette.swatch,
-                      }}
-                      className={`${colSpanClass} bg-white dark:bg-stone-900 border border-t-2 rounded-lg overflow-hidden transition-colors ${
+                      className={`${colSpanClass} bg-white/95 dark:bg-[#10131C]/95 border border-stone-200/75 dark:border-white/[0.07] rounded-2xl overflow-hidden transition-colors hover:border-stone-300/90 dark:hover:border-white/[0.14] ${
                         isFaqCard ? 'md:grid md:grid-cols-12' : 'flex flex-col justify-between'
                       }`}
                     >
@@ -1637,7 +1633,7 @@ function SalonApp({ introActive }: { introActive: boolean }) {
                         type="button"
                         onClick={() => enterSalon(salon.id)}
                         aria-label={`Entrer dans ${salon.salonName}`}
-                        className={`block text-left group focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1B365D] ${
+                        className={`block text-left group focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-400 ${
                           isFaqCard ? 'w-full md:col-span-4 md:h-full' : 'w-full'
                         }`}
                       >
@@ -1646,10 +1642,10 @@ function SalonApp({ introActive }: { introActive: boolean }) {
                             ['--salon-bg' as string]:
                               salon.imageFit === 'contain' ? '#FFFFFF' : salon.palette.softBg,
                           }}
-                          className={`w-full overflow-hidden relative bg-[var(--salon-bg)] dark:bg-stone-800 ${
+                          className={`w-full overflow-hidden relative bg-[var(--salon-bg)] dark:bg-[#0D1017] ${
                             isFaqCard
-                              ? 'aspect-[4/3] md:aspect-auto md:h-full md:min-h-[260px] border-b md:border-b-0 md:border-r border-stone-200/80 dark:border-stone-800'
-                              : 'aspect-[4/3] border-b border-stone-200/80 dark:border-stone-800'
+                              ? 'aspect-[4/3] md:aspect-auto md:h-full md:min-h-[260px] border-b md:border-b-0 md:border-r border-stone-200/60 dark:border-white/[0.06]'
+                              : 'aspect-[4/3] border-b border-stone-200/60 dark:border-white/[0.06]'
                           }`}
                         >
                           {!imgFailed ? (
@@ -1677,7 +1673,7 @@ function SalonApp({ introActive }: { introActive: boolean }) {
                                 color={salon.palette.textAccent}
                                 className="w-9 h-9 mb-2"
                               />
-                              <p className="font-display text-base text-stone-800 dark:text-stone-200">
+                              <p className="font-display text-base text-stone-800 dark:text-slate-200">
                                 {salon.salonName}
                               </p>
                             </div>
@@ -1690,9 +1686,9 @@ function SalonApp({ introActive }: { introActive: boolean }) {
                           isFaqCard ? 'md:col-span-8' : 'flex-1'
                         }`}
                       >
-                        <div className="p-5 space-y-2.5">
+                        <div className="p-5 sm:p-6 space-y-2.5">
                           <div className="flex items-center justify-between gap-3">
-                            <p className="text-xs text-stone-500 dark:text-stone-400 tabular-nums">
+                            <p className="text-xs text-stone-500 dark:text-slate-400 tabular-nums">
                               Salon {salon.romanIndex} ·{' '}
                               {count === 0
                                 ? 'Prêt à ouvrir'
@@ -1706,7 +1702,7 @@ function SalonApp({ introActive }: { introActive: boolean }) {
                           </div>
 
                           <div>
-                            <h3 className="font-display text-xl sm:text-2xl font-medium text-stone-900 dark:text-stone-100 leading-snug">
+                            <h3 className="font-display text-xl sm:text-2xl font-medium text-stone-900 dark:text-slate-100 leading-snug">
                               <button
                                 type="button"
                                 onClick={() => enterSalon(salon.id)}
@@ -1723,20 +1719,16 @@ function SalonApp({ introActive }: { introActive: boolean }) {
                             </p>
                           </div>
 
-                          <p className="text-sm text-stone-600 dark:text-stone-400 leading-relaxed line-clamp-2">
+                          <p className="text-sm text-stone-600 dark:text-slate-400 leading-relaxed line-clamp-2">
                             {salon.description}
                           </p>
                         </div>
 
-                        <div
-                          style={{ ['--salon-bg' as string]: salon.palette.softBg }}
-                          className="px-6 py-3.5 border-t border-stone-200/70 dark:border-stone-800 bg-[var(--salon-bg)] dark:bg-stone-800/70 flex items-center justify-between gap-3"
-                        >
+                        <div className="px-5 sm:px-6 py-3.5 border-t border-stone-200/60 dark:border-white/[0.06] flex items-center justify-between gap-3">
                           <button
                             type="button"
                             onClick={() => enterSalon(salon.id)}
-                            style={{ color: salon.palette.textAccent }}
-                            className="min-h-[38px] text-xs font-medium hover:underline inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-transform duration-150 ease-out active:scale-[0.96] dark:brightness-125"
+                            className="min-h-[38px] text-xs font-semibold text-stone-900 dark:text-white hover:opacity-70 inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-opacity"
                           >
                             <span>Entrer dans le salon</span>
                             <ArrowRight className="w-3.5 h-3.5" />
@@ -1751,7 +1743,7 @@ function SalonApp({ introActive }: { introActive: boolean }) {
                                 starter: `${salon.starterSentence} `,
                               })
                             }
-                            className="min-h-[34px] px-3 py-1 text-xs font-medium text-stone-700 dark:text-stone-200 bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-700 rounded-md hover:border-stone-400 transition-colors whitespace-nowrap shrink-0"
+                            className="min-h-[34px] px-3.5 py-1 text-xs font-medium text-stone-700 dark:text-slate-200 bg-stone-900/[0.04] dark:bg-white/[0.06] rounded-full hover:bg-stone-900/[0.08] dark:hover:bg-white/[0.12] transition-colors whitespace-nowrap shrink-0"
                           >
                             Y écrire
                           </button>
@@ -1767,28 +1759,28 @@ function SalonApp({ introActive }: { introActive: boolean }) {
             <section
               id="salons-communaute"
               aria-labelledby="salons-communaute-title"
-              className="pt-10 border-t border-stone-200 dark:border-stone-800 space-y-7"
+              className="pt-10 border-t border-stone-200/60 dark:border-white/[0.06] space-y-7"
             >
               <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
                 <div className="space-y-2 max-w-2xl">
-                  <p className="text-xs uppercase tracking-widest text-stone-500 dark:text-stone-400">
+                  <p className="text-xs uppercase tracking-widest text-stone-500 dark:text-slate-400">
                     Cercles fondés par les membres · Publics ou privés
                   </p>
                   <h2
                     id="salons-communaute-title"
-                    className="font-display text-3xl font-medium text-stone-900 dark:text-stone-100"
+                    className="font-display text-3xl font-medium text-stone-900 dark:text-slate-100"
                     style={{ textWrap: 'balance' }}
                   >
                     Salons de la communauté
                   </h2>
-                  <p className="text-sm sm:text-base text-stone-600 dark:text-stone-400 leading-relaxed">
+                  <p className="text-sm sm:text-base text-stone-600 dark:text-slate-400 leading-relaxed">
                     Chaque membre peut ouvrir son propre salon pour y partager des récits et définir librement ses règles d’admission, en accès public ou sur demande privée.
                   </p>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2.5 shrink-0">
                   {customSalons.length > 0 && (
-                    <div className="flex items-center gap-1 p-1 bg-stone-100 dark:bg-stone-800 rounded-md">
+                    <div className="flex items-center gap-1 p-1 bg-stone-200/60 dark:bg-white/[0.04] rounded-full">
                       {(
                         [
                           { id: 'all', label: 'Tous' },
@@ -1800,10 +1792,10 @@ function SalonApp({ introActive }: { introActive: boolean }) {
                           key={opt.id}
                           type="button"
                           onClick={() => setCustomSalonFilter(opt.id)}
-                          className={`min-h-[32px] px-2.5 py-1 text-xs font-medium rounded transition-colors whitespace-nowrap ${
+                          className={`min-h-[32px] px-3 py-1 text-xs font-medium rounded-full transition-colors whitespace-nowrap ${
                             customSalonFilter === opt.id
-                              ? 'bg-white dark:bg-stone-900 text-stone-900 dark:text-stone-100 shadow-sm'
-                              : 'text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-100'
+                              ? 'bg-white dark:bg-white text-stone-950 shadow-xs'
+                              : 'text-stone-600 dark:text-slate-400 hover:text-stone-900 dark:hover:text-white'
                           }`}
                         >
                           {opt.label}
@@ -1815,7 +1807,7 @@ function SalonApp({ introActive }: { introActive: boolean }) {
                   <button
                     type="button"
                     onClick={() => void openCustomSalonModal(null)}
-                    className="min-h-[40px] px-4 py-2 text-xs font-medium text-white bg-[#1B365D] dark:bg-sky-700 rounded-md hover:bg-[#132744] dark:hover:bg-sky-600 transition-colors inline-flex items-center gap-2 whitespace-nowrap shrink-0"
+                    className="min-h-[40px] px-4 py-2 text-xs font-medium text-white dark:text-stone-950 bg-stone-900 dark:bg-white rounded-full hover:opacity-90 transition-opacity inline-flex items-center gap-2 whitespace-nowrap shrink-0"
                   >
                     <Plus className="w-3.5 h-3.5" />
                     <span>Créer un salon</span>
@@ -1824,25 +1816,25 @@ function SalonApp({ introActive }: { introActive: boolean }) {
               </div>
 
               {!customSalonsLoaded ? (
-                <div className="py-8 text-center text-sm text-stone-500 dark:text-stone-400">
+                <div className="py-8 text-center text-sm text-stone-500 dark:text-slate-400">
                   Chargement des salons de la communauté…
                 </div>
               ) : filteredCustomSalons.length === 0 ? (
-                <div className="bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 rounded-lg p-8 flex flex-col sm:flex-row sm:items-center justify-between gap-6">
+                <div className="bg-white/95 dark:bg-[#10131C]/95 border border-stone-200/75 dark:border-white/[0.07] rounded-2xl p-8 flex flex-col sm:flex-row sm:items-center justify-between gap-6">
                   <div className="space-y-1.5 max-w-xl">
-                    <h3 className="font-display text-xl font-medium text-stone-900 dark:text-stone-100">
+                    <h3 className="font-display text-xl font-medium text-stone-900 dark:text-slate-100">
                       {customSalons.length === 0
                         ? 'Aucun salon communautaire n’a encore été ouvert'
                         : 'Aucun salon dans cette catégorie'}
                     </h3>
-                    <p className="text-sm text-stone-600 dark:text-stone-400">
+                    <p className="text-sm text-stone-600 dark:text-slate-400">
                       Créez un cercle ouvert à tous ou un salon privé avec vos propres conditions d’admission pour réunir vos lecteurs et vos histoires.
                     </p>
                   </div>
                   <button
                     type="button"
                     onClick={() => void openCustomSalonModal(null)}
-                    className="min-h-[40px] px-4 py-2 text-xs font-medium text-[#1B365D] dark:text-sky-300 bg-white dark:bg-stone-800 border border-[#1B365D] dark:border-sky-400/60 rounded-md hover:bg-[#1B365D] hover:text-white transition-colors inline-flex items-center gap-2 whitespace-nowrap shrink-0 self-start sm:self-auto"
+                    className="min-h-[40px] px-4 py-2 text-xs font-medium text-stone-900 dark:text-white bg-white dark:bg-white/[0.06] border border-stone-300 dark:border-white/15 rounded-full hover:border-stone-500 transition-colors inline-flex items-center gap-2 whitespace-nowrap shrink-0 self-start sm:self-auto"
                   >
                     <Plus className="w-3.5 h-3.5" />
                     <span>Ouvrir le premier salon</span>
@@ -1855,18 +1847,14 @@ function SalonApp({ introActive }: { introActive: boolean }) {
                     return (
                       <article
                         key={cs.salonId}
-                        style={{
-                          borderColor: pal.borderTint,
-                          borderTopColor: pal.swatch,
-                        }}
-                        className="bg-white dark:bg-stone-900 border border-t-2 rounded-lg flex flex-col justify-between overflow-hidden"
+                        className="bg-white/95 dark:bg-[#10131C]/95 border border-stone-200/75 dark:border-white/[0.07] rounded-2xl flex flex-col justify-between overflow-hidden transition-colors hover:border-stone-300/90 dark:hover:border-white/[0.14]"
                       >
                         <div className="p-6 space-y-3.5">
                           <div className="flex items-center justify-between gap-2 text-xs">
                             <div className="flex flex-wrap items-center gap-2 min-w-0">
                               <span
                                 style={{ color: pal.textAccent }}
-                                className="font-semibold inline-flex items-center gap-1.5 dark:brightness-125"
+                                className="font-medium inline-flex items-center gap-1.5 dark:brightness-125"
                               >
                                 {cs.visibility === 'private' ? (
                                   <>
@@ -1882,7 +1870,7 @@ function SalonApp({ introActive }: { introActive: boolean }) {
                               </span>
                               <MatureContentBadge minAge={cs.minAge} compact />
                             </div>
-                            <span className="text-stone-500 dark:text-stone-400 tabular-nums inline-flex items-center gap-1 shrink-0">
+                            <span className="text-stone-500 dark:text-slate-400 tabular-nums inline-flex items-center gap-1 shrink-0">
                               <Users className="w-3.5 h-3.5" />
                               {cs.memberCount}
                             </span>
@@ -1900,11 +1888,11 @@ function SalonApp({ introActive }: { introActive: boolean }) {
                                     [cs.salonId]: true,
                                   }))
                                 }
-                                className="w-11 h-11 rounded-md object-cover border border-stone-200 dark:border-stone-700 shrink-0 mt-0.5"
+                                className="w-11 h-11 rounded-xl object-cover shrink-0 mt-0.5"
                               />
                             )}
                             <div className="min-w-0 flex-1">
-                              <h3 className="font-display text-2xl font-medium text-stone-900 dark:text-stone-100 leading-snug">
+                              <h3 className="font-display text-2xl font-medium text-stone-900 dark:text-slate-100 leading-snug">
                                 <button
                                   type="button"
                                   onClick={() => enterCustomSalon(cs.salonId)}
@@ -1913,12 +1901,12 @@ function SalonApp({ introActive }: { introActive: boolean }) {
                                   {cs.name}
                                 </button>
                               </h3>
-                              <p className="text-xs text-stone-500 dark:text-stone-400 mt-1">
+                              <p className="text-xs text-stone-500 dark:text-slate-400 mt-1">
                                 Par{' '}
                                 <button
                                   type="button"
                                   onClick={() => openMemberWall(cs.ownerId)}
-                                  className="font-medium text-stone-700 dark:text-stone-300 hover:underline"
+                                  className="font-medium text-stone-700 dark:text-slate-300 hover:underline"
                                 >
                                   {cs.ownerName}
                                 </button>
@@ -1926,27 +1914,23 @@ function SalonApp({ introActive }: { introActive: boolean }) {
                             </div>
                           </div>
 
-                          <p className="text-sm text-stone-600 dark:text-stone-400 leading-relaxed line-clamp-3">
+                          <p className="text-sm text-stone-600 dark:text-slate-400 leading-relaxed line-clamp-3">
                             {cs.description}
                           </p>
 
                           {cs.admissionRules.trim() && (
-                            <div className="pt-2 border-t border-stone-100 dark:border-stone-800 text-xs text-stone-600 dark:text-stone-400 flex items-start gap-1.5">
-                              <ShieldCheck className="w-3.5 h-3.5 text-stone-400 dark:text-stone-500 shrink-0 mt-0.5" />
+                            <div className="pt-2 border-t border-stone-200/60 dark:border-white/[0.06] text-xs text-stone-600 dark:text-slate-400 flex items-start gap-1.5">
+                              <ShieldCheck className="w-3.5 h-3.5 text-stone-400 dark:text-slate-500 shrink-0 mt-0.5" />
                               <span className="line-clamp-2">{cs.admissionRules}</span>
                             </div>
                           )}
                         </div>
 
-                        <div
-                          style={{ ['--salon-bg' as string]: pal.softBg }}
-                          className="px-6 py-3.5 border-t border-stone-200/70 dark:border-stone-800 bg-[var(--salon-bg)] dark:bg-stone-800/70 flex items-center justify-between gap-3"
-                        >
+                        <div className="px-6 py-3.5 border-t border-stone-200/60 dark:border-white/[0.06] flex items-center justify-between gap-3">
                           <button
                             type="button"
                             onClick={() => enterCustomSalon(cs.salonId)}
-                            style={{ color: pal.textAccent }}
-                            className="min-h-[36px] text-xs font-medium hover:underline inline-flex items-center gap-1.5 whitespace-nowrap dark:brightness-125"
+                            className="min-h-[36px] text-xs font-semibold text-stone-900 dark:text-white hover:opacity-70 inline-flex items-center gap-1.5 whitespace-nowrap transition-opacity"
                           >
                             <span>
                               {cs.visibility === 'private'
@@ -2033,28 +2017,28 @@ function SalonApp({ introActive }: { introActive: boolean }) {
                 />
 
                 {filteredPublicStories.length === 0 ? (
-                  <div className="bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 rounded-lg p-10 text-center space-y-4">
-                    <p className="font-display text-xl text-stone-900 dark:text-stone-100">
+                  <div className="bg-white/95 dark:bg-[#10131C]/95 border border-stone-200/75 dark:border-white/[0.07] rounded-2xl p-10 text-center space-y-4">
+                    <p className="font-display text-xl text-stone-900 dark:text-slate-100">
                       Aucun récit ne correspond à ce filtre
                     </p>
-                    <p className="text-sm text-stone-600 dark:text-stone-400">
+                    <p className="text-sm text-stone-600 dark:text-slate-400">
                       Essayez d’autres critères ou réinitialisez les filtres pour voir tous les récits publiés.
                     </p>
                     <button
                       type="button"
                       onClick={() => setFeedFilter(createDefaultStoryFilterState('recent'))}
-                      className="min-h-[40px] px-4 py-2 text-sm font-medium text-stone-800 dark:text-stone-200 border border-stone-300 dark:border-stone-700 rounded-md hover:border-stone-500"
+                      className="min-h-[40px] px-5 py-2 text-sm font-medium text-stone-800 dark:text-slate-200 border border-stone-300 dark:border-white/15 rounded-full hover:border-stone-500"
                     >
                       Afficher tous les récits
                     </button>
                   </div>
                 ) : (
-                  <section className="space-y-10" aria-label="Récits publiés">
+                  <section className="space-y-8" aria-label="Récits publiés">
                     {/* Tier 1: Lead Story */}
                     {leadStory && (
-                      <article className="bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 rounded-lg p-7 sm:p-10 grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+                      <article className="bg-white/95 dark:bg-[#10131C]/95 border border-stone-200/75 dark:border-white/[0.07] rounded-2xl p-6 sm:p-9 grid grid-cols-1 lg:grid-cols-12 gap-7 lg:gap-8 items-start">
                         <div className="lg:col-span-8 space-y-4">
-                          <div className="flex flex-wrap items-center gap-2 text-xs text-stone-500 dark:text-stone-400">
+                          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-stone-500 dark:text-slate-400">
                             {(() => {
                               const leadIsHorsSalon =
                                 leadStory.storyScope === 'pelemele' && !leadStory.customSalonId;
@@ -2086,23 +2070,15 @@ function SalonApp({ introActive }: { introActive: boolean }) {
                                       ? 'Histoire libre publiée hors salon — Voir tout Pêle-mêle'
                                       : `Salon d’origine : ${leadOriginLabel} — Cliquer pour y entrer`
                                   }
-                                  style={{
-                                    ['--pill-bg' as string]: leadPalette?.softBg ?? '#F5F5F4',
-                                    borderColor: leadPalette?.borderTint ?? '#E7E5E4',
-                                    color: leadPalette?.textAccent ?? '#1B365D',
-                                  }}
-                                  className="group relative inline-flex items-center gap-1 px-2.5 py-0.5 rounded border bg-[var(--pill-bg)] dark:bg-stone-800 text-[11px] font-medium hover:brightness-95 transition cursor-pointer dark:brightness-125"
+                                  style={
+                                    leadPalette?.textAccent
+                                      ? { color: leadPalette.textAccent }
+                                      : undefined
+                                  }
+                                  className="group inline-flex items-center gap-1 font-medium text-stone-600 dark:text-slate-300 hover:underline cursor-pointer dark:brightness-125"
                                 >
                                   <span>{leadOriginLabel}</span>
-                                  <ArrowUpRight className="w-3 h-3 shrink-0 opacity-80 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform" />
-                                  <span
-                                    role="tooltip"
-                                    className="pointer-events-none opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity duration-150 hidden sm:block absolute left-0 bottom-full mb-1.5 z-20 whitespace-nowrap rounded bg-stone-900 px-2.5 py-1 text-[11px] font-normal text-[#FBF9F5] shadow-md"
-                                  >
-                                    {leadIsHorsSalon
-                                      ? 'Hors salon · Voir Pêle-mêle'
-                                      : 'Salon d’origine · Cliquer pour y entrer'}
-                                  </span>
+                                  <ArrowUpRight className="w-3 h-3 shrink-0 opacity-70 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform" />
                                 </button>
                               );
                             })()}
@@ -2110,12 +2086,12 @@ function SalonApp({ introActive }: { introActive: boolean }) {
                             <StoryFormatKicker story={leadStory} showDetails={true} />
                             <span aria-hidden="true">·</span>
                             {leadStory.isAnonymous ? (
-                              <span className="text-stone-600 dark:text-stone-400">Par Auteur anonyme</span>
+                              <span className="text-stone-600 dark:text-slate-400">Par Auteur anonyme</span>
                             ) : (
                               <button
                                 type="button"
                                 onClick={() => openMemberWall(leadStory.authorId)}
-                                className="hover:underline hover:text-stone-900 dark:hover:text-stone-100"
+                                className="hover:underline hover:text-stone-900 dark:hover:text-white"
                               >
                                 Par {leadStory.authorName}
                               </button>
@@ -2141,14 +2117,20 @@ function SalonApp({ introActive }: { introActive: boolean }) {
                               />
                               <div className="min-w-0 flex-1 space-y-3">
                                 <h2
-                                  className="font-display text-3xl sm:text-4xl font-medium text-stone-900 dark:text-stone-100 leading-tight"
+                                  className="font-display text-3xl sm:text-4xl font-medium text-stone-900 dark:text-slate-100 leading-tight"
                                   style={{ textWrap: 'balance' }}
                                 >
-                                  {leadStory.title}
+                                  <button
+                                    type="button"
+                                    onClick={() => openStoryReader(leadStory)}
+                                    className="text-left hover:opacity-80 transition-opacity focus-visible:outline-none"
+                                  >
+                                    {leadStory.title}
+                                  </button>
                                 </h2>
 
                                 {getStoryCapsuleState(leadStory, user?.uid).isLockedForViewer ? (
-                                  <div className="rounded-md border border-[#CBD6E6] dark:border-sky-800/70 bg-[#F3F6FA] dark:bg-sky-950/35 px-3.5 py-2.5 text-sm text-[#1B365D] dark:text-sky-200 flex items-start gap-2.5 max-w-2xl">
+                                  <div className="rounded-xl border border-stone-200/75 dark:border-white/[0.08] bg-stone-50 dark:bg-white/[0.04] px-3.5 py-2.5 text-sm text-stone-700 dark:text-slate-300 flex items-start gap-2.5 max-w-2xl">
                                     {getStoryCapsuleState(leadStory, user?.uid).isTimeLocked ? (
                                       <Clock className="w-4 h-4 shrink-0 mt-0.5" />
                                     ) : (
@@ -2159,7 +2141,7 @@ function SalonApp({ introActive }: { introActive: boolean }) {
                                     </span>
                                   </div>
                                 ) : (
-                                  <p className="text-base text-stone-700 dark:text-stone-300 leading-relaxed editorial-drop-cap max-w-2xl">
+                                  <p className="text-base text-stone-600 dark:text-slate-300 leading-relaxed editorial-drop-cap max-w-2xl">
                                     {leadStory.excerpt}
                                   </p>
                                 )}
@@ -2168,14 +2150,20 @@ function SalonApp({ introActive }: { introActive: boolean }) {
                           ) : (
                             <>
                               <h2
-                                className="font-display text-3xl sm:text-4xl font-medium text-stone-900 dark:text-stone-100 leading-tight"
+                                className="font-display text-3xl sm:text-4xl font-medium text-stone-900 dark:text-slate-100 leading-tight"
                                 style={{ textWrap: 'balance' }}
                               >
-                                {leadStory.title}
+                                <button
+                                  type="button"
+                                  onClick={() => openStoryReader(leadStory)}
+                                  className="text-left hover:opacity-80 transition-opacity focus-visible:outline-none"
+                                >
+                                  {leadStory.title}
+                                </button>
                               </h2>
 
                               {getStoryCapsuleState(leadStory, user?.uid).isLockedForViewer ? (
-                                <div className="rounded-md border border-[#CBD6E6] dark:border-sky-800/70 bg-[#F3F6FA] dark:bg-sky-950/35 px-3.5 py-2.5 text-sm text-[#1B365D] dark:text-sky-200 flex items-start gap-2.5 max-w-2xl">
+                                <div className="rounded-xl border border-stone-200/75 dark:border-white/[0.08] bg-stone-50 dark:bg-white/[0.04] px-3.5 py-2.5 text-sm text-stone-700 dark:text-slate-300 flex items-start gap-2.5 max-w-2xl">
                                   {getStoryCapsuleState(leadStory, user?.uid).isTimeLocked ? (
                                     <Clock className="w-4 h-4 shrink-0 mt-0.5" />
                                   ) : (
@@ -2186,7 +2174,7 @@ function SalonApp({ introActive }: { introActive: boolean }) {
                                   </span>
                                 </div>
                               ) : (
-                                <p className="text-base text-stone-700 dark:text-stone-300 leading-relaxed editorial-drop-cap max-w-2xl">
+                                <p className="text-base text-stone-600 dark:text-slate-300 leading-relaxed editorial-drop-cap max-w-2xl">
                                   {leadStory.excerpt}
                                 </p>
                               )}
@@ -2194,43 +2182,43 @@ function SalonApp({ introActive }: { introActive: boolean }) {
                           )}
                         </div>
 
-                        <div className="lg:col-span-4 lg:border-l lg:border-stone-200 dark:lg:border-stone-800 lg:pl-8 flex flex-col justify-between h-full space-y-6">
+                        <div className="lg:col-span-4 lg:border-l lg:border-stone-200/60 dark:lg:border-white/[0.06] lg:pl-8 flex flex-col justify-between h-full space-y-6">
                           {leadStory.promptQuestion && (
                             <div>
-                              <p className="text-xs uppercase tracking-widest text-stone-500 dark:text-stone-400 mb-1.5">
+                              <p className="text-xs uppercase tracking-widest text-stone-500 dark:text-slate-400 mb-1.5">
                                 Fil d’origine
                               </p>
-                              <p className="text-sm text-stone-700 dark:text-stone-300 italic leading-relaxed">
+                              <p className="text-sm text-stone-700 dark:text-slate-300 italic leading-relaxed">
                                 « {leadStory.promptQuestion} »
                               </p>
                             </div>
                           )}
 
                           <div className="space-y-4">
-                            <div className="flex flex-wrap items-center gap-4 text-xs text-stone-600 dark:text-stone-400 tabular-nums">
+                            <div className="flex flex-wrap items-center gap-4 text-xs text-stone-500 dark:text-slate-400 tabular-nums">
                               <span className="inline-flex items-center gap-1.5" title="Vues">
-                                <Eye className="w-3.5 h-3.5 text-stone-500 dark:text-stone-400" />
+                                <Eye className="w-3.5 h-3.5" />
                                 {leadStory.viewCount ?? 0} vue
                                 {(leadStory.viewCount ?? 0) > 1 ? 's' : ''}
                               </span>
                               <span className="inline-flex items-center gap-1.5">
-                                <Heart className="w-3.5 h-3.5 text-stone-500 dark:text-stone-400" />
+                                <Heart className="w-3.5 h-3.5" />
                                 {leadStory.resonanceCount} résonance
                                 {leadStory.resonanceCount > 1 ? 's' : ''}
                               </span>
                               <span className="inline-flex items-center gap-1.5">
-                                <MessageCircle className="w-3.5 h-3.5 text-stone-500 dark:text-stone-400" />
+                                <MessageCircle className="w-3.5 h-3.5" />
                                 {leadStory.echoCount} commentaire{leadStory.echoCount > 1 ? 's' : ''}
                               </span>
                             </div>
 
-                            <div className="flex items-center gap-2">
+                            <div className="flex items-center gap-1.5">
                               <button
                                 type="button"
                                 onClick={() => openStoryReader(leadStory)}
-                                className="flex-1 min-h-[42px] px-4 py-2 text-sm font-medium text-white bg-[#1B365D] dark:bg-sky-700 rounded-md hover:bg-[#132744] dark:hover:bg-sky-600 transition-[background-color,transform] duration-150 ease-out active:scale-[0.97] inline-flex items-center justify-center gap-2 whitespace-nowrap"
+                                className="flex-1 min-h-[42px] px-4 py-2 text-sm font-medium text-white dark:text-stone-950 bg-stone-900 dark:bg-white rounded-full hover:opacity-90 transition-[opacity,transform] duration-150 ease-out active:scale-[0.97] inline-flex items-center justify-center gap-2 whitespace-nowrap"
                               >
-                                <span>Lire et commenter</span>
+                                <span>Lire le récit</span>
                                 <ArrowRight className="w-4 h-4" />
                               </button>
 
@@ -2243,10 +2231,10 @@ function SalonApp({ introActive }: { introActive: boolean }) {
                                     : 'Enregistrer pour lire plus tard'
                                 }
                                 aria-label="Enregistrer pour lire plus tard"
-                                className={`min-h-[42px] min-w-[42px] inline-flex items-center justify-center rounded-md border transition-colors shrink-0 ${
+                                className={`min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-full transition-colors shrink-0 ${
                                   bookmarkedStoryIds.has(leadStory.storyId)
-                                    ? 'border-[#1B365D] dark:border-sky-400 bg-[#F3F6FA] dark:bg-sky-950/40 text-[#1B365D] dark:text-sky-300'
-                                    : 'border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-800 text-stone-600 dark:text-stone-300 hover:border-stone-400'
+                                    ? 'bg-stone-900/[0.08] dark:bg-white/[0.12] text-stone-950 dark:text-white'
+                                    : 'text-stone-400 dark:text-slate-400 hover:text-stone-950 dark:hover:text-white hover:bg-stone-900/[0.05] dark:hover:bg-white/[0.07]'
                                 }`}
                               >
                                 <Bookmark
@@ -2265,10 +2253,10 @@ function SalonApp({ introActive }: { introActive: boolean }) {
                                     : 'Repartager sur mon compte'
                                 }
                                 aria-label="Repartager"
-                                className={`min-h-[42px] min-w-[42px] inline-flex items-center justify-center rounded-md border transition-colors shrink-0 ${
+                                className={`min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-full transition-colors shrink-0 ${
                                   repostedStoryIds.has(leadStory.storyId)
-                                    ? 'border-[#1B365D] dark:border-sky-400 bg-[#F3F6FA] dark:bg-sky-950/40 text-[#1B365D] dark:text-sky-300'
-                                    : 'border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-800 text-stone-600 dark:text-stone-300 hover:border-stone-400'
+                                    ? 'bg-stone-900/[0.08] dark:bg-white/[0.12] text-stone-950 dark:text-white'
+                                    : 'text-stone-400 dark:text-slate-400 hover:text-stone-950 dark:hover:text-white hover:bg-stone-900/[0.05] dark:hover:bg-white/[0.07]'
                                 }`}
                               >
                                 <Repeat2 className="w-4 h-4" />
@@ -2282,7 +2270,7 @@ function SalonApp({ introActive }: { introActive: boolean }) {
                                     onClick={() => setSharingStory(leadStory)}
                                     title="Partager ce récit"
                                     aria-label={`Partager ${leadStory.title}`}
-                                    className="min-h-[42px] min-w-[42px] inline-flex items-center justify-center rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-800 text-stone-600 dark:text-stone-300 hover:border-[#1B365D] hover:text-[#1B365D] dark:hover:text-sky-300 transition-colors shrink-0"
+                                    className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-full text-stone-400 dark:text-slate-400 hover:text-stone-950 dark:hover:text-white hover:bg-stone-900/[0.05] dark:hover:bg-white/[0.07] transition-colors shrink-0"
                                   >
                                     <Share2 className="w-4 h-4" />
                                   </button>
@@ -2314,10 +2302,10 @@ function SalonApp({ introActive }: { introActive: boolean }) {
                           return (
                             <article
                               key={story.storyId}
-                              className="bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 rounded-lg p-6 flex flex-col justify-between space-y-5"
+                              className="bg-white/95 dark:bg-[#10131C]/95 border border-stone-200/75 dark:border-white/[0.07] rounded-2xl p-6 flex flex-col justify-between space-y-5 transition-colors hover:border-stone-300/90 dark:hover:border-white/[0.14]"
                             >
                               <div className="space-y-3">
-                                <div className="flex flex-wrap items-center gap-2 text-xs text-stone-500 dark:text-stone-400">
+                                <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-stone-500 dark:text-slate-400">
                                   <button
                                     type="button"
                                     onClick={() =>
@@ -2332,34 +2320,26 @@ function SalonApp({ introActive }: { introActive: boolean }) {
                                         ? 'Histoire libre publiée hors salon — Voir tout Pêle-mêle'
                                         : `Salon d’origine : ${originLabel} — Cliquer pour y entrer`
                                     }
-                                    style={{
-                                      ['--pill-bg' as string]: originPalette?.softBg ?? '#F5F5F4',
-                                      borderColor: originPalette?.borderTint ?? '#E7E5E4',
-                                      color: originPalette?.textAccent ?? '#1B365D',
-                                    }}
-                                    className="group relative inline-flex items-center gap-1 px-2 py-0.5 rounded border bg-[var(--pill-bg)] dark:bg-stone-800 text-[11px] font-medium hover:brightness-95 transition cursor-pointer dark:brightness-125"
+                                    style={
+                                      originPalette?.textAccent
+                                        ? { color: originPalette.textAccent }
+                                        : undefined
+                                    }
+                                    className="group inline-flex items-center gap-1 font-medium text-stone-600 dark:text-slate-300 hover:underline cursor-pointer dark:brightness-125"
                                   >
                                     <span>{originLabel}</span>
-                                    <ArrowUpRight className="w-3 h-3 shrink-0 opacity-80 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform" />
-                                    <span
-                                      role="tooltip"
-                                      className="pointer-events-none opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity duration-150 hidden sm:block absolute left-0 bottom-full mb-1.5 z-20 whitespace-nowrap rounded bg-stone-900 px-2.5 py-1 text-[11px] font-normal text-[#FBF9F5] shadow-md"
-                                    >
-                                      {isHorsSalon
-                                        ? 'Hors salon · Voir Pêle-mêle'
-                                        : 'Salon d’origine · Cliquer pour y entrer'}
-                                    </span>
+                                    <ArrowUpRight className="w-3 h-3 shrink-0 opacity-70 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform" />
                                   </button>
                                   <span aria-hidden="true">·</span>
                                   <StoryFormatKicker story={story} showDetails={true} />
                                   <span aria-hidden="true">·</span>
                                   {story.isAnonymous ? (
-                                    <span className="text-stone-600 dark:text-stone-400">Auteur anonyme</span>
+                                    <span className="text-stone-600 dark:text-slate-400">Auteur anonyme</span>
                                   ) : (
                                     <button
                                       type="button"
                                       onClick={() => openMemberWall(story.authorId)}
-                                      className="hover:underline hover:text-stone-900 dark:hover:text-stone-100"
+                                      className="hover:underline hover:text-stone-900 dark:hover:text-white"
                                     >
                                       {story.authorName}
                                     </button>
@@ -2385,11 +2365,17 @@ function SalonApp({ introActive }: { introActive: boolean }) {
                                       size="sm"
                                     />
                                     <div className="min-w-0 flex-1 space-y-2">
-                                      <h3 className="font-display text-2xl font-medium text-stone-900 dark:text-stone-100 leading-snug">
-                                        {story.title}
+                                      <h3 className="font-display text-2xl font-medium text-stone-900 dark:text-slate-100 leading-snug">
+                                        <button
+                                          type="button"
+                                          onClick={() => openStoryReader(story)}
+                                          className="text-left hover:opacity-80 transition-opacity focus-visible:outline-none"
+                                        >
+                                          {story.title}
+                                        </button>
                                       </h3>
                                       {getStoryCapsuleState(story, user?.uid).isLockedForViewer ? (
-                                        <div className="rounded-md border border-[#CBD6E6] dark:border-sky-800/70 bg-[#F3F6FA] dark:bg-sky-950/35 px-3 py-2 text-xs text-[#1B365D] dark:text-sky-200 flex items-start gap-2">
+                                        <div className="rounded-xl border border-stone-200/75 dark:border-white/[0.08] bg-stone-50 dark:bg-white/[0.04] px-3 py-2 text-xs text-stone-700 dark:text-slate-300 flex items-start gap-2">
                                           {getStoryCapsuleState(story, user?.uid).isTimeLocked ? (
                                             <Clock className="w-3.5 h-3.5 shrink-0 mt-0.5" />
                                           ) : (
@@ -2400,7 +2386,7 @@ function SalonApp({ introActive }: { introActive: boolean }) {
                                           </span>
                                         </div>
                                       ) : (
-                                        <p className="text-sm text-stone-600 dark:text-stone-300 leading-relaxed">
+                                        <p className="text-sm text-stone-600 dark:text-slate-300 leading-relaxed">
                                           {story.excerpt}
                                         </p>
                                       )}
@@ -2408,11 +2394,17 @@ function SalonApp({ introActive }: { introActive: boolean }) {
                                   </div>
                                 ) : (
                                   <>
-                                    <h3 className="font-display text-2xl font-medium text-stone-900 dark:text-stone-100 leading-snug">
-                                      {story.title}
+                                    <h3 className="font-display text-2xl font-medium text-stone-900 dark:text-slate-100 leading-snug">
+                                      <button
+                                        type="button"
+                                        onClick={() => openStoryReader(story)}
+                                        className="text-left hover:opacity-80 transition-opacity focus-visible:outline-none"
+                                      >
+                                        {story.title}
+                                      </button>
                                     </h3>
                                     {getStoryCapsuleState(story, user?.uid).isLockedForViewer ? (
-                                      <div className="rounded-md border border-[#CBD6E6] dark:border-sky-800/70 bg-[#F3F6FA] dark:bg-sky-950/35 px-3 py-2 text-xs text-[#1B365D] dark:text-sky-200 flex items-start gap-2">
+                                      <div className="rounded-xl border border-stone-200/75 dark:border-white/[0.08] bg-stone-50 dark:bg-white/[0.04] px-3 py-2 text-xs text-stone-700 dark:text-slate-300 flex items-start gap-2">
                                         {getStoryCapsuleState(story, user?.uid).isTimeLocked ? (
                                           <Clock className="w-3.5 h-3.5 shrink-0 mt-0.5" />
                                         ) : (
@@ -2423,7 +2415,7 @@ function SalonApp({ introActive }: { introActive: boolean }) {
                                         </span>
                                       </div>
                                     ) : (
-                                      <p className="text-sm text-stone-600 dark:text-stone-300 leading-relaxed">
+                                      <p className="text-sm text-stone-600 dark:text-slate-300 leading-relaxed">
                                         {story.excerpt}
                                       </p>
                                     )}
@@ -2431,8 +2423,8 @@ function SalonApp({ introActive }: { introActive: boolean }) {
                                 )}
                               </div>
 
-                              <div className="pt-4 border-t border-stone-100 dark:border-stone-800 flex items-center justify-between gap-2">
-                                <div className="flex items-center gap-3.5 text-xs text-stone-500 dark:text-stone-400 tabular-nums">
+                              <div className="pt-4 border-t border-stone-200/60 dark:border-white/[0.06] flex flex-wrap items-center justify-between gap-2">
+                                <div className="flex items-center gap-3.5 text-xs text-stone-500 dark:text-slate-400 tabular-nums">
                                   <span className="inline-flex items-center gap-1" title="Vues">
                                     <Eye className="w-3.5 h-3.5" />
                                     {story.viewCount ?? 0}
@@ -2447,7 +2439,7 @@ function SalonApp({ introActive }: { introActive: boolean }) {
                                   </span>
                                 </div>
 
-                                <div className="flex items-center gap-1">
+                                <div className="flex items-center gap-0.5 shrink-0">
                                   <button
                                     type="button"
                                     onClick={() => void handleToggleBookmark(story)}
@@ -2457,10 +2449,10 @@ function SalonApp({ introActive }: { introActive: boolean }) {
                                         : 'Enregistrer pour lire plus tard'
                                     }
                                     aria-label="Enregistrer pour lire plus tard"
-                                    className={`min-h-[32px] min-w-[32px] inline-flex items-center justify-center rounded border transition-colors ${
+                                    className={`min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-full transition-colors ${
                                       bookmarkedStoryIds.has(story.storyId)
-                                        ? 'border-[#1B365D] dark:border-sky-400 bg-[#F3F6FA] dark:bg-sky-950/40 text-[#1B365D] dark:text-sky-300'
-                                        : 'border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-800 text-stone-500 dark:text-stone-300 hover:border-stone-400 hover:text-stone-800 dark:hover:text-stone-100'
+                                        ? 'bg-stone-900/[0.08] dark:bg-white/[0.12] text-stone-950 dark:text-white'
+                                        : 'text-stone-400 dark:text-slate-400 hover:text-stone-950 dark:hover:text-white hover:bg-stone-900/[0.05] dark:hover:bg-white/[0.07]'
                                     }`}
                                   >
                                     <Bookmark
@@ -2479,10 +2471,10 @@ function SalonApp({ introActive }: { introActive: boolean }) {
                                         : 'Repartager sur mon compte'
                                     }
                                     aria-label="Repartager"
-                                    className={`min-h-[32px] min-w-[32px] inline-flex items-center justify-center rounded border transition-colors ${
+                                    className={`min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-full transition-colors ${
                                       repostedStoryIds.has(story.storyId)
-                                        ? 'border-[#1B365D] dark:border-sky-400 bg-[#F3F6FA] dark:bg-sky-950/40 text-[#1B365D] dark:text-sky-300'
-                                        : 'border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-800 text-stone-500 dark:text-stone-300 hover:border-stone-400 hover:text-stone-800 dark:hover:text-stone-100'
+                                        ? 'bg-stone-900/[0.08] dark:bg-white/[0.12] text-stone-950 dark:text-white'
+                                        : 'text-stone-400 dark:text-slate-400 hover:text-stone-950 dark:hover:text-white hover:bg-stone-900/[0.05] dark:hover:bg-white/[0.07]'
                                     }`}
                                   >
                                     <Repeat2 className="w-3.5 h-3.5" />
@@ -2496,7 +2488,7 @@ function SalonApp({ introActive }: { introActive: boolean }) {
                                         onClick={() => setSharingStory(story)}
                                         title="Partager ce récit"
                                         aria-label={`Partager ${story.title}`}
-                                        className="min-h-[32px] min-w-[32px] inline-flex items-center justify-center rounded border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-800 text-stone-500 dark:text-stone-300 hover:border-[#1B365D] hover:text-[#1B365D] dark:hover:text-sky-300 transition-colors"
+                                        className="min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-full text-stone-400 dark:text-slate-400 hover:text-stone-950 dark:hover:text-white hover:bg-stone-900/[0.05] dark:hover:bg-white/[0.07] transition-colors"
                                       >
                                         <Share2 className="w-3.5 h-3.5" />
                                       </button>
@@ -2505,9 +2497,9 @@ function SalonApp({ introActive }: { introActive: boolean }) {
                                   <button
                                     type="button"
                                     onClick={() => openStoryReader(story)}
-                                    className="min-h-[36px] px-2.5 py-1.5 text-xs font-medium text-[#1B365D] dark:text-sky-300 hover:underline inline-flex items-center gap-1.5 whitespace-nowrap transition-transform duration-150 ease-out active:scale-[0.96]"
+                                    className="min-h-[36px] pl-2.5 pr-1.5 py-1 text-xs font-semibold text-stone-900 dark:text-white hover:opacity-70 inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition-opacity"
                                   >
-                                    <span>Lire et commenter</span>
+                                    <span>Lire</span>
                                     <ArrowRight className="w-3.5 h-3.5" />
                                   </button>
                                 </div>
@@ -2619,26 +2611,26 @@ function SalonApp({ introActive }: { introActive: boolean }) {
         )}
       </main>
 
-      <footer className="border-t border-stone-200 dark:border-stone-800 bg-[#FBF9F5] dark:bg-[#12100E] mt-12">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 pt-7 pb-[calc(5.5rem+env(safe-area-inset-bottom))] lg:pb-7 flex flex-col sm:flex-row sm:items-center justify-between gap-4 text-xs text-stone-500 dark:text-stone-400">
-          <div className="space-y-1">
-            <p>Lisière — Espace de récits personnels et de passerelles humaines</p>
-            <p className="text-stone-700 dark:text-stone-300 font-medium">Créé par Kris Ivan N’dri</p>
-          </div>
-          <div className="flex flex-wrap items-center gap-x-5 gap-y-2.5">
+      <footer className="border-t border-stone-200/60 dark:border-white/[0.06] bg-transparent mt-12">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 pt-6 pb-[calc(5.25rem+env(safe-area-inset-bottom))] lg:pb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-stone-400 dark:text-slate-500">
+          <p className="truncate">
+            Lisière · Créé par{' '}
+            <span className="text-stone-600 dark:text-slate-300 font-medium">Kris Ivan N’dri</span>
+          </p>
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
             <button
               type="button"
               onClick={() => enterSalon('faq')}
-              className="hover:text-stone-900 dark:hover:text-stone-100 transition-colors"
+              className="hover:text-stone-900 dark:hover:text-white transition-colors"
             >
-              Salon FAQ &amp; entraide
+              FAQ &amp; entraide
             </button>
             <button
               type="button"
               onClick={() => navigateTo('confidentialite')}
-              className="hover:text-stone-900 dark:hover:text-stone-100 transition-colors font-medium text-stone-700 dark:text-stone-300"
+              className="hover:text-stone-900 dark:hover:text-white transition-colors"
             >
-              Confidentialité &amp; sécurité
+              Confidentialité
             </button>
             <PWAInstallButton
               variant="footer"
@@ -2650,10 +2642,10 @@ function SalonApp({ introActive }: { introActive: boolean }) {
         </div>
       </div>
 
-      {/* Dedicated Mobile Bottom Tab Bar — Essential Daily Destinations */}
+      {/* Dedicated Frosted Mobile Bottom Tab Bar */}
       <nav
         aria-label="Navigation essentielle mobile"
-        className="lg:hidden fixed bottom-0 inset-x-0 z-30 border-t border-stone-200 dark:border-stone-800 bg-[#FBF9F5]/95 dark:bg-[#12100E]/95 backdrop-blur-sm pb-[env(safe-area-inset-bottom)]"
+        className="lg:hidden fixed bottom-0 inset-x-0 z-30 border-t border-stone-200/60 dark:border-white/[0.06] bg-[#FAF8F5]/85 dark:bg-[#080A0F]/85 backdrop-blur-xl pb-[env(safe-area-inset-bottom)]"
       >
         <div className="grid grid-cols-4 h-14">
           <button
@@ -2662,8 +2654,8 @@ function SalonApp({ introActive }: { introActive: boolean }) {
             aria-current={highlightedTab === 'recits' ? 'page' : undefined}
             className={`flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium whitespace-nowrap transition-colors ${
               highlightedTab === 'recits'
-                ? 'text-[#1B365D] dark:text-sky-300 font-semibold'
-                : 'text-stone-500 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-100'
+                ? 'text-stone-950 dark:text-white font-semibold'
+                : 'text-stone-400 dark:text-slate-500 hover:text-stone-900 dark:hover:text-slate-200'
             }`}
           >
             <Home className="w-4 h-4 shrink-0" />
@@ -2679,8 +2671,8 @@ function SalonApp({ introActive }: { introActive: boolean }) {
             aria-current={highlightedTab === 'pelemele' ? 'page' : undefined}
             className={`flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium whitespace-nowrap transition-colors ${
               highlightedTab === 'pelemele'
-                ? 'text-[#1B365D] dark:text-sky-300 font-semibold'
-                : 'text-stone-500 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-100'
+                ? 'text-stone-950 dark:text-white font-semibold'
+                : 'text-stone-400 dark:text-slate-500 hover:text-stone-900 dark:hover:text-slate-200'
             }`}
           >
             <Compass className="w-4 h-4 shrink-0" />
@@ -2693,8 +2685,8 @@ function SalonApp({ introActive }: { introActive: boolean }) {
             aria-current={highlightedTab === 'passerelles' ? 'page' : undefined}
             className={`relative flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium whitespace-nowrap transition-colors ${
               highlightedTab === 'passerelles'
-                ? 'text-[#1B365D] dark:text-sky-300 font-semibold'
-                : 'text-stone-500 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-100'
+                ? 'text-stone-950 dark:text-white font-semibold'
+                : 'text-stone-400 dark:text-slate-500 hover:text-stone-900 dark:hover:text-slate-200'
             }`}
           >
             <span className="relative">
@@ -2702,7 +2694,7 @@ function SalonApp({ introActive }: { introActive: boolean }) {
               {exchanges.length > 0 && (
                 <span
                   aria-hidden="true"
-                  className="absolute -top-0.5 -right-1 w-2 h-2 rounded-full bg-[#1B365D] dark:bg-sky-400"
+                  className="absolute -top-0.5 -right-1 w-1.5 h-1.5 rounded-full bg-stone-900 dark:bg-white"
                 />
               )}
             </span>
@@ -2715,8 +2707,8 @@ function SalonApp({ introActive }: { introActive: boolean }) {
             aria-current={highlightedTab === 'carnet' ? 'page' : undefined}
             className={`relative flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium whitespace-nowrap transition-colors ${
               highlightedTab === 'carnet'
-                ? 'text-[#1B365D] dark:text-sky-300 font-semibold'
-                : 'text-stone-500 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-100'
+                ? 'text-stone-950 dark:text-white font-semibold'
+                : 'text-stone-400 dark:text-slate-500 hover:text-stone-900 dark:hover:text-slate-200'
             }`}
           >
             <span className="relative">
@@ -2724,7 +2716,7 @@ function SalonApp({ introActive }: { introActive: boolean }) {
               {unacknowledgedWarnings.length > 0 && (
                 <span
                   aria-hidden="true"
-                  className="absolute -top-0.5 -right-1 w-2 h-2 rounded-full bg-red-600"
+                  className="absolute -top-0.5 -right-1 w-1.5 h-1.5 rounded-full bg-red-600"
                 />
               )}
             </span>

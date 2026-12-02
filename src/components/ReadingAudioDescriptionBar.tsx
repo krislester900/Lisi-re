@@ -145,6 +145,8 @@ const STORAGE_VOICE_PROFILE_KEY = 'lisiere_voice_profile';
 const STORAGE_VOICE_URI_KEY = 'lisiere_voice_uri';
 const STORAGE_RATE_KEY = 'lisiere_speech_rate';
 const MAX_CACHED_NEURAL_CHUNKS = 18;
+const SILENT_WAV_DATA_URI =
+  'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
 
 function readStoredFormat(): AudioReadingFormat {
   try {
@@ -259,7 +261,7 @@ function buildNarrationQueue(
 ): SpeechChunk[] {
   const chunks: SpeechChunk[] = [];
   const totalParas = ctx.paragraphs.length;
-  const maxChunkLen = engine === 'neural' ? 480 : 220;
+  const maxChunkLen = engine === 'neural' ? 480 : 160;
 
   if (format === 'audiodescription') {
     const introParts: string[] = [
@@ -457,7 +459,12 @@ export interface StoryAudioDescriptionController {
   stop: () => void;
   playFromParagraph: (paragraphIdx: number) => void;
   stepParagraph: (delta: -1 | 1) => void;
-  testVoice: (overrideProfileId?: VoiceProfileId, overrideEngine?: VoiceEngineMode) => void;
+  testVoice: (
+    overrideProfileId?: VoiceProfileId,
+    overrideEngine?: VoiceEngineMode,
+    overrideVoiceURI?: string,
+    overrideSpeechRate?: number
+  ) => void;
   applyAndLaunch: (config: {
     format: AudioReadingFormat;
     voiceEngine?: VoiceEngineMode;
@@ -519,12 +526,13 @@ export function useStoryAudioDescription(
   const onBeforeStartRef = useRef(options?.onBeforeStart);
   onBeforeStartRef.current = options?.onBeforeStart;
 
-  // Persistent neural <audio> element + Web Audio analyser for real-time orb modulation
+  // Persistent neural <audio> element & speech-synthesis retention refs
   const audioElRef = useRef<HTMLAudioElement | null>(null);
-  const audioCtxRef = useRef<AudioContext | null>(null);
-  const analyserRef = useRef<AnalyserNode | null>(null);
-  const freqBufRef = useRef<Uint8Array<ArrayBuffer> | null>(null);
-  const mediaSourceConnectedRef = useRef(false);
+  const audioUnlockedRef = useRef(false);
+  const consecutiveAudioErrorsRef = useRef(0);
+  const activeUtteranceRef = useRef<SpeechSynthesisUtterance | null>(null);
+  const browserSpeakTimerRef = useRef<number | null>(null);
+  const browserKeepAliveRef = useRef<number | null>(null);
   const activeFetchAbortRef = useRef<AbortController | null>(null);
   const ttsBlobCacheRef = useRef<Map<string, string>>(new Map());
   const ttsProviderCacheRef = useRef<Map<string, 'gemini' | 'microsoft-edge'>>(new Map());
@@ -579,34 +587,44 @@ export function useStoryAudioDescription(
     if (!audioElRef.current) {
       const el = new Audio();
       el.preload = 'auto';
+      el.setAttribute('playsinline', '');
       audioElRef.current = el;
     }
-    const el = audioElRef.current;
+    return audioElRef.current;
+  }, []);
 
-    if (!mediaSourceConnectedRef.current && typeof AudioContext !== 'undefined') {
-      try {
-        const ctx = audioCtxRef.current ?? new AudioContext();
-        audioCtxRef.current = ctx;
-        const source = ctx.createMediaElementSource(el);
-        const analyser = ctx.createAnalyser();
-        analyser.fftSize = 128;
-        analyser.smoothingTimeConstant = 0.78;
-        source.connect(analyser);
-        analyser.connect(ctx.destination);
-        analyserRef.current = analyser;
-        const buf = new Uint8Array(new ArrayBuffer(analyser.frequencyBinCount));
-        freqBufRef.current = buf;
-        mediaSourceConnectedRef.current = true;
-      } catch {
-        // Fallback smoothly if Web Audio analyser isn't permitted
+  const primeAudioInUserGesture = useCallback(() => {
+    if (audioUnlockedRef.current) return;
+    const el = ensureAudioElement();
+    if (!el) return;
+    try {
+      el.src = SILENT_WAV_DATA_URI;
+      const playPromise = el.play();
+      if (playPromise && typeof playPromise.then === 'function') {
+        void playPromise
+          .then(() => {
+            audioUnlockedRef.current = true;
+          })
+          .catch(() => {
+            // Will retry unlock on next user tap if blocked
+          });
+      } else {
+        audioUnlockedRef.current = true;
       }
+    } catch {
+      // Ignore silent unlock failure
     }
+  }, [ensureAudioElement]);
 
-    if (audioCtxRef.current && audioCtxRef.current.state === 'suspended') {
-      void audioCtxRef.current.resume().catch(() => {});
+  const clearBrowserTimers = useCallback(() => {
+    if (browserSpeakTimerRef.current !== null) {
+      window.clearTimeout(browserSpeakTimerRef.current);
+      browserSpeakTimerRef.current = null;
     }
-
-    return el;
+    if (browserKeepAliveRef.current !== null) {
+      window.clearInterval(browserKeepAliveRef.current);
+      browserKeepAliveRef.current = null;
+    }
   }, []);
 
   const stop = useCallback(() => {
@@ -615,6 +633,9 @@ export function useStoryAudioDescription(
     isPausedRef.current = false;
     isLoadingAudioRef.current = false;
     isTestingVoiceRef.current = false;
+    consecutiveAudioErrorsRef.current = 0;
+    activeUtteranceRef.current = null;
+    clearBrowserTimers();
     setIsPlaying(false);
     setIsPaused(false);
     setIsLoadingAudio(false);
@@ -649,7 +670,7 @@ export function useStoryAudioDescription(
         // Ignore browser speech cancel errors
       }
     }
-  }, [isBrowserSpeechSupported]);
+  }, [clearBrowserTimers, isBrowserSpeechSupported]);
 
   // Reset cleanly whenever story or chapter changes or component unmounts
   useEffect(() => {
@@ -660,6 +681,8 @@ export function useStoryAudioDescription(
     const cache = ttsBlobCacheRef.current;
     return () => {
       sessionTokenRef.current += 1;
+      clearBrowserTimers();
+      activeUtteranceRef.current = null;
       if (activeFetchAbortRef.current) {
         activeFetchAbortRef.current.abort();
       }
@@ -670,9 +693,6 @@ export function useStoryAudioDescription(
         } catch {
           // Ignore
         }
-      }
-      if (audioCtxRef.current) {
-        void audioCtxRef.current.close().catch(() => {});
       }
       for (const blobUrl of cache.values()) {
         URL.revokeObjectURL(blobUrl);
@@ -686,14 +706,13 @@ export function useStoryAudioDescription(
         }
       }
     };
-  }, [isBrowserSpeechSupported]);
+  }, [clearBrowserTimers, isBrowserSpeechSupported]);
 
   const fetchNeuralChunkUrl = useCallback(
     async (text: string, profileId: VoiceProfileId, signal?: AbortSignal): Promise<string> => {
       const cacheKey = `${profileId}:${text}`;
       const existing = ttsBlobCacheRef.current.get(cacheKey);
       if (existing) {
-        // Refresh LRU position
         ttsBlobCacheRef.current.delete(cacheKey);
         ttsBlobCacheRef.current.set(cacheKey, existing);
         const cachedProvider = ttsProviderCacheRef.current.get(cacheKey);
@@ -714,15 +733,25 @@ export function useStoryAudioDescription(
           signal,
         });
 
+        const contentType = (resp.headers.get('content-type') || '').toLowerCase();
+
         if (!resp.ok) {
           let errMsg = 'Impossible de générer la voix humaine IA.';
-          try {
-            const json = (await resp.json()) as { error?: string };
-            if (json.error) errMsg = json.error;
-          } catch {
-            // Keep default error
+          if (contentType.includes('application/json')) {
+            try {
+              const json = (await resp.json()) as { error?: string };
+              if (json.error) errMsg = json.error;
+            } catch {
+              // Keep default error
+            }
           }
           throw new Error(errMsg);
+        }
+
+        if (!contentType.startsWith('audio/')) {
+          throw new Error(
+            'Le service de voix humaine IA (/api/tts) n’est pas actif sur cet hébergement. Basculez sur « Voix appareil ».'
+          );
         }
 
         const headerProvider = resp.headers.get('X-Lisiere-Tts-Provider');
@@ -731,6 +760,9 @@ export function useStoryAudioDescription(
         setActiveNeuralProvider(resolvedProvider);
 
         const blob = await resp.blob();
+        if (blob.size < 64) {
+          throw new Error('Flux audio vide reçu du serveur vocal.');
+        }
         const blobUrl = URL.createObjectURL(blob);
 
         const cache = ttsBlobCacheRef.current;
@@ -851,6 +883,7 @@ export function useStoryAudioDescription(
         el.onended = () => {
           if (token !== sessionTokenRef.current) return;
           if (isPausedRef.current) return;
+          consecutiveAudioErrorsRef.current = 0;
           setActiveWordStart(null);
           setActiveWordLength(null);
           void speakNeuralChunkAt(index + 1, token);
@@ -858,7 +891,15 @@ export function useStoryAudioDescription(
 
         el.onerror = () => {
           if (token !== sessionTokenRef.current) return;
-          void speakNeuralChunkAt(index + 1, token);
+          consecutiveAudioErrorsRef.current += 1;
+          if (consecutiveAudioErrorsRef.current <= 1 && index + 1 < currentQueue.length) {
+            void speakNeuralChunkAt(index + 1, token);
+            return;
+          }
+          setVoiceError(
+            'Le navigateur n’a pas pu lire le flux audio. Essayez « Voix appareil ».'
+          );
+          stop();
         };
 
         // Prefetch the next chunk immediately for gapless transition
@@ -866,12 +907,17 @@ export function useStoryAudioDescription(
 
         if (!isPausedRef.current) {
           await el.play();
+          consecutiveAudioErrorsRef.current = 0;
+          audioUnlockedRef.current = true;
         }
       } catch (err) {
         if (token !== sessionTokenRef.current) return;
         if (err instanceof DOMException && err.name === 'AbortError') return;
-        const msg =
-          err instanceof Error
+        const isNotAllowed =
+          err instanceof DOMException && err.name === 'NotAllowedError';
+        const msg = isNotAllowed
+          ? 'Lecture audio bloquée par le navigateur. Touchez le bouton Lecture pour autoriser le son.'
+          : err instanceof Error
             ? err.message
             : 'Impossible de lancer la voix humaine IA.';
         setVoiceError(msg);
@@ -882,12 +928,14 @@ export function useStoryAudioDescription(
   );
 
   const speakBrowserChunkAt = useCallback(
-    (index: number, token: number) => {
+    (index: number, token: number, delayMs = 0) => {
       if (!isBrowserSpeechSupported) return;
       const currentQueue = queueRef.current;
       if (token !== sessionTokenRef.current) return;
 
       if (index < 0 || index >= currentQueue.length) {
+        activeUtteranceRef.current = null;
+        clearBrowserTimers();
         isPlayingRef.current = false;
         isPausedRef.current = false;
         setIsPlaying(false);
@@ -924,6 +972,8 @@ export function useStoryAudioDescription(
         utterance.voice = matchedVoice;
       }
 
+      activeUtteranceRef.current = utterance;
+
       utterance.onstart = () => {
         if (token !== sessionTokenRef.current) return;
         setWordPulseTick((t) => t + 1);
@@ -947,22 +997,46 @@ export function useStoryAudioDescription(
         if (isPausedRef.current) return;
         setActiveWordStart(null);
         setActiveWordLength(null);
-        speakBrowserChunkAt(index + 1, token);
+        speakBrowserChunkAt(index + 1, token, 0);
       };
 
       utterance.onerror = (ev) => {
         if (token !== sessionTokenRef.current) return;
         if (ev.error === 'interrupted' || ev.error === 'canceled') return;
-        speakBrowserChunkAt(index + 1, token);
+        speakBrowserChunkAt(index + 1, token, 0);
       };
 
-      try {
-        window.speechSynthesis.speak(utterance);
-      } catch {
-        stop();
+      const dispatchSpeak = () => {
+        if (token !== sessionTokenRef.current) return;
+        try {
+          window.speechSynthesis.speak(utterance);
+          if (browserKeepAliveRef.current === null) {
+            browserKeepAliveRef.current = window.setInterval(() => {
+              if (!isPlayingRef.current || isPausedRef.current || voiceEngineRef.current !== 'browser') {
+                return;
+              }
+              try {
+                if (window.speechSynthesis.paused) {
+                  window.speechSynthesis.resume();
+                }
+              } catch {
+                // Ignore keepalive errors
+              }
+            }, 5000);
+          }
+        } catch {
+          setVoiceError('Impossible de démarrer la voix de l’appareil.');
+          stop();
+        }
+      };
+
+      if (delayMs > 0) {
+        browserSpeakTimerRef.current = window.setTimeout(dispatchSpeak, delayMs);
+      } else {
+        dispatchSpeak();
       }
     },
-    [isBrowserSpeechSupported, frenchVoices, stop]
+    [clearBrowserTimers, isBrowserSpeechSupported, frenchVoices, stop]
   );
 
   const startAtChunk = useCallback(
@@ -971,6 +1045,9 @@ export function useStoryAudioDescription(
       onBeforeStartRef.current?.();
       sessionTokenRef.current += 1;
       const token = sessionTokenRef.current;
+      consecutiveAudioErrorsRef.current = 0;
+      clearBrowserTimers();
+      activeUtteranceRef.current = null;
 
       if (activeFetchAbortRef.current) {
         activeFetchAbortRef.current.abort();
@@ -1003,15 +1080,24 @@ export function useStoryAudioDescription(
       setIsPaused(false);
 
       if (voiceEngineRef.current === 'neural') {
+        primeAudioInUserGesture();
         void speakNeuralChunkAt(index, token);
       } else if (isBrowserSpeechSupported) {
-        speakBrowserChunkAt(index, token);
+        speakBrowserChunkAt(index, token, 60);
       } else {
         setVoiceError('Synthèse vocale locale indisponible sur ce navigateur.');
         stop();
       }
     },
-    [isSupported, isBrowserSpeechSupported, speakNeuralChunkAt, speakBrowserChunkAt, stop]
+    [
+      clearBrowserTimers,
+      isSupported,
+      isBrowserSpeechSupported,
+      primeAudioInUserGesture,
+      speakNeuralChunkAt,
+      speakBrowserChunkAt,
+      stop,
+    ]
   );
 
   const startOrTogglePlay = useCallback(() => {
@@ -1037,10 +1123,7 @@ export function useStoryAudioDescription(
       setIsPaused(false);
       if (voiceEngineRef.current === 'neural') {
         const el = audioElRef.current;
-        if (el && el.src) {
-          if (audioCtxRef.current?.state === 'suspended') {
-            void audioCtxRef.current.resume().catch(() => {});
-          }
+        if (el && el.src && el.src !== SILENT_WAV_DATA_URI) {
           void el.play().catch(() => {
             startAtChunk(Math.max(0, activeChunkIndex));
           });
@@ -1212,23 +1295,24 @@ export function useStoryAudioDescription(
   );
 
   const testVoice = useCallback(
-    (overrideProfileId?: VoiceProfileId, overrideEngine?: VoiceEngineMode) => {
+    (
+      overrideProfileId?: VoiceProfileId,
+      overrideEngine?: VoiceEngineMode,
+      overrideVoiceURI?: string,
+      overrideSpeechRate?: number
+    ) => {
       if (!isSupported) return;
       const targetProfileId = overrideProfileId ?? voiceProfileIdRef.current;
       const targetEngine = overrideEngine ?? voiceEngineRef.current;
-      if (overrideProfileId) {
-        setVoiceProfileIdState(overrideProfileId);
-        voiceProfileIdRef.current = overrideProfileId;
-        try {
-          window.localStorage.setItem(STORAGE_VOICE_PROFILE_KEY, overrideProfileId);
-        } catch {
-          // Ignore
-        }
-      }
+      const targetVoiceURI =
+        overrideVoiceURI !== undefined ? overrideVoiceURI : voiceUriRef.current;
+      const targetRate = overrideSpeechRate ?? rateRef.current;
 
       onBeforeStartRef.current?.();
       sessionTokenRef.current += 1;
       const token = sessionTokenRef.current;
+      clearBrowserTimers();
+      activeUtteranceRef.current = null;
 
       if (activeFetchAbortRef.current) {
         activeFetchAbortRef.current.abort();
@@ -1273,6 +1357,7 @@ export function useStoryAudioDescription(
           isTestingVoiceRef.current = false;
           return;
         }
+        primeAudioInUserGesture();
         setIsLoadingAudio(true);
         isLoadingAudioRef.current = true;
         const abortCtrl = new AbortController();
@@ -1284,7 +1369,7 @@ export function useStoryAudioDescription(
             setIsLoadingAudio(false);
             isLoadingAudioRef.current = false;
             el.src = blobUrl;
-            el.playbackRate = rateRef.current;
+            el.playbackRate = targetRate;
             el.onended = () => {
               if (token !== sessionTokenRef.current) return;
               setIsTestingVoice(false);
@@ -1294,8 +1379,10 @@ export function useStoryAudioDescription(
               if (token !== sessionTokenRef.current) return;
               setIsTestingVoice(false);
               isTestingVoiceRef.current = false;
+              setVoiceError('Impossible de lire l’aperçu audio sur cet appareil.');
             };
             await el.play();
+            audioUnlockedRef.current = true;
           })
           .catch((err) => {
             if (token !== sessionTokenRef.current) return;
@@ -1304,10 +1391,14 @@ export function useStoryAudioDescription(
             setIsTestingVoice(false);
             isTestingVoiceRef.current = false;
             if (err instanceof DOMException && err.name === 'AbortError') return;
+            const isNotAllowed =
+              err instanceof DOMException && err.name === 'NotAllowedError';
             setVoiceError(
-              err instanceof Error
-                ? err.message
-                : 'Impossible de tester la voix humaine IA.'
+              isNotAllowed
+                ? 'Lecture audio bloquée par le navigateur. Touchez à nouveau Tester.'
+                : err instanceof Error
+                  ? err.message
+                  : 'Impossible de tester la voix humaine IA.'
             );
           });
         return;
@@ -1322,7 +1413,7 @@ export function useStoryAudioDescription(
       const matchedVoice = resolveBestVoiceForProfile(
         frenchVoices,
         profileDef,
-        voiceUriRef.current
+        targetVoiceURI
       );
 
       const utterance = new SpeechSynthesisUtterance(sampleText);
@@ -1330,11 +1421,12 @@ export function useStoryAudioDescription(
       utterance.pitch = profileDef.pitch;
       utterance.rate = Math.min(
         1.75,
-        Math.max(0.7, Number((rateRef.current * profileDef.rateMultiplier).toFixed(2)))
+        Math.max(0.7, Number((targetRate * profileDef.rateMultiplier).toFixed(2)))
       );
       if (matchedVoice) {
         utterance.voice = matchedVoice;
       }
+      activeUtteranceRef.current = utterance;
 
       utterance.onboundary = () => {
         if (token !== sessionTokenRef.current) return;
@@ -1343,43 +1435,56 @@ export function useStoryAudioDescription(
 
       utterance.onend = () => {
         if (token !== sessionTokenRef.current) return;
+        activeUtteranceRef.current = null;
         setIsTestingVoice(false);
         isTestingVoiceRef.current = false;
       };
 
-      utterance.onerror = () => {
+      utterance.onerror = (ev) => {
         if (token !== sessionTokenRef.current) return;
+        if (ev.error === 'interrupted' || ev.error === 'canceled') return;
+        activeUtteranceRef.current = null;
         setIsTestingVoice(false);
         isTestingVoiceRef.current = false;
       };
 
-      try {
-        window.speechSynthesis.speak(utterance);
-      } catch {
-        setIsTestingVoice(false);
-        isTestingVoiceRef.current = false;
-      }
+      browserSpeakTimerRef.current = window.setTimeout(() => {
+        if (token !== sessionTokenRef.current) return;
+        try {
+          window.speechSynthesis.speak(utterance);
+        } catch {
+          activeUtteranceRef.current = null;
+          setIsTestingVoice(false);
+          isTestingVoiceRef.current = false;
+        }
+      }, 60);
     },
-    [isSupported, isBrowserSpeechSupported, frenchVoices, ensureAudioElement, fetchNeuralChunkUrl]
+    [
+      clearBrowserTimers,
+      isSupported,
+      isBrowserSpeechSupported,
+      frenchVoices,
+      ensureAudioElement,
+      primeAudioInUserGesture,
+      fetchNeuralChunkUrl,
+    ]
   );
 
   const getAudioLevel = useCallback((): number => {
     const speaking = (isPlayingRef.current && !isPausedRef.current) || isTestingVoiceRef.current;
     if (!speaking || isLoadingAudioRef.current) return 0;
 
-    if (voiceEngineRef.current === 'neural' && analyserRef.current && freqBufRef.current) {
-      analyserRef.current.getByteFrequencyData(freqBufRef.current);
-      const buf = freqBufRef.current;
-      let sum = 0;
-      const limit = Math.min(24, buf.length);
-      for (let i = 0; i < limit; i++) {
-        sum += buf[i];
-      }
-      const avg = limit > 0 ? sum / (limit * 255) : 0;
-      return Math.min(1, Math.max(0.08, avg * 1.9));
-    }
-
-    return 0.5;
+    const el = audioElRef.current;
+    const baseTime =
+      voiceEngineRef.current === 'neural' && el && Number.isFinite(el.currentTime)
+        ? el.currentTime
+        : performance.now() / 1000;
+    const cadence = baseTime * (3.6 * Math.max(0.8, rateRef.current));
+    const wave =
+      0.48 +
+      0.28 * Math.sin(cadence * Math.PI) +
+      0.16 * Math.sin(cadence * Math.PI * 2.3 + 0.7);
+    return Math.min(0.95, Math.max(0.2, wave));
   }, []);
 
   // Media Session integration for car Bluetooth & lock screen controls

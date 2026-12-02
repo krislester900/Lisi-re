@@ -305,16 +305,16 @@ export function AppThemeHeaderButton({
           : `Écouter le thème musical : ${APP_THEME_TRACK.artist} — ${APP_THEME_TRACK.title}`
       }
       title={`Thème de Lisière · ${APP_THEME_TRACK.artist} — ${APP_THEME_TRACK.title}`}
-      className={`min-h-[36px] sm:min-h-[38px] px-2.5 sm:px-3 py-1 rounded-md border transition-colors whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 text-xs font-medium ${
+      className={`min-h-[36px] min-w-[36px] px-2.5 sm:px-3 py-1 rounded-full transition-colors whitespace-nowrap shrink-0 inline-flex items-center justify-center gap-1.5 text-xs font-medium ${
         activePlaying
-          ? 'border-[#1E3A8A]/45 dark:border-sky-500/60 bg-[#F3F6FA] dark:bg-sky-950/50 text-[#1E3A8A] dark:text-sky-200'
-          : 'border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 text-stone-700 dark:text-stone-300 hover:border-stone-400 dark:hover:border-stone-500'
+          ? 'bg-stone-900/[0.08] dark:bg-white/[0.12] text-stone-950 dark:text-white'
+          : 'text-stone-600 dark:text-slate-300 hover:text-stone-950 dark:hover:text-white hover:bg-stone-900/[0.05] dark:hover:bg-white/[0.07]'
       }`}
     >
       {activePlaying ? (
-        <Disc3 className="w-3.5 h-3.5 lisiere-disc-spin shrink-0" />
+        <Disc3 className="w-4 h-4 lisiere-disc-spin shrink-0" />
       ) : (
-        <Music2 className="w-3.5 h-3.5 shrink-0" />
+        <Music2 className="w-4 h-4 shrink-0" />
       )}
       <span className="hidden md:inline max-w-[128px] truncate">
         {activePlaying ? APP_THEME_TRACK.title : 'Thème sonore'}
@@ -356,10 +356,10 @@ export function AppThemeSidebarControl({
             ? 'Mettre en pause le thème musical'
             : 'Écouter le thème musical'
         }
-        className={`w-full min-h-[36px] inline-flex items-center justify-center rounded-md border transition-colors ${
+        className={`w-full min-h-[36px] inline-flex items-center justify-center rounded-xl transition-colors ${
           activePlaying
-            ? 'border-[#1E3A8A]/50 dark:border-sky-500/60 bg-[#F3F6FA] dark:bg-sky-950/50 text-[#1E3A8A] dark:text-sky-200'
-            : 'border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-800 text-stone-700 dark:text-stone-300 hover:border-stone-400'
+            ? 'bg-stone-900/[0.08] dark:bg-white/[0.10] text-stone-950 dark:text-white'
+            : 'text-stone-600 dark:text-slate-300 hover:bg-stone-900/[0.05] dark:hover:bg-white/[0.06]'
         }`}
       >
         {activePlaying ? (
@@ -372,15 +372,15 @@ export function AppThemeSidebarControl({
   }
 
   return (
-    <div className="rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-800/90 px-2.5 py-2 space-y-1.5">
+    <div className="rounded-xl border border-stone-200/70 dark:border-white/[0.07] bg-white/80 dark:bg-white/[0.03] px-2.5 py-2 space-y-1.5">
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
           <div
             aria-hidden="true"
-            className={`w-6 h-6 rounded-full flex items-center justify-center shrink-0 border ${
+            className={`w-6 h-6 rounded-full flex items-center justify-center shrink-0 ${
               activePlaying
-                ? 'bg-[#1E3A8A] dark:bg-sky-700 border-[#1E3A8A] dark:border-sky-600 text-white'
-                : 'bg-[#FBF9F5] dark:bg-stone-900 border-stone-200 dark:border-stone-700 text-stone-600 dark:text-stone-300'
+                ? 'bg-stone-900 dark:bg-white text-white dark:text-stone-950'
+                : 'bg-stone-900/[0.06] dark:bg-white/[0.08] text-stone-600 dark:text-slate-300'
             }`}
           >
             {activePlaying ? (
@@ -390,10 +390,10 @@ export function AppThemeSidebarControl({
             )}
           </div>
           <div className="min-w-0">
-            <p className="text-[11px] font-semibold text-stone-900 dark:text-stone-100 truncate">
+            <p className="text-[11px] font-semibold text-stone-900 dark:text-slate-100 truncate">
               {APP_THEME_TRACK.title}
             </p>
-            <p className="text-[10px] text-stone-500 dark:text-stone-400 truncate">
+            <p className="text-[10px] text-stone-500 dark:text-slate-400 truncate">
               {APP_THEME_TRACK.artist}
               {controller.pausedByReader ? ' · Pause lecture' : ''}
             </p>
@@ -406,7 +406,7 @@ export function AppThemeSidebarControl({
             onClick={controller.togglePlay}
             aria-label={activePlaying ? 'Mettre en pause le thème' : 'Lancer le thème'}
             title={activePlaying ? 'Pause' : 'Écouter'}
-            className="min-h-[28px] min-w-[28px] rounded border border-stone-200 dark:border-stone-700 bg-[#FBF9F5] dark:bg-stone-900 text-[#1E3A8A] dark:text-sky-300 hover:border-[#1E3A8A] inline-flex items-center justify-center transition-colors"
+            className="min-h-[28px] min-w-[28px] rounded-full text-stone-700 dark:text-slate-200 hover:bg-stone-900/[0.06] dark:hover:bg-white/[0.08] inline-flex items-center justify-center transition-colors"
           >
             {controller.isPlaying ? (
               <Pause className="w-3 h-3" />
@@ -419,7 +419,7 @@ export function AppThemeSidebarControl({
             onClick={controller.toggleMute}
             aria-label={controller.isMuted ? 'Réactiver le son du thème' : 'Couper le son du thème'}
             title={controller.isMuted ? 'Réactiver le son' : 'Couper le son'}
-            className="min-h-[28px] min-w-[28px] rounded border border-stone-200 dark:border-stone-700 bg-[#FBF9F5] dark:bg-stone-900 text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-white inline-flex items-center justify-center transition-colors"
+            className="min-h-[28px] min-w-[28px] rounded-full text-stone-500 dark:text-slate-400 hover:text-stone-900 dark:hover:text-white hover:bg-stone-900/[0.06] dark:hover:bg-white/[0.08] inline-flex items-center justify-center transition-colors"
           >
             {controller.isMuted ? (
               <VolumeX className="w-3 h-3" />

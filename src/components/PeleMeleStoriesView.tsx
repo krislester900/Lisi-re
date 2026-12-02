@@ -693,34 +693,34 @@ export function PeleMeleStoriesView({
               Ouverture des pages de la bibliothèque…
             </div>
           ) : viewMode === 'pour-vous' && !hasPreferences ? (
-            <div className="bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 rounded-lg p-8 text-center space-y-3">
-              <p className="font-display text-xl text-stone-900 dark:text-stone-100">
+            <div className="bg-white/95 dark:bg-[#10131C]/95 border border-stone-200/75 dark:border-white/[0.07] rounded-2xl p-8 text-center space-y-3">
+              <p className="font-display text-xl text-stone-900 dark:text-slate-100">
                 Sélectionnez au moins un thème ou un auteur ci-dessus
               </p>
               <button
                 type="button"
                 onClick={() => setViewMode('all')}
-                className="min-h-[38px] px-4 py-1.5 text-xs font-medium text-stone-800 dark:text-stone-200 border border-stone-300 dark:border-stone-700 rounded-md"
+                className="min-h-[38px] px-4 py-1.5 text-xs font-medium text-stone-800 dark:text-slate-200 border border-stone-300 dark:border-white/15 rounded-full"
               >
                 Parcourir tout pêle-mêle
               </button>
             </div>
           ) : peleMeleEligibleStories.length === 0 ? (
-            <div className="bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 rounded-lg p-10 text-center space-y-4">
-              <p className="font-display text-2xl text-stone-900 dark:text-stone-100">
+            <div className="bg-white/95 dark:bg-[#10131C]/95 border border-stone-200/75 dark:border-white/[0.07] rounded-2xl p-10 text-center space-y-4">
+              <p className="font-display text-2xl text-stone-900 dark:text-slate-100">
                 Aucun récit public n’a encore été déposé
               </p>
               <button
                 type="button"
                 onClick={onWriteStory}
-                className="min-h-[42px] px-5 py-2 text-sm font-medium text-white bg-[#1B365D] dark:bg-sky-700 rounded-md hover:bg-[#132744] transition-colors whitespace-nowrap"
+                className="min-h-[42px] px-5 py-2 text-sm font-medium text-white dark:text-stone-950 bg-stone-900 dark:bg-white rounded-full hover:opacity-90 transition-opacity whitespace-nowrap"
               >
                 Écrire hors salon
               </button>
             </div>
           ) : displayedStories.length === 0 ? (
-            <div className="bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 rounded-lg p-10 text-center space-y-4">
-              <p className="font-display text-xl text-stone-900 dark:text-stone-100">
+            <div className="bg-white/95 dark:bg-[#10131C]/95 border border-stone-200/75 dark:border-white/[0.07] rounded-2xl p-10 text-center space-y-4">
+              <p className="font-display text-xl text-stone-900 dark:text-slate-100">
                 Aucune histoire ne correspond à votre sélection
               </p>
               <button
@@ -733,7 +733,7 @@ export function PeleMeleStoriesView({
                     )
                   )
                 }
-                className="min-h-[38px] px-4 py-1.5 text-xs font-medium text-stone-800 dark:text-stone-200 border border-stone-300 dark:border-stone-700 rounded-md hover:border-stone-500"
+                className="min-h-[38px] px-4 py-1.5 text-xs font-medium text-stone-800 dark:text-slate-200 border border-stone-300 dark:border-white/15 rounded-full hover:border-stone-500"
               >
                 Réinitialiser les filtres
               </button>
@@ -770,16 +770,14 @@ export function PeleMeleStoriesView({
                 return (
                   <article
                     key={story.storyId}
-                    style={{ borderTopColor: borderTop }}
-                    className="bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 border-t-2 rounded-lg p-6 flex flex-col justify-between space-y-5"
+                    className="bg-white/95 dark:bg-[#10131C]/95 border border-stone-200/75 dark:border-white/[0.07] rounded-2xl p-6 flex flex-col justify-between space-y-5 transition-colors hover:border-stone-300/90 dark:hover:border-white/[0.14]"
                   >
                     <div className="space-y-3">
-                      <div className="flex flex-wrap items-center gap-2 text-xs text-stone-500">
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-stone-500 dark:text-slate-400">
                         {isHorsSalon ? (
                           <span
                             title="Histoire libre publiée hors salon"
-                            style={{ backgroundColor: tipBg, borderColor: tipBorder, color: accentColor }}
-                            className="inline-flex items-center px-2 py-0.5 rounded border text-[11px] font-medium"
+                            className="font-medium text-stone-500 dark:text-slate-400"
                           >
                             {originName}
                           </span>
@@ -793,11 +791,11 @@ export function PeleMeleStoriesView({
                             }
                             title={`Salon d’origine : ${originName} — Cliquer pour y entrer`}
                             aria-label={`Ouvrir le salon d’origine : ${originName}`}
-                            style={{ backgroundColor: tipBg, borderColor: tipBorder, color: accentColor }}
-                            className="group relative inline-flex items-center gap-1 px-2 py-0.5 rounded border text-[11px] font-medium hover:brightness-95 transition text-left cursor-pointer"
+                            style={{ color: accentColor }}
+                            className="group inline-flex items-center gap-1 font-medium hover:underline cursor-pointer dark:brightness-125"
                           >
                             <span>{originName}</span>
-                            <ArrowUpRight className="w-3 h-3 shrink-0 opacity-80 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform" />
+                            <ArrowUpRight className="w-3 h-3 shrink-0 opacity-75 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform" />
                           </button>
                         )}
                         <span aria-hidden="true">·</span>
@@ -879,15 +877,15 @@ export function PeleMeleStoriesView({
                       )}
                     </div>
 
-                    <div className="space-y-4 pt-3 border-t border-stone-100 dark:border-stone-800">
-                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-stone-500 dark:text-stone-400">
+                    <div className="space-y-4 pt-3 border-t border-stone-200/60 dark:border-white/[0.06]">
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-stone-500 dark:text-slate-400">
                         {story.isAnonymous ? (
-                          <span className="font-medium text-stone-600 dark:text-stone-400">Par Auteur anonyme</span>
+                          <span className="font-medium text-stone-600 dark:text-slate-400">Par Auteur anonyme</span>
                         ) : (
                           <button
                             type="button"
                             onClick={() => onOpenMemberWall(story.authorId)}
-                            className="font-medium text-stone-800 dark:text-stone-200 hover:underline"
+                            className="font-medium text-stone-800 dark:text-slate-200 hover:underline"
                           >
                             Par {story.authorName}
                           </button>
@@ -897,8 +895,8 @@ export function PeleMeleStoriesView({
                         </span>
                       </div>
 
-                      <div className="flex items-center justify-between gap-2">
-                        <div className="flex items-center gap-3 text-xs text-stone-500 dark:text-stone-400 tabular-nums">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-3 text-xs text-stone-500 dark:text-slate-400 tabular-nums">
                           <span className="inline-flex items-center gap-1" title="Vues">
                             <Eye className="w-3.5 h-3.5" />
                             {story.viewCount ?? 0}
@@ -913,7 +911,7 @@ export function PeleMeleStoriesView({
                           </span>
                         </div>
 
-                        <div className="flex items-center gap-1">
+                        <div className="flex items-center gap-0.5 shrink-0">
                           {onToggleBookmark && (
                             <button
                               type="button"
@@ -928,10 +926,10 @@ export function PeleMeleStoriesView({
                                   ? `Retirer ${story.title} des favoris`
                                   : `Enregistrer ${story.title} pour lire plus tard`
                               }
-                              className={`min-h-[32px] min-w-[32px] inline-flex items-center justify-center rounded border transition-colors ${
+                              className={`min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-full transition-colors ${
                                 bookmarkedStoryIds?.has(story.storyId)
-                                  ? 'border-[#1B365D] dark:border-sky-400 bg-[#F3F6FA] dark:bg-stone-800 text-[#1B365D] dark:text-sky-300'
-                                  : 'border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-800 text-stone-500 dark:text-stone-300 hover:border-stone-400 hover:text-stone-800'
+                                  ? 'bg-stone-900/[0.08] dark:bg-white/[0.12] text-stone-950 dark:text-white'
+                                  : 'text-stone-400 dark:text-slate-400 hover:text-stone-950 dark:hover:text-white hover:bg-stone-900/[0.05] dark:hover:bg-white/[0.07]'
                               }`}
                             >
                               <Bookmark
@@ -951,10 +949,10 @@ export function PeleMeleStoriesView({
                                   : 'Repartager sur mon compte'
                               }
                               aria-label={`Repartager ${story.title}`}
-                              className={`min-h-[32px] min-w-[32px] inline-flex items-center justify-center rounded border transition-colors ${
+                              className={`min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-full transition-colors ${
                                 repostedStoryIds?.has(story.storyId)
-                                  ? 'border-[#1B365D] dark:border-sky-400 bg-[#F3F6FA] dark:bg-stone-800 text-[#1B365D] dark:text-sky-300'
-                                  : 'border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-800 text-stone-500 dark:text-stone-300 hover:border-stone-400 hover:text-stone-800'
+                                  ? 'bg-stone-900/[0.08] dark:bg-white/[0.12] text-stone-950 dark:text-white'
+                                  : 'text-stone-400 dark:text-slate-400 hover:text-stone-950 dark:hover:text-white hover:bg-stone-900/[0.05] dark:hover:bg-white/[0.07]'
                               }`}
                             >
                               <Repeat2 className="w-3.5 h-3.5" />
@@ -968,7 +966,7 @@ export function PeleMeleStoriesView({
                                 onClick={() => onShareStory(story)}
                                 title="Partager ce récit"
                                 aria-label={`Partager ${story.title}`}
-                                className="min-h-[32px] min-w-[32px] inline-flex items-center justify-center rounded border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-800 text-stone-500 dark:text-stone-300 hover:border-[#1B365D] hover:text-[#1B365D] dark:hover:text-sky-300 transition-colors"
+                                className="min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-full text-stone-400 dark:text-slate-400 hover:text-stone-950 dark:hover:text-white hover:bg-stone-900/[0.05] dark:hover:bg-white/[0.07] transition-colors"
                               >
                                 <Share2 className="w-3.5 h-3.5" />
                               </button>
@@ -976,8 +974,7 @@ export function PeleMeleStoriesView({
                           <button
                             type="button"
                             onClick={() => onReadStory(story)}
-                            style={{ color: accentColor }}
-                            className="min-h-[34px] px-2 py-1 text-xs font-medium hover:underline inline-flex items-center gap-1 whitespace-nowrap shrink-0 dark:brightness-125"
+                            className="min-h-[36px] pl-2.5 pr-1.5 py-1 text-xs font-semibold text-stone-900 dark:text-white hover:opacity-70 inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition-opacity"
                           >
                             <span>Lire</span>
                             <ArrowRight className="w-3.5 h-3.5" />

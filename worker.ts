@@ -12,9 +12,12 @@ import {
   safeFetchWithValidatedRedirects,
   SPOTIFY_DEVICE_ID_REGEX,
   SPOTIFY_URI_REGEX,
+  synthesizeSpeechWithGemini,
+  TtsVoiceProfileId,
   VALID_MODERATION_CATEGORIES,
   VALID_MODERATION_TARGET_TYPES,
   VALID_MUSIC_SEARCH_SOURCES,
+  VALID_TTS_VOICE_PROFILES,
   verifyFirebaseIdToken,
 } from './api-helpers.ts';
 
@@ -22,7 +25,7 @@ interface AssetsFetcher {
   fetch(request: Request): Promise<Response>;
 }
 
-interface WorkerEnv {
+export interface WorkerEnv {
   ASSETS?: AssetsFetcher;
   GEMINI_API_KEY?: string;
   APP_URL?: string;
@@ -519,7 +522,7 @@ async function fetchYouTubeTracks(query: string, apiKey?: string): Promise<Norma
   return tracks;
 }
 
-async function handleWorkerRequest(request: Request, env: WorkerEnv): Promise<Response> {
+export async function handleWorkerRequest(request: Request, env: WorkerEnv): Promise<Response> {
   const url = new URL(request.url);
   const { pathname } = url;
 
@@ -673,6 +676,58 @@ async function handleWorkerRequest(request: Request, env: WorkerEnv): Promise<Re
             status < 500
               ? e.message || 'Contenu invalide.'
               : 'Le bot de régulation IA est momentanément indisponible.',
+        },
+        status
+      );
+    }
+  }
+
+  if (pathname === '/api/tts' && request.method === 'POST') {
+    let body: { text?: unknown; voiceProfileId?: unknown } = {};
+    try {
+      body = (await request.json()) as { text?: unknown; voiceProfileId?: unknown };
+    } catch {
+      return jsonResponse({ error: 'Requête JSON invalide.', code: 'INVALID_JSON' }, 400);
+    }
+
+    const text = typeof body.text === 'string' ? body.text.trim() : '';
+    if (!text) {
+      return jsonResponse(
+        { error: 'Texte manquant pour la lecture vocale.', code: 'EMPTY_TEXT' },
+        400
+      );
+    }
+
+    const rawProfile =
+      typeof body.voiceProfileId === 'string' ? body.voiceProfileId.trim() : 'conteur';
+    const voiceProfileId: TtsVoiceProfileId = VALID_TTS_VOICE_PROFILES.has(
+      rawProfile as TtsVoiceProfileId
+    )
+      ? (rawProfile as TtsVoiceProfileId)
+      : 'conteur';
+
+    try {
+      const { audioBuffer, mimeType, model, provider } = await synthesizeSpeechWithGemini({
+        apiKey: env.GEMINI_API_KEY || '',
+        text,
+        voiceProfileId,
+      });
+
+      const payload = new Uint8Array(audioBuffer);
+      const headers = new Headers();
+      headers.set('Content-Type', mimeType);
+      headers.set('Content-Length', String(payload.byteLength));
+      headers.set('Cache-Control', 'private, max-age=1800');
+      headers.set('X-Lisiere-Tts-Model', model);
+      headers.set('X-Lisiere-Tts-Provider', provider);
+      return new Response(payload, { status: 200, headers });
+    } catch (err) {
+      const e = err as Error & { statusCode?: number; code?: string };
+      const status = typeof e.statusCode === 'number' ? e.statusCode : 502;
+      return jsonResponse(
+        {
+          error: e.message || 'Impossible de générer la voix humaine IA pour le moment.',
+          code: e.code || 'UPSTREAM_ERROR',
         },
         status
       );
@@ -1096,6 +1151,10 @@ async function handleWorkerRequest(request: Request, env: WorkerEnv): Promise<Re
       }).catch(() => {});
       return jsonResponse({ ok: true }, 200, headers);
     }
+  }
+
+  if (pathname.startsWith('/api/')) {
+    return jsonResponse({ error: 'Point de terminaison API introuvable.' }, 404);
   }
 
   if (env.ASSETS) {

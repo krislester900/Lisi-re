@@ -248,10 +248,10 @@ export function AudioListeningScreen({
   const rootSurface = nightAmbiance
     ? isAdFormat
       ? 'bg-[#07110E] text-[#E6F2EC]'
-      : 'bg-[#060911] text-[#EAEFF7]'
+      : 'bg-[#07090E] text-[#EAEFF7]'
     : isAdFormat
       ? 'bg-[#EFF6F2] text-[#112621]'
-      : 'bg-[#FAF8F4] text-stone-900';
+      : 'bg-[#FAF8F5] text-stone-900';
 
   const ghostBtn = nightAmbiance
     ? 'text-slate-300/70 hover:text-white hover:bg-white/[0.06]'
@@ -260,10 +260,10 @@ export function AudioListeningScreen({
   const playCircleBtn = nightAmbiance
     ? isAdFormat
       ? 'bg-emerald-300 text-stone-950 hover:bg-emerald-200'
-      : 'bg-white text-slate-950 hover:bg-sky-100'
+      : 'bg-white text-slate-950 hover:bg-slate-100'
     : isAdFormat
       ? 'bg-[#145344] text-white hover:bg-[#0F4236]'
-      : 'bg-[#1B365D] text-white hover:bg-[#132744]';
+      : 'bg-stone-900 text-white hover:bg-stone-800';
 
   const currentParaDisplay =
     controller.activeParagraphIndex !== null
@@ -470,7 +470,7 @@ export function AudioListeningScreen({
                   ? 'Mettre en pause'
                   : 'Écouter'
               }
-              className={`w-14 h-14 rounded-full inline-flex items-center justify-center shadow-lg transition-transform active:scale-95 ${playCircleBtn}`}
+              className={`w-14 h-14 rounded-full inline-flex items-center justify-center transition-transform active:scale-95 ${playCircleBtn}`}
             >
               {controller.isPlaying && !controller.isPaused ? (
                 <Pause className="w-6 h-6 fill-current" />

@@ -170,14 +170,14 @@ export function StoryFilterBar({
               onChange={(e) => handleSearchChange(e.target.value)}
               placeholder={searchPlaceholder}
               aria-label={searchPlaceholder}
-              className="w-full min-h-[40px] pl-9 pr-8 py-1.5 bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-700 rounded-md text-sm text-stone-800 dark:text-stone-100 placeholder:text-stone-400 focus:outline-none focus:border-[#1B365D] dark:focus:border-sky-400"
+              className="w-full min-h-[40px] pl-9 pr-8 py-1.5 bg-white dark:bg-[#10131C] border border-stone-200/80 dark:border-white/[0.08] rounded-full text-sm text-stone-800 dark:text-slate-100 placeholder:text-stone-400 focus:outline-none focus:border-stone-400 dark:focus:border-white/25"
             />
             {value.search.length > 0 && (
               <button
                 type="button"
                 onClick={() => handleSearchChange('')}
                 aria-label="Effacer la recherche"
-                className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-stone-400 hover:text-stone-700 dark:hover:text-stone-200 rounded"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-stone-400 hover:text-stone-700 dark:hover:text-slate-200 rounded-full"
               >
                 <X className="w-3.5 h-3.5" />
               </button>
@@ -193,10 +193,10 @@ export function StoryFilterBar({
             }}
             title="Options de recherche par mots-clés"
             aria-label="Options de recherche par mots-clés"
-            className={`min-h-[40px] px-2.5 sm:px-3 py-1.5 text-xs font-medium rounded-md border transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
+            className={`min-h-[40px] px-3 py-1.5 text-xs font-medium rounded-full border transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
               keywordHelpExpanded || value.searchScope !== 'all'
-                ? 'bg-[#1B365D] text-white border-[#1B365D]'
-                : 'bg-white dark:bg-stone-900 text-stone-700 dark:text-stone-200 border-stone-200 dark:border-stone-700 hover:border-stone-400'
+                ? 'bg-stone-900 dark:bg-white text-white dark:text-stone-950 border-stone-900 dark:border-white'
+                : 'bg-white dark:bg-[#10131C] text-stone-700 dark:text-slate-200 border-stone-200/80 dark:border-white/[0.08] hover:border-stone-400 dark:hover:border-white/20'
             }`}
           >
             <Sparkles className="w-3.5 h-3.5 shrink-0" />
@@ -209,7 +209,7 @@ export function StoryFilterBar({
           <div
             role="group"
             aria-label="Filtrer par catégorie : confessions ou romans"
-            className="inline-flex items-center rounded-md border border-stone-200 dark:border-stone-700 bg-[#FBF9F5] dark:bg-stone-900 p-0.5 shrink-0"
+            className="inline-flex items-center rounded-full border border-stone-200/80 dark:border-white/[0.08] bg-white/80 dark:bg-[#10131C] p-0.5 shrink-0"
           >
             {(
               [
@@ -233,14 +233,14 @@ export function StoryFilterBar({
                         : {}),
                     })
                   }
-                  className={`min-h-[34px] px-2.5 py-1 rounded text-xs font-medium transition-colors inline-flex items-center gap-1 whitespace-nowrap ${
+                  className={`min-h-[34px] px-3 py-1 rounded-full text-xs font-medium transition-colors inline-flex items-center gap-1 whitespace-nowrap ${
                     active
                       ? cat.id === 'confession'
                         ? 'bg-[#9A3B29] text-white'
                         : cat.id === 'roman'
-                          ? 'bg-[#1B365D] text-white'
-                          : 'bg-stone-900 dark:bg-sky-400 text-white dark:text-stone-950'
-                      : 'text-stone-700 dark:text-stone-300 hover:text-stone-950 dark:hover:text-stone-100'
+                          ? 'bg-stone-900 dark:bg-white text-white dark:text-stone-950'
+                          : 'bg-stone-900 dark:bg-white text-white dark:text-stone-950'
+                      : 'text-stone-600 dark:text-slate-400 hover:text-stone-950 dark:hover:text-white'
                   }`}
                 >
                   {cat.id === 'confession' && <Feather className="w-3 h-3 shrink-0" />}
@@ -259,16 +259,16 @@ export function StoryFilterBar({
                 setFiltersExpanded((prev) => !prev);
                 if (!filtersExpanded) setKeywordHelpExpanded(false);
               }}
-              className={`min-h-[40px] px-3 py-1.5 text-xs font-medium rounded-lg border transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
+              className={`min-h-[40px] px-3.5 py-1.5 text-xs font-medium rounded-full border transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
                 filtersExpanded || activeFiltersCount > 0
-                  ? 'bg-[#1B365D] text-white border-[#1B365D]'
-                  : 'bg-white dark:bg-stone-900 text-stone-700 dark:text-stone-200 border-stone-200 dark:border-stone-700 hover:border-stone-400'
+                  ? 'bg-stone-900 dark:bg-white text-white dark:text-stone-950 border-stone-900 dark:border-white'
+                  : 'bg-white dark:bg-[#10131C] text-stone-700 dark:text-slate-200 border-stone-200/80 dark:border-white/[0.08] hover:border-stone-400 dark:hover:border-white/20'
               }`}
             >
               <SlidersHorizontal className="w-3.5 h-3.5 shrink-0" />
               <span>Filtres</span>
               {activeFiltersCount > 0 && (
-                <span className="px-1.5 py-0.5 rounded bg-white/20 text-[11px] leading-none tabular-nums">
+                <span className="px-1.5 py-0.5 rounded-full bg-white/20 dark:bg-stone-900/20 text-[11px] leading-none tabular-nums">
                   {activeFiltersCount}
                 </span>
               )}
@@ -299,17 +299,17 @@ export function StoryFilterBar({
       </div>
 
       {/* Dedicated Temporal Filter + Quick Sort Row */}
-      <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2.5 bg-[#FBF9F5] dark:bg-stone-900/80 border border-stone-200 dark:border-stone-800 rounded-xl p-2 sm:px-3 sm:py-2">
+      <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2.5 bg-white/70 dark:bg-[#10131C]/80 border border-stone-200/75 dark:border-white/[0.07] rounded-2xl p-2 sm:px-3 sm:py-2">
         {/* Temporal Filter */}
         <div className="flex flex-wrap items-center gap-1.5">
-          <span className="inline-flex items-center gap-1.5 text-xs font-medium text-stone-600 dark:text-stone-400 pr-1 whitespace-nowrap">
+          <span className="inline-flex items-center gap-1.5 text-xs font-medium text-stone-500 dark:text-slate-400 pr-1 whitespace-nowrap">
             <Calendar className="w-3.5 h-3.5 shrink-0" />
             <span>Période :</span>
           </span>
           <div
             role="group"
             aria-label="Filtrer par période de publication"
-            className="inline-flex flex-wrap items-center gap-1 p-0.5 rounded-lg bg-white dark:bg-stone-950 border border-stone-200 dark:border-stone-800"
+            className="inline-flex flex-wrap items-center gap-1 p-0.5 rounded-full bg-stone-100/80 dark:bg-white/[0.04]"
           >
             {TIMEFRAME_OPTIONS.map((opt) => {
               const active = value.timeframe === opt.id;
@@ -319,10 +319,10 @@ export function StoryFilterBar({
                   type="button"
                   aria-pressed={active}
                   onClick={() => onChange({ ...value, timeframe: opt.id })}
-                  className={`min-h-[36px] sm:min-h-[32px] px-2.5 py-1 rounded-md text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                  className={`min-h-[34px] sm:min-h-[30px] px-3 py-1 rounded-full text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
                     active
-                      ? 'bg-[#1B365D] dark:bg-sky-400 text-white dark:text-stone-950 shadow-xs font-semibold'
-                      : 'text-stone-700 dark:text-stone-300 hover:text-stone-950 dark:hover:text-white hover:bg-stone-100/80 dark:hover:bg-stone-800/70'
+                      ? 'bg-stone-900 dark:bg-white text-white dark:text-stone-950 font-semibold'
+                      : 'text-stone-600 dark:text-slate-400 hover:text-stone-950 dark:hover:text-white'
                   }`}
                 >
                   {opt.label}
@@ -334,7 +334,7 @@ export function StoryFilterBar({
 
         {/* Quick Sort Buttons + Full Sort Dropdown */}
         <div className="flex flex-wrap items-center gap-1.5">
-          <span className="inline-flex items-center gap-1.5 text-xs font-medium text-stone-600 dark:text-stone-400 pr-1 whitespace-nowrap">
+          <span className="inline-flex items-center gap-1.5 text-xs font-medium text-stone-500 dark:text-slate-400 pr-1 whitespace-nowrap">
             <ArrowUpDown className="w-3.5 h-3.5 shrink-0" />
             <span>Trier :</span>
           </span>
@@ -342,16 +342,16 @@ export function StoryFilterBar({
           <div
             role="group"
             aria-label="Tri rapide des récits"
-            className="inline-flex flex-wrap items-center gap-1 p-0.5 rounded-lg bg-white dark:bg-stone-950 border border-stone-200 dark:border-stone-800"
+            className="inline-flex flex-wrap items-center gap-1 p-0.5 rounded-full bg-stone-100/80 dark:bg-white/[0.04]"
           >
             <button
               type="button"
               aria-pressed={effectiveSortValue === defaultSort}
               onClick={() => onChange({ ...value, sortMode: defaultSort })}
-              className={`min-h-[36px] sm:min-h-[32px] px-2.5 py-1 rounded-md text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+              className={`min-h-[34px] sm:min-h-[30px] px-3 py-1 rounded-full text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
                 effectiveSortValue === defaultSort
-                  ? 'bg-stone-900 dark:bg-sky-400 text-white dark:text-stone-950 shadow-xs font-semibold'
-                  : 'text-stone-700 dark:text-stone-300 hover:text-stone-950 dark:hover:text-white hover:bg-stone-100/80 dark:hover:bg-stone-800/70'
+                  ? 'bg-stone-900 dark:bg-white text-white dark:text-stone-950 font-semibold'
+                  : 'text-stone-600 dark:text-slate-400 hover:text-stone-950 dark:hover:text-white'
               }`}
             >
               {defaultSort === 'shuffled' ? 'Pêle-mêle' : 'Par défaut'}
@@ -361,10 +361,10 @@ export function StoryFilterBar({
               type="button"
               aria-pressed={effectiveSortValue === 'views'}
               onClick={() => onChange({ ...value, sortMode: 'views' })}
-              className={`min-h-[36px] sm:min-h-[32px] px-2.5 py-1 rounded-md text-xs font-medium transition-colors inline-flex items-center gap-1 whitespace-nowrap shrink-0 ${
+              className={`min-h-[34px] sm:min-h-[30px] px-3 py-1 rounded-full text-xs font-medium transition-colors inline-flex items-center gap-1 whitespace-nowrap shrink-0 ${
                 effectiveSortValue === 'views'
-                  ? 'bg-[#1B365D] dark:bg-sky-400 text-white dark:text-stone-950 shadow-xs font-semibold'
-                  : 'text-stone-700 dark:text-stone-300 hover:text-stone-950 dark:hover:text-white hover:bg-stone-100/80 dark:hover:bg-stone-800/70'
+                  ? 'bg-stone-900 dark:bg-white text-white dark:text-stone-950 font-semibold'
+                  : 'text-stone-600 dark:text-slate-400 hover:text-stone-950 dark:hover:text-white'
               }`}
             >
               <Eye className="w-3.5 h-3.5 shrink-0" />
@@ -375,10 +375,10 @@ export function StoryFilterBar({
               type="button"
               aria-pressed={effectiveSortValue === 'echoes'}
               onClick={() => onChange({ ...value, sortMode: 'echoes' })}
-              className={`min-h-[36px] sm:min-h-[32px] px-2.5 py-1 rounded-md text-xs font-medium transition-colors inline-flex items-center gap-1 whitespace-nowrap shrink-0 ${
+              className={`min-h-[34px] sm:min-h-[30px] px-3 py-1 rounded-full text-xs font-medium transition-colors inline-flex items-center gap-1 whitespace-nowrap shrink-0 ${
                 effectiveSortValue === 'echoes'
-                  ? 'bg-[#1B365D] dark:bg-sky-400 text-white dark:text-stone-950 shadow-xs font-semibold'
-                  : 'text-stone-700 dark:text-stone-300 hover:text-stone-950 dark:hover:text-white hover:bg-stone-100/80 dark:hover:bg-stone-800/70'
+                  ? 'bg-stone-900 dark:bg-white text-white dark:text-stone-950 font-semibold'
+                  : 'text-stone-600 dark:text-slate-400 hover:text-stone-950 dark:hover:text-white'
               }`}
             >
               <MessageSquare className="w-3.5 h-3.5 shrink-0" />
@@ -390,10 +390,10 @@ export function StoryFilterBar({
             aria-label="Toutes les options de tri"
             value={effectiveSortValue}
             onChange={(e) => onChange({ ...value, sortMode: e.target.value as StorySortMode })}
-            className={`min-h-[38px] sm:min-h-[34px] px-2.5 py-1 rounded-lg border text-xs font-medium transition-colors cursor-pointer focus:outline-none focus:border-[#1B365D] dark:focus:border-sky-400 ${
+            className={`min-h-[36px] sm:min-h-[32px] px-3 py-1 rounded-full border text-xs font-medium transition-colors cursor-pointer focus:outline-none focus:border-stone-400 dark:focus:border-white/25 ${
               isSecondarySortActive
-                ? 'bg-[#F3F6FA] dark:bg-[#1B365D]/30 border-[#1B365D] dark:border-sky-400 text-[#1B365D] dark:text-sky-300 font-semibold'
-                : 'bg-white dark:bg-stone-950 border-stone-200 dark:border-stone-800 text-stone-700 dark:text-stone-300 hover:border-stone-400'
+                ? 'bg-stone-900 dark:bg-white text-white dark:text-stone-950 border-stone-900 dark:border-white font-semibold'
+                : 'bg-white dark:bg-[#10131C] border-stone-200/80 dark:border-white/[0.08] text-stone-700 dark:text-slate-300 hover:border-stone-400'
             }`}
           >
             {sortOptions.map((opt) => (
@@ -407,9 +407,9 @@ export function StoryFilterBar({
 
       {/* Expandable Advanced Keyword Search Panel */}
       {(keywordHelpExpanded || (parsedQuery && (parsedQuery.hasAdvancedSyntax || value.searchScope !== 'all'))) && (
-        <div className="bg-[#FBF9F5] dark:bg-stone-900 border border-stone-200 dark:border-stone-800 rounded-lg p-3.5 space-y-2.5">
+        <div className="bg-white/90 dark:bg-[#10131C] border border-stone-200/75 dark:border-white/[0.07] rounded-2xl p-3.5 space-y-2.5">
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className="text-[11px] uppercase tracking-widest text-stone-500 dark:text-stone-400 mr-1">
+            <span className="text-[11px] uppercase tracking-widest text-stone-500 dark:text-slate-400 mr-1">
               Chercher dans :
             </span>
             {SEARCH_SCOPE_OPTIONS.map((scope) => (
@@ -417,10 +417,10 @@ export function StoryFilterBar({
                 key={scope.id}
                 type="button"
                 onClick={() => onChange({ ...value, searchScope: scope.id })}
-                className={`min-h-[30px] px-2.5 py-1 text-xs font-medium rounded border transition-colors whitespace-nowrap ${
+                className={`min-h-[30px] px-3 py-1 text-xs font-medium rounded-full border transition-colors whitespace-nowrap ${
                   value.searchScope === scope.id
-                    ? 'bg-stone-900 dark:bg-sky-400 text-white dark:text-stone-950 border-stone-900 dark:border-sky-400'
-                    : 'bg-white dark:bg-stone-800 text-stone-700 dark:text-stone-200 border-stone-200 dark:border-stone-700 hover:border-stone-400'
+                    ? 'bg-stone-900 dark:bg-white text-white dark:text-stone-950 border-stone-900 dark:border-white'
+                    : 'bg-white dark:bg-white/[0.04] text-stone-700 dark:text-slate-200 border-stone-200/80 dark:border-white/[0.08] hover:border-stone-400'
                 }`}
               >
                 {scope.label}
@@ -429,15 +429,15 @@ export function StoryFilterBar({
           </div>
 
           {keywordHelpExpanded && (
-            <div className="pt-2 border-t border-stone-200/80 dark:border-stone-800 flex flex-wrap items-center gap-1.5">
-              <span className="text-[11px] text-stone-500 dark:text-stone-400 mr-1">Opérateurs :</span>
+            <div className="pt-2 border-t border-stone-200/70 dark:border-white/[0.06] flex flex-wrap items-center gap-1.5">
+              <span className="text-[11px] text-stone-500 dark:text-slate-400 mr-1">Opérateurs :</span>
               {KEYWORD_SYNTAX_HELPERS.map((helper) => (
                 <button
                   key={helper.label}
                   type="button"
                   title={helper.hint}
                   onClick={() => handleInsertSyntax(helper.snippet)}
-                  className="px-2 py-1 text-[11px] font-mono bg-white dark:bg-stone-800 border border-stone-200 dark:border-stone-700 rounded hover:border-[#1B365D] hover:text-[#1B365D] dark:hover:text-sky-300 text-stone-700 dark:text-stone-200 transition-colors"
+                  className="px-2.5 py-1 text-[11px] font-mono bg-stone-50 dark:bg-white/[0.04] border border-stone-200/80 dark:border-white/[0.08] rounded-full hover:border-stone-400 text-stone-700 dark:text-slate-200 transition-colors"
                 >
                   {helper.label}
                 </button>
@@ -449,7 +449,7 @@ export function StoryFilterBar({
 
       {/* Expandable Multi-Criteria Filter Panel */}
       {filtersExpanded && (
-        <div className="bg-white dark:bg-[#1A1815] border border-stone-200 dark:border-stone-800 rounded-lg p-4 sm:p-5 space-y-4">
+        <div className="bg-white/95 dark:bg-[#10131C] border border-stone-200/75 dark:border-white/[0.07] rounded-2xl p-4 sm:p-5 space-y-4">
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             {/* Format */}
             <div className="space-y-1.5">

@@ -944,20 +944,20 @@ export function CustomSalonRoomView({
                   {filteredStories.map((story) => (
                     <article
                       key={story.storyId}
-                      className="bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 rounded-lg p-6 flex flex-col justify-between space-y-5"
+                      className="bg-white/95 dark:bg-[#10131C]/95 border border-stone-200/75 dark:border-white/[0.07] rounded-2xl p-6 flex flex-col justify-between space-y-5 transition-colors hover:border-stone-300/90 dark:hover:border-white/[0.14]"
                     >
                       <div className="space-y-3">
-                        <div className="flex flex-wrap items-center gap-2 text-xs text-stone-500 dark:text-stone-400">
+                        <div className="flex flex-wrap items-center gap-2 text-xs text-stone-500 dark:text-slate-400">
                           <StoryFormatKicker story={story} showDetails={true} />
                           <span aria-hidden="true">·</span>
                           {story.isAnonymous ? (
-                            <span className="font-medium text-stone-600 dark:text-stone-300">Auteur anonyme</span>
+                            <span className="font-medium text-stone-600 dark:text-slate-300">Auteur anonyme</span>
                           ) : (
                             <>
                               <button
                                 type="button"
                                 onClick={() => onOpenMemberWall(story.authorId)}
-                                className="font-medium text-stone-800 dark:text-stone-200 hover:underline"
+                                className="font-medium text-stone-800 dark:text-slate-200 hover:underline"
                               >
                                 {story.authorName}
                               </button>
@@ -994,11 +994,17 @@ export function CustomSalonRoomView({
                               size="sm"
                             />
                             <div className="min-w-0 flex-1 space-y-2">
-                              <h3 className="font-display text-2xl font-medium text-stone-900 dark:text-stone-100 leading-snug">
-                                {story.title}
+                              <h3 className="font-display text-2xl font-medium text-stone-900 dark:text-slate-100 leading-snug">
+                                <button
+                                  type="button"
+                                  onClick={() => onReadStory(story)}
+                                  className="text-left hover:opacity-80 transition-opacity focus-visible:outline-none"
+                                >
+                                  {story.title}
+                                </button>
                               </h3>
                               {getStoryCapsuleState(story, user?.uid).isLockedForViewer ? (
-                                <div className="rounded-md border border-[#CBD6E6] dark:border-sky-800/70 bg-[#F3F6FA] dark:bg-sky-950/35 px-3 py-2 text-xs text-[#1B365D] dark:text-sky-200 flex items-start gap-2">
+                                <div className="rounded-xl border border-stone-200/75 dark:border-white/[0.08] bg-stone-50 dark:bg-white/[0.04] px-3 py-2 text-xs text-stone-700 dark:text-slate-300 flex items-start gap-2">
                                   {getStoryCapsuleState(story, user?.uid).isTimeLocked ? (
                                     <Clock className="w-3.5 h-3.5 shrink-0 mt-0.5" />
                                   ) : (
@@ -1009,7 +1015,7 @@ export function CustomSalonRoomView({
                                   </span>
                                 </div>
                               ) : (
-                                <p className="text-sm text-stone-600 dark:text-stone-300 leading-relaxed">
+                                <p className="text-sm text-stone-600 dark:text-slate-300 leading-relaxed">
                                   {story.excerpt}
                                 </p>
                               )}
@@ -1017,11 +1023,17 @@ export function CustomSalonRoomView({
                           </div>
                         ) : (
                           <>
-                            <h3 className="font-display text-2xl font-medium text-stone-900 dark:text-stone-100 leading-snug">
-                              {story.title}
+                            <h3 className="font-display text-2xl font-medium text-stone-900 dark:text-slate-100 leading-snug">
+                              <button
+                                type="button"
+                                onClick={() => onReadStory(story)}
+                                className="text-left hover:opacity-80 transition-opacity focus-visible:outline-none"
+                              >
+                                {story.title}
+                              </button>
                             </h3>
                             {getStoryCapsuleState(story, user?.uid).isLockedForViewer ? (
-                              <div className="rounded-md border border-[#CBD6E6] dark:border-sky-800/70 bg-[#F3F6FA] dark:bg-sky-950/35 px-3 py-2 text-xs text-[#1B365D] dark:text-sky-200 flex items-start gap-2">
+                              <div className="rounded-xl border border-stone-200/75 dark:border-white/[0.08] bg-stone-50 dark:bg-white/[0.04] px-3 py-2 text-xs text-stone-700 dark:text-slate-300 flex items-start gap-2">
                                 {getStoryCapsuleState(story, user?.uid).isTimeLocked ? (
                                   <Clock className="w-3.5 h-3.5 shrink-0 mt-0.5" />
                                 ) : (
@@ -1032,14 +1044,14 @@ export function CustomSalonRoomView({
                                 </span>
                               </div>
                             ) : (
-                              <p className="text-sm text-stone-600 dark:text-stone-300 leading-relaxed">{story.excerpt}</p>
+                              <p className="text-sm text-stone-600 dark:text-slate-300 leading-relaxed">{story.excerpt}</p>
                             )}
                           </>
                         )}
                       </div>
 
-                      <div className="pt-4 border-t border-stone-100 dark:border-stone-800 flex items-center justify-between gap-2">
-                        <div className="flex items-center gap-3.5 text-xs text-stone-500 dark:text-stone-400 tabular-nums">
+                      <div className="pt-4 border-t border-stone-200/60 dark:border-white/[0.06] flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-3.5 text-xs text-stone-500 dark:text-slate-400 tabular-nums">
                           <span className="inline-flex items-center gap-1" title="Vues">
                             <Eye className="w-3.5 h-3.5" />
                             {story.viewCount ?? 0}
@@ -1054,7 +1066,7 @@ export function CustomSalonRoomView({
                           </span>
                         </div>
 
-                        <div className="flex items-center gap-1">
+                        <div className="flex items-center gap-0.5 shrink-0">
                           {onToggleBookmark && (
                             <button
                               type="button"
@@ -1065,10 +1077,10 @@ export function CustomSalonRoomView({
                                   : 'Enregistrer pour lire plus tard'
                               }
                               aria-label="Enregistrer pour lire plus tard"
-                              className={`min-h-[32px] min-w-[32px] inline-flex items-center justify-center rounded border transition-colors ${
+                              className={`min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-full transition-colors ${
                                 bookmarkedStoryIds?.has(story.storyId)
-                                  ? 'border-[#1B365D] dark:border-sky-400 bg-[#F3F6FA] dark:bg-stone-800 text-[#1B365D] dark:text-sky-300'
-                                  : 'border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-800 text-stone-500 dark:text-stone-300 hover:border-stone-400 hover:text-stone-800 dark:hover:text-stone-100'
+                                  ? 'bg-stone-900/[0.08] dark:bg-white/[0.12] text-stone-950 dark:text-white'
+                                  : 'text-stone-400 dark:text-slate-400 hover:text-stone-950 dark:hover:text-white hover:bg-stone-900/[0.05] dark:hover:bg-white/[0.07]'
                               }`}
                             >
                               <Bookmark
@@ -1088,10 +1100,10 @@ export function CustomSalonRoomView({
                                   : 'Repartager sur mon compte'
                               }
                               aria-label="Repartager"
-                              className={`min-h-[32px] min-w-[32px] inline-flex items-center justify-center rounded border transition-colors ${
+                              className={`min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-full transition-colors ${
                                 repostedStoryIds?.has(story.storyId)
-                                  ? 'border-[#1B365D] dark:border-sky-400 bg-[#F3F6FA] dark:bg-stone-800 text-[#1B365D] dark:text-sky-300'
-                                  : 'border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-800 text-stone-500 dark:text-stone-300 hover:border-stone-400 hover:text-stone-800 dark:hover:text-stone-100'
+                                  ? 'bg-stone-900/[0.08] dark:bg-white/[0.12] text-stone-950 dark:text-white'
+                                  : 'text-stone-400 dark:text-slate-400 hover:text-stone-950 dark:hover:text-white hover:bg-stone-900/[0.05] dark:hover:bg-white/[0.07]'
                               }`}
                             >
                               <Repeat2 className="w-3.5 h-3.5" />
@@ -1105,7 +1117,7 @@ export function CustomSalonRoomView({
                                 onClick={() => onShareStory(story)}
                                 title="Partager ce récit"
                                 aria-label={`Partager ${story.title}`}
-                                className="min-h-[32px] min-w-[32px] inline-flex items-center justify-center rounded border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-800 text-stone-500 dark:text-stone-300 hover:border-[#1B365D] hover:text-[#1B365D] dark:hover:text-sky-300 transition-colors"
+                                className="min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-full text-stone-400 dark:text-slate-400 hover:text-stone-950 dark:hover:text-white hover:bg-stone-900/[0.05] dark:hover:bg-white/[0.07] transition-colors"
                               >
                                 <Share2 className="w-3.5 h-3.5" />
                               </button>
@@ -1113,8 +1125,7 @@ export function CustomSalonRoomView({
                           <button
                             type="button"
                             onClick={() => onReadStory(story)}
-                            style={{ color: palette.textAccent }}
-                            className="min-h-[36px] px-2.5 py-1.5 text-xs font-medium hover:underline inline-flex items-center gap-1.5 whitespace-nowrap dark:brightness-125"
+                            className="min-h-[36px] pl-2.5 pr-1.5 py-1 text-xs font-semibold text-stone-900 dark:text-white hover:opacity-70 inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition-opacity"
                           >
                             <span>Lire</span>
                             <ArrowRight className="w-3.5 h-3.5" />

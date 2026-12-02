@@ -79,7 +79,7 @@ export function PWAInstallButton({
       <button
         type="button"
         onClick={() => void handleClick()}
-        className="hover:text-stone-900 dark:hover:text-stone-100 transition-colors inline-flex items-center gap-1.5 font-medium text-[#1B365D] dark:text-sky-300"
+        className="text-stone-500 dark:text-slate-400 hover:text-stone-900 dark:hover:text-white transition-colors inline-flex items-center gap-1.5 font-medium"
       >
         <Smartphone className="w-3.5 h-3.5" />
         <span>
@@ -98,7 +98,7 @@ export function PWAInstallButton({
       <button
         type="button"
         onClick={() => void handleClick()}
-        className="w-full min-h-[36px] px-2.5 py-2 rounded-md border border-[#CBD6E6] dark:border-stone-700 bg-white dark:bg-stone-900 text-xs font-medium text-[#1B365D] dark:text-sky-300 hover:border-[#1B365D] dark:hover:border-sky-400 transition-colors flex items-center justify-between gap-2"
+        className="w-full min-h-[36px] px-2.5 py-2 rounded-xl border border-stone-200/75 dark:border-white/[0.08] bg-white/80 dark:bg-white/[0.04] text-xs font-medium text-stone-800 dark:text-slate-200 hover:border-stone-400 dark:hover:border-white/20 transition-colors flex items-center justify-between gap-2"
       >
         <span className="inline-flex items-center gap-2 min-w-0">
           <Smartphone className="w-3.5 h-3.5 shrink-0" />
@@ -110,7 +110,7 @@ export function PWAInstallButton({
                 : 'Version mobile'}
           </span>
         </span>
-        {!isInstalled && <Download className="w-3.5 h-3.5 shrink-0 opacity-80" />}
+        {!isInstalled && <Download className="w-3.5 h-3.5 shrink-0 opacity-75" />}
       </button>
     );
   }
