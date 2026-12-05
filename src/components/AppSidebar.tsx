@@ -6,6 +6,7 @@ import {
   Feather,
   Globe,
   Home,
+  LifeBuoy,
   Lock,
   MessageSquareHeart,
   Moon,
@@ -61,6 +62,8 @@ interface AppSidebarProps {
   onEnterCustomSalon: (customSalonId: string) => void;
   onCreateCustomSalon: () => void;
   onOpenMobileAppGuide?: () => void;
+  profilesBadge?: number;
+  onOpenFeedbackReport?: () => void;
 }
 
 export function AppSidebar({
@@ -86,6 +89,8 @@ export function AppSidebar({
   onEnterCustomSalon,
   onCreateCustomSalon,
   onOpenMobileAppGuide,
+  profilesBadge = 0,
+  onOpenFeedbackReport,
 }: AppSidebarProps) {
   const [brokenAvatarIds, setBrokenAvatarIds] = useState<Record<string, boolean>>({});
   const discoveryNavItems: Array<{
@@ -106,7 +111,7 @@ export function AppSidebar({
     badge?: number;
     tone?: 'danger';
   }> = [
-    { id: 'membres', label: 'Profils', icon: Users },
+    { id: 'membres', label: 'Profils', icon: Users, badge: profilesBadge },
     { id: 'passerelles', label: 'Passerelles', icon: MessageSquareHeart, badge: exchangesCount },
     { id: 'carnet', label: 'Mon carnet', icon: BookOpen, badge: warningsCount },
     ...(isModerationAdmin
@@ -130,7 +135,7 @@ export function AppSidebar({
     tone?: 'danger';
   }> = [
     { id: 'themes', label: 'Palmarès', icon: Award },
-    { id: 'membres', label: 'Profils', icon: Users },
+    { id: 'membres', label: 'Profils', icon: Users, badge: profilesBadge },
     ...(isModerationAdmin
       ? [
           {
@@ -477,17 +482,30 @@ export function AppSidebar({
 
           {onOpenMobileAppGuide &&
             (isCompact ? (
-              <button
-                type="button"
-                onClick={onOpenMobileAppGuide}
-                title="Version mobile & installation"
-                aria-label="Version mobile et installation"
-                className="w-full min-h-[36px] inline-flex items-center justify-center rounded-xl border border-stone-200/75 dark:border-white/[0.08] bg-white/80 dark:bg-white/[0.04] text-stone-700 dark:text-slate-200 hover:border-stone-400 dark:hover:border-white/20 transition-colors"
-              >
-                <Smartphone className="w-4 h-4" />
-              </button>
+              <div className="space-y-1.5">
+                <button
+                  type="button"
+                  onClick={onOpenMobileAppGuide}
+                  title="Version mobile & installation"
+                  aria-label="Version mobile et installation"
+                  className="w-full min-h-[36px] inline-flex items-center justify-center rounded-xl border border-stone-200/75 dark:border-white/[0.08] bg-white/80 dark:bg-white/[0.04] text-stone-700 dark:text-slate-200 hover:border-stone-400 dark:hover:border-white/20 transition-colors"
+                >
+                  <Smartphone className="w-4 h-4" />
+                </button>
+                {onOpenFeedbackReport && (
+                  <button
+                    type="button"
+                    onClick={onOpenFeedbackReport}
+                    title="Signaler un bug ou proposer une amélioration"
+                    aria-label="Signaler un bug ou proposer une amélioration"
+                    className="w-full min-h-[36px] inline-flex items-center justify-center rounded-xl border border-stone-200/75 dark:border-white/[0.08] bg-white/80 dark:bg-white/[0.04] text-stone-700 dark:text-slate-200 hover:border-stone-400 dark:hover:border-white/20 transition-colors"
+                  >
+                    <LifeBuoy className="w-4 h-4" />
+                  </button>
+                )}
+              </div>
             ) : (
-              <div className="space-y-2">
+              <div className="space-y-1.5">
                 <PWAInstallButton
                   variant="sidebar"
                   onOpenMobileGuide={() => {
@@ -495,6 +513,19 @@ export function AppSidebar({
                     if (isMobileDrawer) onCloseMobile();
                   }}
                 />
+                {onOpenFeedbackReport && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onOpenFeedbackReport();
+                      if (isMobileDrawer) onCloseMobile();
+                    }}
+                    className="w-full px-2 py-1 text-left text-xs rounded transition-colors text-stone-600 dark:text-slate-300 hover:text-stone-950 dark:hover:text-white inline-flex items-center gap-1.5"
+                  >
+                    <LifeBuoy className="w-3.5 h-3.5 shrink-0 text-stone-500 dark:text-slate-400" />
+                    <span>Signaler un bug / Idée</span>
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => {

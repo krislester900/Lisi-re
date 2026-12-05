@@ -132,6 +132,17 @@ export interface FavoriteAuthor {
   createdAt: Timestamp | null;
 }
 
+export interface FollowerLink {
+  followerId: string;
+  targetUserId: string;
+  createdAt: Timestamp | null;
+}
+
+export interface TaggedMember {
+  userId: string;
+  displayName: string;
+}
+
 export interface Story {
   storyId: string;
   authorId: string;
@@ -173,6 +184,8 @@ export interface Story {
   lastEchoId?: string;
   viewCount?: number;
   lastViewId?: string;
+  taggedMemberIds?: string[];
+  taggedMembers?: TaggedMember[];
   createdAt: Timestamp | null;
   updatedAt: Timestamp | null;
 }
@@ -506,6 +519,8 @@ export interface StoryBookmark {
   createdAt: Timestamp | null;
 }
 
+export type RepostVisibility = 'public' | 'contacts' | 'custom' | 'private';
+
 export interface StoryRepost {
   repostId: string;
   reposterId: string;
@@ -522,7 +537,8 @@ export interface StoryRepost {
   storyFormat?: StoryFormat;
   readingMinutes: number;
   note: string;
-  visibility: StoryVisibility;
+  visibility: RepostVisibility;
+  allowedViewerIds?: string[];
   createdAt: Timestamp | null;
   updatedAt: Timestamp | null;
 }
@@ -549,6 +565,52 @@ export interface StoryQuote {
 export interface MobileDistributionConfig {
   githubRepoUrl: string;
   updatedBy: string;
+  updatedAt: Timestamp | null;
+}
+
+export type AnnouncementCategory = 'nouveaute' | 'amelioration' | 'correctif' | 'annonce';
+
+export interface AppAnnouncement {
+  announcementId: string;
+  versionLabel: string;
+  category: AnnouncementCategory;
+  title: string;
+  summary: string;
+  highlights: string[];
+  authorId: string;
+  authorName: string;
+  isPinned: boolean;
+  createdAt: Timestamp | null;
+  updatedAt: Timestamp | null;
+}
+
+export type AppFeedbackCategory =
+  | 'bug'
+  | 'amelioration'
+  | 'audio_lecture'
+  | 'interface'
+  | 'autre';
+
+export type AppFeedbackStatus =
+  | 'nouveau'
+  | 'en_etude'
+  | 'planifie'
+  | 'resolu'
+  | 'ferme';
+
+export interface AppFeedbackReport {
+  reportId: string;
+  reporterId: string;
+  reporterName: string;
+  category: AppFeedbackCategory;
+  area: string;
+  title: string;
+  description: string;
+  appContext: string;
+  status: AppFeedbackStatus;
+  adminNote: string;
+  reviewedByName?: string;
+  createdAt: Timestamp | null;
   updatedAt: Timestamp | null;
 }
 
@@ -599,6 +661,8 @@ export const FIELD_LIMITS = {
   threadBody: { max: 1500 },
   threadReply: { min: 2, max: 1200 },
   repostNote: { max: 280 },
+  repostAllowedViewersMax: 20,
+  taggedMembersMax: 10,
   quoteText: { min: 3, max: 800 },
   riddleQuestion: { min: 4, max: 180 },
   riddleHint: { max: 140 },
@@ -612,4 +676,14 @@ export const FIELD_LIMITS = {
   moderationNotes: { max: 1000 },
   moderationDecisionReason: { min: 10, max: 800 },
   githubRepoUrl: { min: 19, max: 200 },
+  announcementVersionLabel: { max: 40 },
+  announcementTitle: { min: 3, max: 140 },
+  announcementSummary: { min: 10, max: 2000 },
+  announcementHighlightMaxLen: 180,
+  announcementHighlightsMax: 8,
+  feedbackArea: { max: 80 },
+  feedbackTitle: { min: 3, max: 120 },
+  feedbackDescription: { min: 10, max: 2000 },
+  feedbackContext: { max: 180 },
+  feedbackAdminNote: { max: 1000 },
 } as const;

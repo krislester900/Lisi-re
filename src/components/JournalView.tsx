@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
+  AtSign,
   Ban,
   BarChart3,
   Bookmark,
@@ -28,9 +29,11 @@ import {
   Repeat2,
   Search,
   ShieldAlert,
+  SlidersHorizontal,
   Trash2,
   UserCheck,
   User as UserIcon,
+  Users,
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { evaluateStoryFormatCompliance } from '../lib/contentRegulation';
@@ -74,6 +77,7 @@ import {
   Exchange,
   MemberWarning,
   ModerationCase,
+  RepostVisibility,
   Story,
   StoryBookmark,
   StoryQuote,
@@ -86,9 +90,11 @@ import { QuoteCardDraft, QuoteCardModal } from './QuoteCardModal';
 import { RecentReadsSection } from './RecentReadsSection';
 import { StoryAnalyticsChart } from './StoryAnalyticsChart';
 import { StoryFormatKicker } from './StoryFormatKicker';
+import { TaggedMembersRow } from './TaggedMembersRow';
 
 export type JournalSubTab =
   | 'stories'
+  | 'mentions'
   | 'bookmarks'
   | 'quotes'
   | 'reposts'
@@ -97,6 +103,7 @@ export type JournalSubTab =
 
 interface JournalViewProps {
   myStories: Story[];
+  publicStories?: Story[];
   existingExchanges: Exchange[];
   bookmarks?: StoryBookmark[];
   quotes?: StoryQuote[];
@@ -108,6 +115,8 @@ interface JournalViewProps {
   onReadStory: (story: Story) => void;
   onOpenStoryById?: (storyId: string) => void;
   onEditStory: (story: Story) => void;
+  onEditRepost?: (repost: StoryRepost) => void;
+  onOpenMemberWall?: (userId: string) => void;
   onAddChapterToNovel?: (story: Story) => void;
   onNewStory: () => void;
   onOpenExchange: (exchangeId: string) => void;
@@ -123,10 +132,11 @@ type StoryFilter =
   | 'private'
   | 'non-compliant'
   | 'anonymous';
-type RepostFilter = 'all' | 'public' | 'private';
+type RepostFilter = 'all' | RepostVisibility;
 
 export function JournalView({
   myStories,
+  publicStories = [],
   bookmarks = [],
   quotes = [],
   reposts = [],
@@ -137,6 +147,8 @@ export function JournalView({
   onReadStory,
   onOpenStoryById,
   onEditStory,
+  onEditRepost,
+  onOpenMemberWall,
   onAddChapterToNovel,
   onNewStory,
   onOpenMyProfile,
@@ -320,8 +332,8 @@ export function JournalView({
   const filteredReposts = useMemo(() => {
     const q = repostSearch.trim().toLowerCase();
     return reposts.filter((repost) => {
-      if (repostFilter === 'public' && repost.visibility === 'private') return false;
-      if (repostFilter === 'private' && repost.visibility !== 'private') return false;
+      const vis: RepostVisibility = repost.visibility ?? 'public';
+      if (repostFilter !== 'all' && vis !== repostFilter) return false;
       if (!q) return true;
       return (
         repost.storyTitle.toLowerCase().includes(q) ||
@@ -331,6 +343,23 @@ export function JournalView({
       );
     });
   }, [reposts, repostFilter, repostSearch]);
+
+  const taggedConfessions = useMemo(() => {
+    if (!user) return [];
+    const byId = new Map<string, Story>();
+    for (const s of [...publicStories, ...myStories]) {
+      if (s.storyFormat === 'roman') continue;
+      if (!Array.isArray(s.taggedMemberIds) || !s.taggedMemberIds.includes(user.uid)) continue;
+      if (!byId.has(s.storyId)) {
+        byId.set(s.storyId, s);
+      }
+    }
+    return Array.from(byId.values()).sort((a, b) => {
+      const am = a.createdAt?.toMillis() ?? 0;
+      const bm = b.createdAt?.toMillis() ?? 0;
+      return bm - am;
+    });
+  }, [publicStories, myStories, user]);
 
   if (!user) {
     return (
@@ -546,6 +575,13 @@ export function JournalView({
       shortLabel: 'Écrits',
       count: myStories.length,
       icon: FileText,
+    },
+    {
+      id: 'mentions',
+      label: 'Confessions identifiées',
+      shortLabel: 'Identifié',
+      count: taggedConfessions.length,
+      icon: AtSign,
     },
     {
       id: 'bookmarks',
@@ -1151,6 +1187,12 @@ export function JournalView({
                             <p className="text-sm text-stone-600 dark:text-stone-400 leading-relaxed line-clamp-2">
                               {story.excerpt}
                             </p>
+                            <TaggedMembersRow
+                              story={story}
+                              onOpenMemberWall={onOpenMemberWall}
+                              className="pt-1"
+                              compact
+                            />
                           </div>
                         </div>
 
@@ -1304,6 +1346,95 @@ export function JournalView({
                               </button>
                             )}
                           </div>
+                        </div>
+                      </article>
+                    );
+                  })}
+                </div>
+              )}
+            </section>
+          )}
+
+          {/* Tab 1b: Confessions where current user is tagged */}
+          {subTab === 'mentions' && (
+            <section aria-label="Confessions où vous êtes identifié" className="space-y-4">
+              {taggedConfessions.length === 0 ? (
+                <div className="bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 rounded-lg p-8 sm:p-10 text-center space-y-2">
+                  <AtSign className="w-6 h-6 text-stone-400 dark:text-stone-500 mx-auto" />
+                  <p className="font-display text-xl text-stone-900 dark:text-stone-100">
+                    Aucune mention pour le moment
+                  </p>
+                  <p className="text-sm text-stone-600 dark:text-stone-400 max-w-md mx-auto">
+                    Lorsqu’un membre vous identifie dans une confession (signée ou anonyme), elle apparaît ici pour être retrouvée facilement.
+                  </p>
+                </div>
+              ) : (
+                <div className="divide-y divide-stone-200 dark:divide-stone-800 bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 rounded-lg">
+                  {taggedConfessions.map((story) => {
+                    const salonInfo = THEME_MAP[story.theme];
+                    const salonLabel =
+                      story.customSalonName ||
+                      (story.storyScope === 'pelemele' && !story.customSalonId
+                        ? 'Hors salon · Pêle-mêle'
+                        : salonInfo?.salonName || 'Salon');
+
+                    return (
+                      <article key={story.storyId} className="p-5 sm:p-6 space-y-3">
+                        <div className="flex flex-wrap items-center gap-2 text-xs text-stone-500 dark:text-stone-400">
+                          <StoryFormatKicker story={story} showDetails={false} />
+                          <span aria-hidden="true">·</span>
+                          <span className="font-medium text-stone-800 dark:text-stone-200">
+                            {salonLabel}
+                          </span>
+                          <span aria-hidden="true">·</span>
+                          {story.isAnonymous ? (
+                            <span className="italic">Par Auteur anonyme</span>
+                          ) : onOpenMemberWall ? (
+                            <button
+                              type="button"
+                              onClick={() => onOpenMemberWall(story.authorId)}
+                              className="font-medium text-[#1B365D] dark:text-[#93B4E2] hover:underline"
+                            >
+                              Par {story.authorName}
+                            </button>
+                          ) : (
+                            <span>Par {story.authorName}</span>
+                          )}
+                          <span aria-hidden="true">·</span>
+                          <span>{formatFrenchDate(story.createdAt?.toDate() ?? null)}</span>
+                        </div>
+
+                        <h3 className="font-display text-xl font-medium text-stone-900 dark:text-stone-100">
+                          <button
+                            type="button"
+                            onClick={() => onReadStory(story)}
+                            className="text-left hover:underline"
+                          >
+                            {story.title}
+                          </button>
+                        </h3>
+                        <p className="text-sm text-stone-600 dark:text-stone-400 leading-relaxed line-clamp-2">
+                          {story.excerpt}
+                        </p>
+
+                        <TaggedMembersRow
+                          story={story}
+                          onOpenMemberWall={onOpenMemberWall}
+                          compact
+                        />
+
+                        <div className="pt-1 flex items-center justify-between gap-2">
+                          <span className="text-xs text-stone-500 dark:text-stone-400 tabular-nums">
+                            {story.readingMinutes} min de lecture
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => onReadStory(story)}
+                            className="min-h-[36px] px-3.5 py-1.5 text-xs font-medium text-white bg-[#1B365D] dark:bg-[#2C4F82] rounded-md hover:bg-[#132744] dark:hover:bg-[#3A639E] inline-flex items-center gap-1.5 whitespace-nowrap"
+                          >
+                            <BookOpen className="w-3.5 h-3.5" />
+                            <span>Lire</span>
+                          </button>
                         </div>
                       </article>
                     );
@@ -1617,7 +1748,15 @@ export function JournalView({
                         { id: 'all', label: `Tous (${reposts.length})` },
                         {
                           id: 'public',
-                          label: `Publics (${reposts.filter((r) => r.visibility !== 'private').length})`,
+                          label: `Publics (${reposts.filter((r) => (r.visibility ?? 'public') === 'public').length})`,
+                        },
+                        {
+                          id: 'contacts',
+                          label: `Contacts (${reposts.filter((r) => r.visibility === 'contacts').length})`,
+                        },
+                        {
+                          id: 'custom',
+                          label: `Sélection (${reposts.filter((r) => r.visibility === 'custom').length})`,
                         },
                         {
                           id: 'private',
@@ -1663,7 +1802,7 @@ export function JournalView({
                     Aucun repartage pour le moment
                   </p>
                   <p className="text-sm text-stone-600 dark:text-stone-400 max-w-md mx-auto">
-                    Lorsque vous repartagez un récit, il s’affiche ici et sur votre mur en public ou en privé selon le réglage de votre profil.
+                    Lorsque vous repartagez un récit, choisissez précisément qui peut le voir : tout le monde, vos contacts, une sélection de membres ou uniquement vous.
                   </p>
                 </div>
               ) : filteredReposts.length === 0 ? (
@@ -1686,8 +1825,10 @@ export function JournalView({
                 <div className="divide-y divide-stone-200 dark:divide-stone-800 bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 rounded-lg">
                   {filteredReposts.map((repost) => {
                     const salonInfo = THEME_MAP[repost.storyTheme];
-                    const isPrivate = repost.visibility === 'private';
+                    const vis: RepostVisibility = repost.visibility ?? 'public';
+                    const isPrivate = vis === 'private';
                     const isBusy = busyRepostId === repost.storyId;
+                    const customCount = repost.allowedViewerIds?.length ?? 0;
 
                     return (
                       <div key={repost.repostId} className="p-5 sm:p-6 space-y-3">
@@ -1711,13 +1852,27 @@ export function JournalView({
                             className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded border text-[11px] font-medium ${
                               isPrivate
                                 ? 'border-stone-300 dark:border-stone-700 bg-stone-100 dark:bg-stone-800 text-stone-700 dark:text-stone-300'
-                                : 'border-[#CBD6E6] dark:border-stone-700 bg-[#F3F6FA] dark:bg-stone-800 text-[#1B365D] dark:text-[#93B4E2]'
+                                : vis === 'contacts' || vis === 'custom'
+                                  ? 'border-amber-200 dark:border-sky-800/70 bg-amber-50/70 dark:bg-sky-950/35 text-amber-900 dark:text-sky-200'
+                                  : 'border-[#CBD6E6] dark:border-stone-700 bg-[#F3F6FA] dark:bg-stone-800 text-[#1B365D] dark:text-[#93B4E2]'
                             }`}
                           >
-                            {isPrivate ? (
+                            {vis === 'private' ? (
                               <>
                                 <Lock className="w-3 h-3" />
                                 <span>Privé · Compte seul</span>
+                              </>
+                            ) : vis === 'contacts' ? (
+                              <>
+                                <Users className="w-3 h-3" />
+                                <span>Contacts · Abonnés &amp; suivis</span>
+                              </>
+                            ) : vis === 'custom' ? (
+                              <>
+                                <Users className="w-3 h-3" />
+                                <span>
+                                  Sélection · {customCount} membre{customCount > 1 ? 's' : ''}
+                                </span>
                               </>
                             ) : (
                               <>
@@ -1751,24 +1906,36 @@ export function JournalView({
                             <span>Lire</span>
                           </button>
 
-                          <button
-                            type="button"
-                            disabled={isBusy}
-                            onClick={() => void handleToggleRepostVisibility(repost)}
-                            className="min-h-[36px] px-3 py-1.5 text-xs font-medium text-stone-800 dark:text-stone-200 bg-[#FBF9F5] dark:bg-stone-800 border border-stone-200 dark:border-stone-700 rounded-md hover:border-stone-400 dark:hover:border-stone-500 inline-flex items-center gap-1.5 whitespace-nowrap"
-                          >
-                            {isPrivate ? (
-                              <>
-                                <Eye className="w-3.5 h-3.5" />
-                                <span>Passer en public</span>
-                              </>
-                            ) : (
-                              <>
-                                <EyeOff className="w-3.5 h-3.5" />
-                                <span>Passer en privé</span>
-                              </>
-                            )}
-                          </button>
+                          {onEditRepost ? (
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() => onEditRepost(repost)}
+                              className="min-h-[36px] px-3 py-1.5 text-xs font-medium text-[#1B365D] dark:text-[#93B4E2] bg-[#F3F6FA] dark:bg-stone-800 border border-[#CBD6E6] dark:border-stone-700 rounded-md hover:border-[#1B365D] dark:hover:border-[#93B4E2] inline-flex items-center gap-1.5 whitespace-nowrap"
+                            >
+                              <SlidersHorizontal className="w-3.5 h-3.5" />
+                              <span>Modifier l’audience</span>
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() => void handleToggleRepostVisibility(repost)}
+                              className="min-h-[36px] px-3 py-1.5 text-xs font-medium text-stone-800 dark:text-stone-200 bg-[#FBF9F5] dark:bg-stone-800 border border-stone-200 dark:border-stone-700 rounded-md hover:border-stone-400 dark:hover:border-stone-500 inline-flex items-center gap-1.5 whitespace-nowrap"
+                            >
+                              {isPrivate ? (
+                                <>
+                                  <Eye className="w-3.5 h-3.5" />
+                                  <span>Passer en public</span>
+                                </>
+                              ) : (
+                                <>
+                                  <EyeOff className="w-3.5 h-3.5" />
+                                  <span>Passer en privé</span>
+                                </>
+                              )}
+                            </button>
+                          )}
 
                           <button
                             type="button"

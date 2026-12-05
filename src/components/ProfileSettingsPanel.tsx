@@ -1,6 +1,8 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Award,
+  Bell,
+  Bug,
   Camera,
   Check,
   Globe,
@@ -30,9 +32,21 @@ import {
   updateUserAgeProfile,
 } from '../lib/storyService';
 import { sanitizeMediaUrl } from '../lib/urlSecurity';
-import { EngagementBadgeId, Exchange, FIELD_LIMITS, Story, StoryRepost } from '../types/story';
+import {
+  AppAnnouncement,
+  AppFeedbackReport,
+  EngagementBadgeId,
+  Exchange,
+  FIELD_LIMITS,
+  Story,
+  StoryRepost,
+} from '../types/story';
+import { AnnouncementsSettingsSection } from './AnnouncementsSettingsSection';
+import { FeedbackReportsSettingsSection } from './FeedbackReportsSettingsSection';
 import { MusicCatalogPicker } from './MusicCatalogPicker';
 import { EngagementBadgeChip, ProfileBadgeChip } from './RoleBadge';
+
+export type ProfileSettingsTab = 'profile' | 'achievements' | 'announcements' | 'feedback';
 
 interface ProfileSettingsPanelProps {
   reposts: StoryRepost[];
@@ -41,6 +55,17 @@ interface ProfileSettingsPanelProps {
   themeMode?: 'light' | 'dark';
   onToggleTheme?: () => void;
   onSavedSuccess?: () => void;
+  announcements?: AppAnnouncement[];
+  unreadAnnouncementsCount?: number;
+  lastSeenAnnouncementMs?: number;
+  onMarkAnnouncementsSeen?: () => void;
+  appFeedbackReports?: AppFeedbackReport[];
+  unreadFeedbackCount?: number;
+  defaultFeedbackArea?: string;
+  initialTab?:
+    | ProfileSettingsTab
+    | { tab: ProfileSettingsTab; nonce: number }
+    | null;
 }
 
 function getEngagementProgressLabel(
@@ -67,9 +92,41 @@ export function ProfileSettingsPanel({
   themeMode = 'light',
   onToggleTheme,
   onSavedSuccess,
+  announcements = [],
+  unreadAnnouncementsCount = 0,
+  lastSeenAnnouncementMs = 0,
+  onMarkAnnouncementsSeen,
+  appFeedbackReports = [],
+  unreadFeedbackCount = 0,
+  defaultFeedbackArea = 'Général',
+  initialTab = null,
 }: ProfileSettingsPanelProps) {
   const { user, profile, privateInfo } = useAuth();
-  const [settingsTab, setSettingsTab] = useState<'profile' | 'achievements'>('profile');
+  const [settingsTab, setSettingsTab] = useState<ProfileSettingsTab>(() => {
+    if (!initialTab) return 'profile';
+    return typeof initialTab === 'string' ? initialTab : initialTab.tab;
+  });
+  const [announcementCutoffMs, setAnnouncementCutoffMs] = useState<number>(lastSeenAnnouncementMs);
+  const lastSeenRef = useRef<number>(lastSeenAnnouncementMs);
+  lastSeenRef.current = lastSeenAnnouncementMs;
+
+  useEffect(() => {
+    if (!initialTab) return;
+    const nextTab = typeof initialTab === 'string' ? initialTab : initialTab.tab;
+    setSettingsTab(nextTab);
+    if (nextTab === 'announcements') {
+      setAnnouncementCutoffMs(lastSeenRef.current);
+      onMarkAnnouncementsSeen?.();
+    }
+  }, [initialTab, onMarkAnnouncementsSeen]);
+
+  const handleSelectSettingsTab = (nextTab: ProfileSettingsTab) => {
+    if (nextTab === 'announcements') {
+      setAnnouncementCutoffMs(lastSeenRef.current);
+      onMarkAnnouncementsSeen?.();
+    }
+    setSettingsTab(nextTab);
+  };
 
   const [displayName, setDisplayName] = useState('');
   const [avatarUrl, setAvatarUrl] = useState('');
@@ -236,28 +293,28 @@ export function ProfileSettingsPanel({
   const isUserAdmin = Boolean(profile?.isAdmin || isModerationAdminEmail(user.email));
 
   return (
-    <section className="max-w-3xl bg-white dark:bg-[#1A1815] border border-stone-200 dark:border-stone-800 rounded-xl p-4 sm:p-8 space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-stone-200 dark:border-stone-800">
+    <section className="max-w-4xl bg-white dark:bg-[#1A1815] border border-stone-200 dark:border-stone-800 rounded-xl p-4 sm:p-8 space-y-6">
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pb-4 border-b border-stone-200 dark:border-stone-800">
         <div>
           <h2 className="font-display text-2xl font-medium text-stone-900 dark:text-stone-100">
             Paramètres
           </h2>
           <p className="text-xs text-stone-600 dark:text-stone-400 mt-0.5">
-            Profil, apparence, confidentialité et accomplissements.
+            Profil, confidentialité, nouveautés de l’application et retours d’amélioration.
           </p>
         </div>
 
         <div
           role="tablist"
           aria-label="Catégories de paramètres"
-          className="inline-flex items-center gap-1 p-1 bg-stone-100 dark:bg-stone-900 rounded-lg self-start sm:self-auto"
+          className="inline-flex items-center gap-1 p-1 bg-stone-100 dark:bg-stone-900 rounded-lg self-start lg:self-auto max-w-full overflow-x-auto"
         >
           <button
             type="button"
             role="tab"
             aria-selected={settingsTab === 'profile'}
-            onClick={() => setSettingsTab('profile')}
-            className={`min-h-[36px] px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
+            onClick={() => handleSelectSettingsTab('profile')}
+            className={`min-h-[36px] px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
               settingsTab === 'profile'
                 ? 'bg-white dark:bg-stone-800 text-stone-900 dark:text-stone-100 shadow-xs'
                 : 'text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-100'
@@ -269,8 +326,8 @@ export function ProfileSettingsPanel({
             type="button"
             role="tab"
             aria-selected={settingsTab === 'achievements'}
-            onClick={() => setSettingsTab('achievements')}
-            className={`min-h-[36px] px-3 py-1.5 text-xs font-medium rounded-md transition-colors inline-flex items-center gap-1.5 whitespace-nowrap ${
+            onClick={() => handleSelectSettingsTab('achievements')}
+            className={`min-h-[36px] px-3 py-1.5 text-xs font-medium rounded-md transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
               settingsTab === 'achievements'
                 ? 'bg-white dark:bg-stone-800 text-stone-900 dark:text-stone-100 shadow-xs'
                 : 'text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-100'
@@ -279,10 +336,63 @@ export function ProfileSettingsPanel({
             <Award className="w-3.5 h-3.5" />
             <span>Accomplissements</span>
           </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={settingsTab === 'announcements'}
+            onClick={() => handleSelectSettingsTab('announcements')}
+            className={`min-h-[36px] px-3 py-1.5 text-xs font-medium rounded-md transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
+              settingsTab === 'announcements'
+                ? 'bg-white dark:bg-stone-800 text-stone-900 dark:text-stone-100 shadow-xs'
+                : 'text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-100'
+            }`}
+          >
+            <Bell className="w-3.5 h-3.5" />
+            <span>Nouveautés</span>
+            {unreadAnnouncementsCount > 0 && (
+              <span className="px-1.5 py-0.5 text-[10px] leading-none font-semibold rounded-full bg-[#1B365D] text-white dark:bg-sky-600 tabular-nums">
+                {unreadAnnouncementsCount}
+              </span>
+            )}
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={settingsTab === 'feedback'}
+            onClick={() => handleSelectSettingsTab('feedback')}
+            className={`min-h-[36px] px-3 py-1.5 text-xs font-medium rounded-md transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
+              settingsTab === 'feedback'
+                ? 'bg-white dark:bg-stone-800 text-stone-900 dark:text-stone-100 shadow-xs'
+                : 'text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-100'
+            }`}
+          >
+            <Bug className="w-3.5 h-3.5" />
+            <span>Retours &amp; bugs</span>
+            {unreadFeedbackCount > 0 && (
+              <span className="px-1.5 py-0.5 text-[10px] leading-none font-semibold rounded-full bg-amber-600 text-white tabular-nums">
+                {unreadFeedbackCount}
+              </span>
+            )}
+          </button>
         </div>
       </div>
 
-      {settingsTab === 'achievements' ? (
+      {settingsTab === 'announcements' ? (
+        <AnnouncementsSettingsSection
+          announcements={announcements}
+          unreadCutoffMs={announcementCutoffMs}
+          hasUnread={unreadAnnouncementsCount > 0}
+          onMarkAllRead={() => {
+            setAnnouncementCutoffMs(Date.now());
+            onMarkAnnouncementsSeen?.();
+          }}
+        />
+      ) : settingsTab === 'feedback' ? (
+        <FeedbackReportsSettingsSection
+          reports={appFeedbackReports}
+          defaultArea={defaultFeedbackArea}
+        />
+      ) : settingsTab === 'achievements' ? (
         <div className="space-y-6">
           {/* Automatic Engagement Badges (earned & locked with progress) */}
           <div className="space-y-3">
@@ -757,7 +867,7 @@ export function ProfileSettingsPanel({
                 className="rounded border-stone-300 text-[#1B365D] focus:ring-[#1B365D]"
               />
               <span>
-                Mettre mes {reposts.length} histoire{reposts.length > 1 ? 's' : ''} déjà repartagée{reposts.length > 1 ? 's' : ''} en mode {discoverable ? 'public' : 'privé'} lors de l’enregistrement
+                Mettre mes repartages publics ou privés en mode {discoverable ? 'public' : 'privé'} lors de l’enregistrement (les repartages limités aux contacts ou à une sélection sont conservés)
               </span>
             </label>
           )}

@@ -23,6 +23,7 @@ import {
   subscribeToFavoriteAuthors,
   subscribeToPrivateInfo,
   subscribeToPublicProfile,
+  syncUserFollowerLinks,
 } from '../lib/storyService';
 import { FavoriteAuthor, PrivateUserInfo, PublicProfile, StoryThemeId } from '../types/story';
 
@@ -173,7 +174,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             setPrivateInfo(loadedPrivate);
             setPrivateInfoLoaded(true);
           });
-          unsubFavoriteAuthors = subscribeToFavoriteAuthors(currentUser.uid, setFavoriteAuthors);
+          let followerSyncedForSession = false;
+          unsubFavoriteAuthors = subscribeToFavoriteAuthors(currentUser.uid, (authors) => {
+            setFavoriteAuthors(authors);
+            if (!followerSyncedForSession && currentUser.emailVerified && authors.length > 0) {
+              followerSyncedForSession = true;
+              void syncUserFollowerLinks(currentUser.uid, authors);
+            }
+          });
         } catch (err) {
           console.error('Erreur initialisation profil:', err);
           setPrivateInfoLoaded(true);

@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   ArrowLeft,
   ArrowRight,
+  AtSign,
   BookOpen,
   Check,
   ChevronDown,
@@ -17,13 +18,16 @@ import {
   Play,
   Plus,
   RotateCcw,
+  Search,
   ShieldAlert,
   ShieldCheck,
   Sparkles,
   Timer,
   Trash2,
   User as UserIcon,
+  X,
 } from 'lucide-react';
+import { useAuth } from '../contexts/AuthContext';
 import { hashRiddleAnswer } from '../lib/storySecrets';
 import {
   drawExpressWritingChallenge,
@@ -64,6 +68,7 @@ import {
   CustomSalon,
   FIELD_LIMITS,
   NovelGenre,
+  PublicProfile,
   ReleaseCadence,
   SeriesStatus,
   Story,
@@ -71,6 +76,7 @@ import {
   StoryScope,
   StoryThemeId,
   StoryVisibility,
+  TaggedMember,
 } from '../types/story';
 import { AppModal } from './AppModal';
 import {
@@ -99,6 +105,7 @@ interface StoryComposerModalProps {
   initialCustomSalonId?: string | null;
   myStories?: Story[];
   publicStories?: Story[];
+  discoverableProfiles?: PublicProfile[];
   editingStory?: Story | null;
   onChapterSaved?: (novel: Story) => void;
   onSaved: (
@@ -127,10 +134,12 @@ export function StoryComposerModal({
   initialCustomSalonId = null,
   myStories = [],
   publicStories = [],
+  discoverableProfiles = [],
   editingStory,
   onChapterSaved,
   onSaved,
 }: StoryComposerModalProps) {
+  const { favoriteAuthors } = useAuth();
   const [step, setStep] = useState<ComposerStep>(1);
   const [theme, setTheme] = useState<StoryThemeId>(initialTheme);
   const [storyScope, setStoryScope] = useState<StoryScope>(initialScope);
@@ -165,6 +174,8 @@ export function StoryComposerModal({
   const [showWritingExtras, setShowWritingExtras] = useState(false);
   const [showCharterDetails, setShowCharterDetails] = useState(false);
   const [themeTrack, setThemeTrack] = useState<ChapterThemeMusicSelection | null>(null);
+  const [taggedMembers, setTaggedMembers] = useState<TaggedMember[]>([]);
+  const [tagSearch, setTagSearch] = useState('');
 
   // Capsule temporelle & énigme secrète (Step 3)
   const [showCapsuleDrawer, setShowCapsuleDrawer] = useState(false);
@@ -210,6 +221,47 @@ export function StoryComposerModal({
     for (const s of myStories) byId.set(s.storyId, s);
     return Array.from(byId.values());
   }, [publicStories, myStories]);
+
+  const tagCandidateMembers = useMemo(() => {
+    const contactSet = new Set(favoriteAuthors.map((a) => a.authorId));
+    const map = new Map<string, { userId: string; displayName: string; isContact: boolean }>();
+    for (const fav of favoriteAuthors) {
+      if (!fav.authorId || fav.authorId === authorId) continue;
+      map.set(fav.authorId, {
+        userId: fav.authorId,
+        displayName: fav.authorName || 'Membre',
+        isContact: true,
+      });
+    }
+    for (const p of discoverableProfiles) {
+      if (!p.userId || p.userId === authorId) continue;
+      if (!map.has(p.userId)) {
+        map.set(p.userId, {
+          userId: p.userId,
+          displayName: p.displayName || 'Membre',
+          isContact: contactSet.has(p.userId),
+        });
+      } else if (p.displayName) {
+        map.get(p.userId)!.displayName = p.displayName;
+      }
+    }
+    return Array.from(map.values()).sort((a, b) => {
+      if (a.isContact !== b.isContact) return a.isContact ? -1 : 1;
+      return a.displayName.localeCompare(b.displayName, 'fr', { sensitivity: 'base' });
+    });
+  }, [authorId, discoverableProfiles, favoriteAuthors]);
+
+  const filteredTagCandidates = useMemo(() => {
+    const q = tagSearch.trim().toLowerCase();
+    if (!q) return tagCandidateMembers;
+    return tagCandidateMembers.filter((m) => m.displayName.toLowerCase().includes(q));
+  }, [tagCandidateMembers, tagSearch]);
+
+  useEffect(() => {
+    if (storyFormat === 'roman' && taggedMembers.length > 0) {
+      setTaggedMembers([]);
+    }
+  }, [storyFormat, taggedMembers.length]);
 
   const selectableCustomSalons = customSalons.filter(
     (s) =>
@@ -270,6 +322,12 @@ export function StoryComposerModal({
           : null
       );
       setSelectedCustomSalonId(editingStory.customSalonId ?? null);
+      setTaggedMembers(
+        (editingStory.storyFormat ?? 'confession') === 'roman'
+          ? []
+          : (editingStory.taggedMembers ?? [])
+      );
+      setTagSearch('');
       setShowDestinationPicker(false);
       setShowCoverPicker(Boolean(editingStory.coverUrl));
       setShowWritingExtras(false);
@@ -348,6 +406,8 @@ export function StoryComposerModal({
       setChapterContent('');
       setChapterNote('');
       setThemeTrack(null);
+      setTaggedMembers([]);
+      setTagSearch('');
       setSelectedCustomSalonId(initialCustomSalonId ?? null);
       setShowDestinationPicker(!initialCustomSalonId);
       setShowCoverPicker(false);
@@ -896,6 +956,7 @@ export function StoryComposerModal({
         themeTrackArtist: themeTrack?.mediaUrl ? themeTrack.artist : '',
         themeTrackUrl: themeTrack?.mediaUrl ? themeTrack.mediaUrl : '',
         themeTrackSource: themeTrack?.mediaUrl ? themeTrack.source : ('online' as const),
+        taggedMembers: storyFormat === 'roman' ? [] : taggedMembers,
         capsuleUnlockAt: capsuleUnlockAtValue,
         riddleQuestion: finalRiddleQuestion,
         riddleHint: finalRiddleHint,
@@ -2330,6 +2391,114 @@ export function StoryComposerModal({
                       <EyeOff className="w-3.5 h-3.5" />
                       <span>{isAnonymous ? 'Anonyme activé' : 'Rester anonyme'}</span>
                     </button>
+                  </div>
+                )}
+
+                {/* Member tagging on confessions (both signed & anonymous) */}
+                {!isAppendMode && storyFormat === 'confession' && (
+                  <div className="pt-3 border-t border-stone-100 dark:border-stone-800 space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <AtSign className="w-4 h-4 text-[#1B365D] dark:text-[#93B4E2] shrink-0" />
+                        <span className="text-xs font-semibold text-stone-900 dark:text-stone-100">
+                          Taguer un membre dans cette confession (facultatif)
+                        </span>
+                      </div>
+                      <span className="text-[11px] text-stone-500 dark:text-stone-400 tabular-nums shrink-0">
+                        {taggedMembers.length}/{FIELD_LIMITS.taggedMembersMax}
+                      </span>
+                    </div>
+
+                    <p className="text-[11px] text-stone-500 dark:text-stone-400 leading-relaxed">
+                      {isAnonymous
+                        ? 'En mode anonyme, votre identité reste masquée (« Auteur anonyme ») ; seuls les membres identifiés apparaîtront sous la confession.'
+                        : 'Mentionnez des membres concernés ou inspirants. Leurs murs resteront accessibles depuis la confession.'}
+                    </p>
+
+                    {taggedMembers.length > 0 && (
+                      <div className="flex flex-wrap gap-1.5">
+                        {taggedMembers.map((member) => (
+                          <button
+                            key={member.userId}
+                            type="button"
+                            onClick={() =>
+                              setTaggedMembers((prev) =>
+                                prev.filter((item) => item.userId !== member.userId)
+                              )
+                            }
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-[#CBD6E6] dark:border-sky-800 bg-[#F3F6FA] dark:bg-sky-950/40 text-xs font-medium text-[#1B365D] dark:text-sky-200 hover:border-red-400"
+                          >
+                            <span>@{member.displayName}</span>
+                            <X className="w-3 h-3" />
+                          </button>
+                        ))}
+                      </div>
+                    )}
+
+                    {tagCandidateMembers.length > 0 && (
+                      <div className="space-y-2">
+                        <div className="relative">
+                          <Search className="w-3.5 h-3.5 text-stone-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                          <input
+                            type="search"
+                            value={tagSearch}
+                            onChange={(e) => setTagSearch(e.target.value)}
+                            placeholder="Rechercher un membre à taguer…"
+                            aria-label="Rechercher un membre à taguer"
+                            className="w-full min-h-[36px] pl-8 pr-3 py-1.5 bg-[#FBF9F5] dark:bg-stone-950 border border-stone-200 dark:border-stone-700 rounded-lg text-xs text-stone-800 dark:text-stone-100 placeholder:text-stone-400 focus:outline-none focus:border-[#1B365D] dark:focus:border-[#93B4E2]"
+                          />
+                        </div>
+
+                        {filteredTagCandidates.length > 0 && (
+                          <div className="max-h-36 overflow-y-auto divide-y divide-stone-100 dark:divide-stone-800 border border-stone-200/80 dark:border-stone-800 rounded-lg bg-[#FBF9F5] dark:bg-stone-950">
+                            {filteredTagCandidates.slice(0, 30).map((member) => {
+                              const selected = taggedMembers.some(
+                                (item) => item.userId === member.userId
+                              );
+                              return (
+                                <button
+                                  key={member.userId}
+                                  type="button"
+                                  onClick={() => {
+                                    setError(null);
+                                    setTaggedMembers((prev) => {
+                                      if (prev.some((item) => item.userId === member.userId)) {
+                                        return prev.filter((item) => item.userId !== member.userId);
+                                      }
+                                      if (prev.length >= FIELD_LIMITS.taggedMembersMax) {
+                                        setError(
+                                          `Vous pouvez taguer au maximum ${FIELD_LIMITS.taggedMembersMax} membres dans une confession.`
+                                        );
+                                        return prev;
+                                      }
+                                      return [
+                                        ...prev,
+                                        { userId: member.userId, displayName: member.displayName },
+                                      ];
+                                    });
+                                  }}
+                                  className={`w-full px-3 py-2 text-left text-xs flex items-center justify-between gap-2 transition-colors ${
+                                    selected
+                                      ? 'bg-[#F3F6FA] dark:bg-sky-950/40 text-[#1B365D] dark:text-sky-200 font-medium'
+                                      : 'text-stone-700 dark:text-stone-200 hover:bg-stone-100/70 dark:hover:bg-stone-800/60'
+                                  }`}
+                                >
+                                  <span className="truncate">
+                                    @{member.displayName}
+                                    {member.isContact && (
+                                      <span className="ml-2 text-[10px] text-stone-500 dark:text-stone-400 font-normal">
+                                        · Suivi
+                                      </span>
+                                    )}
+                                  </span>
+                                  {selected && <Check className="w-3.5 h-3.5 shrink-0" />}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </div>
+                    )}
                   </div>
                 )}
               </div>

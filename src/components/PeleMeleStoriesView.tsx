@@ -60,6 +60,7 @@ import { NovelCoverArt } from './NovelCoverArt';
 import { SalonEmblem } from './SalonEmblem';
 import { StoryFilterBar } from './StoryFilterBar';
 import { StoryFormatKicker } from './StoryFormatKicker';
+import { TaggedMembersRow } from './TaggedMembersRow';
 
 interface PeleMeleStoriesViewProps {
   publicStories: Story[];
@@ -875,6 +876,12 @@ export function PeleMeleStoriesView({
                           )}
                         </>
                       )}
+                      <TaggedMembersRow
+                        story={story}
+                        onOpenMemberWall={onOpenMemberWall}
+                        className="pt-1"
+                        compact
+                      />
                     </div>
 
                     <div className="space-y-4 pt-3 border-t border-stone-200/60 dark:border-white/[0.06]">

@@ -241,6 +241,46 @@
       },
       "required": ["ownerId", "authorId", "authorName", "createdAt"]
     },
+    "FollowerLink": {
+      "title": "FollowerLink",
+      "description": "Privacy-preserving follower mirror under target user allowing contacts-only repost access checks without ever exposing who follows whom.",
+      "type": "object",
+      "properties": {
+        "followerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "targetUserId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["followerId", "targetUserId", "createdAt"]
+    },
+    "TaggedMember": {
+      "title": "TaggedMember",
+      "description": "A member tagged inside a confession (signed or anonymous).",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 60
+        }
+      },
+      "required": ["userId", "displayName"]
+    },
     "Story": {
       "title": "Story",
       "description": "A personal confession or serialized Wattpad-style novel shared in a salon or saved as a private draft.",
@@ -405,6 +445,24 @@
           "type": "string",
           "maxLength": 128,
           "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "taggedMemberIds": {
+          "type": "array",
+          "description": "UIDs of members tagged in a confession (disallowed on novels).",
+          "maxItems": 10,
+          "items": {
+            "type": "string",
+            "maxLength": 128,
+            "pattern": "^[a-zA-Z0-9_\\-]+$"
+          }
+        },
+        "taggedMembers": {
+          "type": "array",
+          "description": "Display snapshots of members tagged in a confession.",
+          "maxItems": 10,
+          "items": {
+            "$ref": "#/entities/TaggedMember"
+          }
         },
         "createdAt": {
           "type": "string",
@@ -1362,7 +1420,17 @@
         },
         "visibility": {
           "type": "string",
-          "enum": ["public", "private"]
+          "enum": ["public", "contacts", "custom", "private"]
+        },
+        "allowedViewerIds": {
+          "type": "array",
+          "description": "Member UIDs authorized to view contacts or custom reposts.",
+          "maxItems": 20,
+          "items": {
+            "type": "string",
+            "maxLength": 128,
+            "pattern": "^[a-zA-Z0-9_\\-]+$"
+          }
         },
         "createdAt": {
           "type": "string",
@@ -1865,6 +1933,158 @@
         "updatedBy",
         "updatedAt"
       ]
+    },
+    "AppAnnouncement": {
+      "title": "AppAnnouncement",
+      "description": "Official release announcements, new features, improvements, and bug fixes published by the admin and displayed in Settings.",
+      "type": "object",
+      "properties": {
+        "announcementId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "versionLabel": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "category": {
+          "type": "string",
+          "enum": ["nouveaute", "amelioration", "correctif", "annonce"]
+        },
+        "title": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 140
+        },
+        "summary": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 2000
+        },
+        "highlights": {
+          "type": "array",
+          "maxItems": 8,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 180
+          }
+        },
+        "authorId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "authorName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 60
+        },
+        "isPinned": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "announcementId",
+        "versionLabel",
+        "category",
+        "title",
+        "summary",
+        "highlights",
+        "authorId",
+        "authorName",
+        "isPinned",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AppFeedbackReport": {
+      "title": "AppFeedbackReport",
+      "description": "User-submitted bug report, improvement idea, audio/reading issue, or design feedback to help improve the application.",
+      "type": "object",
+      "properties": {
+        "reportId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "reporterId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "reporterName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 60
+        },
+        "category": {
+          "type": "string",
+          "enum": ["bug", "amelioration", "audio_lecture", "interface", "autre"]
+        },
+        "area": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "title": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 120
+        },
+        "description": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 2000
+        },
+        "appContext": {
+          "type": "string",
+          "maxLength": 180
+        },
+        "status": {
+          "type": "string",
+          "enum": ["nouveau", "en_etude", "planifie", "resolu", "ferme"]
+        },
+        "adminNote": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "reviewedByName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 60
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "reportId",
+        "reporterId",
+        "reporterName",
+        "category",
+        "area",
+        "title",
+        "description",
+        "appContext",
+        "status",
+        "adminNote",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -1915,6 +2135,12 @@
         "$ref": "#/entities/FavoriteAuthor"
       },
       "description": "Per-user favorite authors followed for the personalized For You feed."
+    },
+    "/users/{userId}/followerLinks/{followerId}": {
+      "schema": {
+        "$ref": "#/entities/FollowerLink"
+      },
+      "description": "Strictly private one-way follower mirror (unlistable, readable only by followerId)."
     },
     "/stories/{storyId}": {
       "schema": {
@@ -2041,6 +2267,18 @@
         "$ref": "#/entities/MobileDistributionConfig"
       },
       "description": "Public mobile distribution configuration linking to GitHub Releases and Actions APK artifacts."
+    },
+    "/appAnnouncements/{announcementId}": {
+      "schema": {
+        "$ref": "#/entities/AppAnnouncement"
+      },
+      "description": "Official platform updates, release notes, bug fixes, and feature announcements managed by admins."
+    },
+    "/appReports/{reportId}": {
+      "schema": {
+        "$ref": "#/entities/AppFeedbackReport"
+      },
+      "description": "User-submitted bug reports, suggestions, audio/reading reports, and improvement feedback reviewed by admins."
     }
   }
 }

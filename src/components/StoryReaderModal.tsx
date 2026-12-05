@@ -82,6 +82,7 @@ import {
 import { ReadingMusicPanel, useReadingAudioEngine } from './ReadingMusicPanel';
 import type { ReportDraft } from './ReportModal';
 import { RoleBadgesRow } from './RoleBadge';
+import { TaggedMembersRow } from './TaggedMembersRow';
 import { NovelCoverArt } from './NovelCoverArt';
 import {
   addStoryChapter,
@@ -2549,6 +2550,14 @@ export function StoryReaderModal({
                       </>
                     )}
                   </div>
+
+                  <TaggedMembersRow
+                    story={story}
+                    onOpenMemberWall={(uid) => {
+                      onClose();
+                      onOpenMemberWall(uid);
+                    }}
+                  />
 
                   {isRoman && isAuthor && (
                     <div className="flex flex-wrap items-center gap-2">

@@ -23,3 +23,20 @@
 10. **Non-Participant Direct Chat Access**: User C attempts `get` or `create` message on a private exchange between User A and User B -> `PERMISSION_DENIED`.
 11. **Invalid Salon Chat Target or Oversized Payload**: Posting a message to `/salons/unknown/messages/msg_1` or > 1000 chars -> `PERMISSION_DENIED`.
 12. **Foreign Wall Mutation**: User B attempts to create or delete a wall card under `/publicProfiles/userA/wallItems/item_1` -> `PERMISSION_DENIED`.
+13. **Member Tagging on Serialized Novel**: Creating or updating a story with `storyFormat == 'roman'` and non-empty `taggedMemberIds` or `taggedMembers` -> `PERMISSION_DENIED`.
+14. **Oversized Confession Tag List**: Creating a confession with more than 10 entries in `taggedMemberIds` or `taggedMembers` -> `PERMISSION_DENIED`.
+15. **Custom Repost Without Allowlist**: Creating a repost with `visibility == 'custom'` and empty/missing `allowedViewerIds` -> `PERMISSION_DENIED`.
+16. **Unauthorized Contacts/Custom Repost Read**: User C attempts to `get` or `list` a repost of User A marked `'custom'` or `'contacts'` without being in `allowedViewerIds` or having a `/users/{userA}/followerLinks/{userC}` doc -> `PERMISSION_DENIED`.
+17. **Follow Graph Enumeration (`followerLinks` List)**: Any user (including target `userA` or third-party `userC`) attempts `list` on `/users/userA/followerLinks`, or `get` on another user's `/followerLinks/{userB}` -> `PERMISSION_DENIED`.
+18. **Non-Admin Update Announcement Write**: A regular signed-in user attempts `create`, `update`, or `delete` on `/appAnnouncements/{announcementId}` -> `PERMISSION_DENIED`.
+19. **Unverified Admin Email or Oversized Highlights**: Writing `/appAnnouncements/{announcementId}` with `email_verified: false`, shadow keys, or > 8 highlight items -> `PERMISSION_DENIED`.
+20. **Cross-User Feedback Report Read or Triage Escalation**: User B attempts `get`/`list` on User A's `/appReports/{reportId}` or User A attempts to `update` status/adminNote on their own report -> `PERMISSION_DENIED`.
+21. **Pre-triaged Feedback Report Create**: Creating `/appReports/{reportId}` with `status != 'nouveau'` or non-empty `adminNote` or shadow fields -> `PERMISSION_DENIED`.
+
+## 3. Additional Social & Privacy Invariants
+9. **Confession Member Tagging**: Only non-novel confessions may attach up to 10 `taggedMemberIds` and matching `taggedMembers` objects. Anonymous confessions preserve `authorName == 'Auteur anonyme'` while keeping mentions functional.
+10. **Granular Repost Audiences**: `/publicProfiles/{userId}/reposts/{storyId}` supports `public`, `contacts`, `custom`, and `private`. Private stories or private custom-salon stories can strictly only be reposted as `private`.
+11. **Zero-Leak Follow Confidentiality**: `/users/{userId}/favoriteAuthors` is readable/listable strictly by `userId`. `/users/{userId}/followerLinks/{followerId}` forbids `list` (`allow list: if false;`) and allows `get` strictly by `followerId` so contacts-only reposts work without ever revealing who follows whom.
+12. **Verified Admin-Only Release Announcements**: `/appAnnouncements/{announcementId}` is publicly readable (`get` and category-scoped `list`), while `create`, `update`, and `delete` strictly require verified admin credentials (`isAdminEmail()`), bounded highlights (<= 8 entries), and immutable `announcementId`/`authorId`/`createdAt`.
+13. **Scoped App Improvement Feedback Reports**: `/appReports/{reportId}` lets verified users create reports (`status == 'nouveau'`, empty `adminNote`) and read/delete only their own reports, while only verified admins (`isAdminEmail()`) can list all reports, triage statuses (`nouveau` -> `en_etude` -> `planifie` -> `resolu` -> `ferme`), and write `adminNote` responses.
+

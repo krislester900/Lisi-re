@@ -6,11 +6,16 @@ import {
   MessageCircle,
   Music2,
   Search,
+  Sparkles,
   Star,
   User as UserIcon,
   Users,
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
+import {
+  buildCommonConnectionSuggestions,
+  loadCommonSalonPeers,
+} from '../lib/communitySuggestions';
 import {
   AnyProfileBadgeId,
   buildEngagementBadgesByUser,
@@ -25,6 +30,9 @@ import { toggleFavoriteAuthor } from '../lib/storyService';
 import { STORY_THEMES, THEME_MAP } from '../lib/themes';
 import { sanitizeMediaUrl } from '../lib/urlSecurity';
 import {
+  AppAnnouncement,
+  AppFeedbackReport,
+  CustomSalon,
   EngagementBadgeId,
   Exchange,
   MemberBadgeId,
@@ -35,7 +43,7 @@ import {
   StoryThemeId,
   UserRelationship,
 } from '../types/story';
-import { ProfileSettingsPanel } from './ProfileSettingsPanel';
+import { ProfileSettingsPanel, ProfileSettingsTab } from './ProfileSettingsPanel';
 import { ProfileWallView } from './ProfileWallView';
 import type { ReportDraft } from './ReportModal';
 import { EngagementBadgeChip, ProfileBadgeChip, RoleBadgesRow } from './RoleBadge';
@@ -53,6 +61,7 @@ interface MembersDirectoryViewProps {
   myStories?: Story[];
   myReposts?: StoryRepost[];
   existingExchanges: Exchange[];
+  customSalons?: CustomSalon[];
   relationships?: UserRelationship[];
   adminUserIds?: Set<string>;
   predefinedSalonModerators?: Record<StoryThemeId, PredefinedSalonModerator[]>;
@@ -60,11 +69,23 @@ interface MembersDirectoryViewProps {
   onReadStory: (story: Story) => void;
   onOpenStoryById?: (storyId: string) => void;
   onShareStory?: (story: Story) => void;
+  onEditRepost?: (repost: StoryRepost) => void;
   onOpenExchange: (exchangeId: string) => void;
   onStartDirectChat: (member: PublicProfile) => void;
   onOpenReport?: (draft: ReportDraft) => void;
   themeMode?: 'light' | 'dark';
   onToggleTheme?: () => void;
+  announcements?: AppAnnouncement[];
+  unreadAnnouncementsCount?: number;
+  lastSeenAnnouncementMs?: number;
+  onMarkAnnouncementsSeen?: () => void;
+  appFeedbackReports?: AppFeedbackReport[];
+  unreadFeedbackCount?: number;
+  initialSettingsTab?:
+    | ProfileSettingsTab
+    | { tab: ProfileSettingsTab; nonce: number }
+    | null;
+  defaultFeedbackArea?: string;
 }
 
 export function MembersDirectoryView({
@@ -78,6 +99,7 @@ export function MembersDirectoryView({
   myStories = [],
   myReposts = [],
   existingExchanges,
+  customSalons = [],
   relationships = [],
   adminUserIds,
   predefinedSalonModerators,
@@ -85,13 +107,23 @@ export function MembersDirectoryView({
   onReadStory,
   onOpenStoryById,
   onShareStory,
+  onEditRepost,
   onOpenExchange,
   onStartDirectChat,
   onOpenReport,
   themeMode = 'light',
   onToggleTheme,
+  announcements = [],
+  unreadAnnouncementsCount = 0,
+  lastSeenAnnouncementMs = 0,
+  onMarkAnnouncementsSeen,
+  appFeedbackReports = [],
+  unreadFeedbackCount = 0,
+  initialSettingsTab = null,
+  defaultFeedbackArea = 'Général',
 }: MembersDirectoryViewProps) {
-  const { user, favoriteAuthors, signInWithGoogle } = useAuth();
+  const { user, profile: currentProfile, privateInfo, favoriteAuthors, signInWithGoogle } =
+    useAuth();
   const [internalSubTab, setInternalSubTab] = useState<ProfilesPageTab>(initialSubTab);
   const subTab = controlledSubTab ?? internalSubTab;
   const setSubTab = (next: ProfilesPageTab) => {
@@ -100,8 +132,12 @@ export function MembersDirectoryView({
   };
   const [searchQuery, setSearchQuery] = useState('');
   const [badgeFilter, setBadgeFilter] = useState<'all' | AnyProfileBadgeId>('all');
+  const [showOnlyFollowed, setShowOnlyFollowed] = useState(false);
   const [failedAvatars, setFailedAvatars] = useState<Record<string, boolean>>({});
   const [favBusyId, setFavBusyId] = useState<string | null>(null);
+  const [commonSalonPeers, setCommonSalonPeers] = useState<Map<string, Set<string>>>(
+    () => new Map()
+  );
 
   const favoriteAuthorIdSet = useMemo(
     () => new Set(favoriteAuthors.map((a) => a.authorId)),
@@ -127,6 +163,24 @@ export function MembersDirectoryView({
   useEffect(() => {
     setInternalSubTab(initialSubTab);
   }, [initialSubTab]);
+
+  useEffect(() => {
+    if (!user?.uid || customSalons.length === 0) {
+      setCommonSalonPeers(new Map());
+      return;
+    }
+    let cancelled = false;
+    void loadCommonSalonPeers(user.uid, customSalons)
+      .then((map) => {
+        if (!cancelled) setCommonSalonPeers(map);
+      })
+      .catch(() => {
+        if (!cancelled) setCommonSalonPeers(new Map());
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [user?.uid, customSalons]);
 
   const storyCountByAuthor = useMemo(() => {
     const map: Record<string, number> = {};
@@ -211,9 +265,32 @@ export function MembersDirectoryView({
     user?.email,
   ]);
 
+  const suggestedConnections = useMemo(() => {
+    if (!user?.uid) return [];
+    return buildCommonConnectionSuggestions({
+      currentUserId: user.uid,
+      currentProfile: currentProfile ?? null,
+      currentFavoriteThemes: privateInfo?.favoriteThemes ?? [],
+      candidateProfiles: visibleProfiles,
+      publicStories,
+      commonSalonPeers,
+      hiddenMemberIds,
+      maxResults: 6,
+    });
+  }, [
+    user?.uid,
+    currentProfile,
+    privateInfo?.favoriteThemes,
+    visibleProfiles,
+    publicStories,
+    commonSalonPeers,
+    hiddenMemberIds,
+  ]);
+
   const filteredProfiles = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return visibleProfiles.filter((p) => {
+      if (showOnlyFollowed && !favoriteAuthorIdSet.has(p.userId)) return false;
       if (badgeFilter !== 'all' && !memberHasBadge(p, badgeFilter)) return false;
       if (!q) return true;
       const extraRoles = [
@@ -232,6 +309,8 @@ export function MembersDirectoryView({
     });
   }, [
     visibleProfiles,
+    showOnlyFollowed,
+    favoriteAuthorIdSet,
     engagementByAuthor,
     searchQuery,
     badgeFilter,
@@ -270,6 +349,10 @@ export function MembersDirectoryView({
         onReadStory={onReadStory}
         onOpenStoryById={onOpenStoryById}
         onShareStory={onShareStory}
+        onEditRepost={onEditRepost}
+        onOpenMemberWall={(uid) => onSelectMember(uid)}
+        unreadAnnouncementsCount={unreadAnnouncementsCount}
+        unreadFeedbackCount={unreadFeedbackCount}
         onOpenExchange={onOpenExchange}
         onOpenReport={onOpenReport}
       />
@@ -365,19 +448,37 @@ export function MembersDirectoryView({
               </div>
             </div>
 
-            {availableBadgeFilters.length > 0 && (
+            {(availableBadgeFilters.length > 0 || favoriteAuthors.length > 0) && (
               <div className="flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0 sm:flex-wrap sm:overflow-visible">
                 <button
                   type="button"
-                  onClick={() => setBadgeFilter('all')}
+                  onClick={() => {
+                    setBadgeFilter('all');
+                    setShowOnlyFollowed(false);
+                  }}
                   className={`min-h-[32px] px-2.5 py-1 rounded-md border text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
-                    badgeFilter === 'all'
+                    badgeFilter === 'all' && !showOnlyFollowed
                       ? 'bg-[#1B365D] dark:bg-sky-700 text-white border-[#1B365D] dark:border-sky-600'
                       : 'bg-white dark:bg-stone-900 text-stone-700 dark:text-stone-300 border-stone-200 dark:border-stone-700 hover:border-stone-400'
                   }`}
                 >
                   Tous les membres
                 </button>
+                {favoriteAuthors.length > 0 && (
+                  <button
+                    type="button"
+                    aria-pressed={showOnlyFollowed}
+                    onClick={() => setShowOnlyFollowed((prev) => !prev)}
+                    className={`min-h-[32px] px-2.5 py-1 rounded-md border text-xs font-medium transition-colors inline-flex items-center gap-1 whitespace-nowrap shrink-0 ${
+                      showOnlyFollowed
+                        ? 'bg-[#1B365D] dark:bg-sky-700 text-white border-[#1B365D] dark:border-sky-600'
+                        : 'bg-white dark:bg-stone-900 text-stone-700 dark:text-stone-300 border-stone-200 dark:border-stone-700 hover:border-stone-400'
+                    }`}
+                  >
+                    <Star className={`w-3 h-3 ${showOnlyFollowed ? 'fill-current' : ''}`} />
+                    <span>Mes suivis ({favoriteAuthors.length})</span>
+                  </button>
+                )}
                 {availableBadgeFilters.map((item) => {
                   const active = badgeFilter === item.id;
                   return (
@@ -406,6 +507,104 @@ export function MembersDirectoryView({
               </div>
             )}
           </div>
+
+          {/* Privacy-preserving Common Suggestions (strictly non-follow signals) */}
+          {!searchQuery.trim() &&
+            badgeFilter === 'all' &&
+            !showOnlyFollowed &&
+            suggestedConnections.length > 0 && (
+              <section
+                aria-label="Personnes en commun"
+                className="bg-[#FAF8F4] dark:bg-stone-900/70 border border-stone-200/80 dark:border-stone-800 rounded-xl p-4 sm:p-5 space-y-3"
+              >
+                <div className="flex flex-wrap items-baseline justify-between gap-2">
+                  <div className="space-y-0.5">
+                    <p className="text-xs font-semibold text-stone-900 dark:text-stone-100 inline-flex items-center gap-1.5">
+                      <Sparkles className="w-3.5 h-3.5 text-[#1B365D] dark:text-sky-400" />
+                      <span>Personnes en commun · Suggestions</span>
+                    </p>
+                    <p className="text-[11px] text-stone-500 dark:text-stone-400">
+                      Profils rapprochés par vos salons partagés, confessions ou centres d’intérêt — vos suivis restent toujours confidentiels.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                  {suggestedConnections.map((item) => {
+                    const member = item.profile;
+                    const safeUrl = sanitizeMediaUrl(member.avatarUrl);
+                    const isFollowed = favoriteAuthorIdSet.has(member.userId);
+                    return (
+                      <div
+                        key={member.userId}
+                        className="bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 rounded-lg p-3.5 flex flex-col justify-between gap-3"
+                      >
+                        <div className="flex items-start gap-2.5 min-w-0">
+                          {safeUrl && !failedAvatars[member.userId] ? (
+                            <img
+                              src={safeUrl}
+                              alt={member.displayName}
+                              referrerPolicy="no-referrer"
+                              onError={() =>
+                                setFailedAvatars((prev) => ({ ...prev, [member.userId]: true }))
+                              }
+                              className="w-9 h-9 rounded-full object-cover border border-stone-200 dark:border-stone-700 shrink-0"
+                            />
+                          ) : (
+                            <div className="w-9 h-9 rounded-full bg-[#F3F6FA] dark:bg-stone-800 border border-[#CBD6E6] dark:border-stone-700 flex items-center justify-center text-[#1B365D] dark:text-sky-300 font-display text-sm shrink-0">
+                              {member.displayName.slice(0, 1).toUpperCase()}
+                            </div>
+                          )}
+                          <div className="min-w-0 flex-1">
+                            <p className="text-sm font-medium text-stone-900 dark:text-stone-100 truncate">
+                              {member.displayName}
+                            </p>
+                            <p className="text-[11px] text-stone-500 dark:text-stone-400 line-clamp-2 mt-0.5">
+                              {item.reasons.slice(0, 2).join(' · ')}
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center justify-between gap-2 pt-2 border-t border-stone-100 dark:border-stone-800">
+                          <button
+                            type="button"
+                            onClick={() => onSelectMember(member.userId)}
+                            className="text-xs font-medium text-[#1B365D] dark:text-sky-300 hover:underline inline-flex items-center gap-1 whitespace-nowrap"
+                          >
+                            <span>Voir</span>
+                            <ArrowRight className="w-3 h-3" />
+                          </button>
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              disabled={favBusyId === member.userId}
+                              onClick={() => void handleToggleFavorite(member)}
+                              aria-pressed={isFollowed}
+                              className={`min-h-[30px] px-2 py-1 text-[11px] font-medium rounded border inline-flex items-center gap-1 whitespace-nowrap transition-colors ${
+                                isFollowed
+                                  ? 'border-[#1B365D] dark:border-sky-400 bg-[#F3F6FA] dark:bg-stone-800 text-[#1B365D] dark:text-sky-300'
+                                  : 'border-stone-200 dark:border-stone-700 bg-[#FBF9F5] dark:bg-stone-950 text-stone-700 dark:text-stone-300 hover:border-[#1B365D]'
+                              }`}
+                            >
+                              <Star className={`w-3 h-3 ${isFollowed ? 'fill-current' : ''}`} />
+                              <span>{isFollowed ? 'Suivi' : 'Suivre'}</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => onStartDirectChat(member)}
+                              className="min-h-[30px] px-2 py-1 text-[11px] font-medium text-stone-700 dark:text-stone-200 bg-[#FBF9F5] dark:bg-stone-950 border border-stone-200 dark:border-stone-700 rounded hover:border-[#1B365D] inline-flex items-center gap-1 whitespace-nowrap"
+                            >
+                              <MessageCircle className="w-3 h-3" />
+                              <span>Écrire</span>
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </section>
+            )}
 
           {!profilesLoaded ? (
             <div className="py-12 text-center text-sm text-stone-500 dark:text-stone-400">
@@ -589,6 +788,10 @@ export function MembersDirectoryView({
           onReadStory={onReadStory}
           onOpenStoryById={onOpenStoryById}
           onShareStory={onShareStory}
+          onEditRepost={onEditRepost}
+          onOpenMemberWall={(uid) => onSelectMember(uid)}
+          unreadAnnouncementsCount={unreadAnnouncementsCount}
+          unreadFeedbackCount={unreadFeedbackCount}
           onOpenExchange={onOpenExchange}
           embedded
         />
@@ -602,6 +805,14 @@ export function MembersDirectoryView({
           existingExchanges={existingExchanges}
           themeMode={themeMode}
           onToggleTheme={onToggleTheme}
+          announcements={announcements}
+          unreadAnnouncementsCount={unreadAnnouncementsCount}
+          lastSeenAnnouncementMs={lastSeenAnnouncementMs}
+          onMarkAnnouncementsSeen={onMarkAnnouncementsSeen}
+          appFeedbackReports={appFeedbackReports}
+          unreadFeedbackCount={unreadFeedbackCount}
+          defaultFeedbackArea={defaultFeedbackArea}
+          initialTab={initialSettingsTab}
         />
       )}
     </div>

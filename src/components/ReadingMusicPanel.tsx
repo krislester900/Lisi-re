@@ -29,7 +29,7 @@ import {
   useAmbientSoundscapes,
 } from '../lib/ambientAudioEngine';
 import {
-  APP_THEME_TRACK,
+  APP_THEME_TRACKS,
   toAppThemeReadingTrack,
 } from '../lib/appThemeMusic';
 import {
@@ -1302,27 +1302,63 @@ export function ReadingMusicPanel({
         </div>
       )}
 
-      {/* Lisière official app theme shortcut */}
-      {activeTrack?.id !== APP_THEME_TRACK.id && (
-        <div className="flex items-center justify-between gap-3 rounded-md border border-[#CBD6E6] dark:border-sky-800/70 bg-[#F3F6FA] dark:bg-sky-950/35 px-3 py-2">
-          <div className="min-w-0">
-            <p className="text-[11px] uppercase tracking-widest text-[#1B365D] dark:text-sky-300 font-medium">
-              Thème de Lisière
-            </p>
-            <p className="text-xs font-medium text-stone-900 dark:text-stone-100 truncate">
-              {APP_THEME_TRACK.title} · {APP_THEME_TRACK.artist}
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={() => void playTrack(toAppThemeReadingTrack())}
-            className="min-h-[34px] px-3 py-1 rounded-md bg-[#1B365D] dark:bg-sky-700 text-white hover:bg-[#132744] dark:hover:bg-sky-600 text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
-          >
-            <Play className="w-3 h-3 fill-current" />
-            <span>Écouter</span>
-          </button>
+      {/* Lisière official app theme shortcuts */}
+      <div className="rounded-md border border-[#CBD6E6] dark:border-sky-800/70 bg-[#F3F6FA] dark:bg-sky-950/35 p-2.5 space-y-2">
+        <p className="text-[11px] uppercase tracking-widest text-[#1B365D] dark:text-sky-300 font-medium px-0.5">
+          Thèmes musicaux officiels ({APP_THEME_TRACKS.length})
+        </p>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-40 overflow-y-auto pr-0.5">
+          {APP_THEME_TRACKS.map((themeTrack) => {
+            const isCurrentTheme = activeTrack?.id === themeTrack.id;
+            return (
+              <div
+                key={themeTrack.id}
+                className={`flex items-center justify-between gap-2 rounded border px-2.5 py-1.5 ${
+                  isCurrentTheme
+                    ? 'border-[#1B365D] dark:border-sky-500 bg-white dark:bg-stone-900'
+                    : 'border-[#CBD6E6]/80 dark:border-sky-800/60 bg-white/80 dark:bg-stone-900/70'
+                }`}
+              >
+                <div className="min-w-0">
+                  <p className="text-xs font-medium text-stone-900 dark:text-stone-100 truncate">
+                    {themeTrack.title}
+                  </p>
+                  <p className="text-[11px] text-stone-500 dark:text-stone-400 truncate">
+                    {themeTrack.artist}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (isCurrentTheme) {
+                      void togglePlayPause();
+                    } else {
+                      void playTrack(toAppThemeReadingTrack(themeTrack));
+                    }
+                  }}
+                  className={`min-h-[30px] px-2.5 py-1 rounded text-[11px] font-medium inline-flex items-center gap-1 whitespace-nowrap shrink-0 ${
+                    isCurrentTheme && isPlaying
+                      ? 'bg-stone-900 dark:bg-stone-100 text-white dark:text-stone-900'
+                      : 'bg-[#1B365D] dark:bg-sky-700 text-white hover:bg-[#132744] dark:hover:bg-sky-600'
+                  }`}
+                >
+                  {isCurrentTheme && isPlaying ? (
+                    <>
+                      <Pause className="w-3 h-3" />
+                      <span>Pause</span>
+                    </>
+                  ) : (
+                    <>
+                      <Play className="w-3 h-3 fill-current" />
+                      <span>Écouter</span>
+                    </>
+                  )}
+                </button>
+              </div>
+            );
+          })}
         </div>
-      )}
+      </div>
 
       {/* Provider selector */}
       <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="Application musicale">

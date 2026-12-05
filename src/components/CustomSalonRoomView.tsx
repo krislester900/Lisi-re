@@ -79,6 +79,7 @@ import { SalonThreadsPanel } from './SalonThreadsPanel';
 import { SharedStoryPreviewCard } from './SharedStoryPreviewCard';
 import { StoryFilterBar } from './StoryFilterBar';
 import { StoryFormatKicker } from './StoryFormatKicker';
+import { TaggedMembersRow } from './TaggedMembersRow';
 
 interface CustomSalonRoomViewProps {
   salon: CustomSalon | null;
@@ -1048,6 +1049,12 @@ export function CustomSalonRoomView({
                             )}
                           </>
                         )}
+                        <TaggedMembersRow
+                          story={story}
+                          onOpenMemberWall={onOpenMemberWall}
+                          className="pt-1"
+                          compact
+                        />
                       </div>
 
                       <div className="pt-4 border-t border-stone-200/60 dark:border-white/[0.06] flex flex-wrap items-center justify-between gap-2">

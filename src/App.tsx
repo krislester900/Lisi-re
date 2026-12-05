@@ -1,4 +1,4 @@
-import React, { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowRight,
@@ -53,6 +53,7 @@ import { ModerationCenterView } from './components/ModerationCenterView';
 import { NovelCoverArt } from './components/NovelCoverArt';
 import { PeleMeleStoriesView } from './components/PeleMeleStoriesView';
 import { PrivacyPolicyView } from './components/PrivacyPolicyView';
+import { ProfileSettingsTab } from './components/ProfileSettingsPanel';
 import { ReportDraft, ReportModal } from './components/ReportModal';
 import { RepostModal } from './components/RepostModal';
 import { SalonEmblem } from './components/SalonEmblem';
@@ -62,8 +63,20 @@ import { StoryComposerModal } from './components/StoryComposerModal';
 import { StoryFilterBar } from './components/StoryFilterBar';
 import { StoryFormatKicker } from './components/StoryFormatKicker';
 import { StoryReaderModal } from './components/StoryReaderModal';
+import { TaggedMembersRow } from './components/TaggedMembersRow';
 import { ThemesView } from './components/ThemesView';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
+import {
+  getAnnouncementTimestampMs,
+  getUnreadAnnouncementsCount,
+  markAnnouncementsSeenNow,
+  readLastSeenAnnouncementMs,
+  subscribeToAppAnnouncements,
+} from './lib/announcementsService';
+import {
+  subscribeToAllAppFeedbackReports,
+  subscribeToMyAppFeedbackReports,
+} from './lib/appFeedbackService';
 import {
   evaluateStoryFormatCompliance,
   isContentAllowedForAge,
@@ -106,6 +119,8 @@ import {
 } from './lib/themes';
 import { sanitizeMediaUrl } from './lib/urlSecurity';
 import {
+  AppAnnouncement,
+  AppFeedbackReport,
   CustomSalon,
   Exchange,
   MemberWarning,
@@ -431,6 +446,14 @@ function SalonApp({ introActive }: { introActive: boolean }) {
     tab: JournalSubTab;
     nonce: number;
   } | null>(null);
+  const [appAnnouncements, setAppAnnouncements] = useState<AppAnnouncement[]>([]);
+  const [lastSeenAnnouncementMs, setLastSeenAnnouncementMs] = useState<number>(0);
+  const [appFeedbackReports, setAppFeedbackReports] = useState<AppFeedbackReport[]>([]);
+  const [settingsTabRequest, setSettingsTabRequest] = useState<{
+    tab: ProfileSettingsTab;
+    nonce: number;
+  } | null>(null);
+  const [feedbackDefaultArea, setFeedbackDefaultArea] = useState<string>('Général');
 
   const [feedFilter, setFeedFilter] = useState<StoryFilterState>(() =>
     createDefaultStoryFilterState('recent')
@@ -477,10 +500,12 @@ function SalonApp({ introActive }: { introActive: boolean }) {
     const unsubSalonMods = subscribeToAllPredefinedSalonModerators(
       setPredefinedSalonModerators
     );
+    const unsubAnnouncements = subscribeToAppAnnouncements(setAppAnnouncements);
     return () => {
       unsubStories();
       unsubSalons();
       unsubSalonMods();
+      unsubAnnouncements();
     };
   }, []);
 
@@ -511,8 +536,11 @@ function SalonApp({ introActive }: { introActive: boolean }) {
       setUserWarnings([]);
       setAllModerationCases([]);
       setAllWarnings([]);
+      setAppFeedbackReports([]);
+      setLastSeenAnnouncementMs(0);
       return;
     }
+    setLastSeenAnnouncementMs(readLastSeenAnnouncementMs(user.uid));
     const unsubMyStories = subscribeToUserStories(user.uid, setMyStories);
     const unsubExchanges = subscribeToUserExchanges(user.uid, setExchanges);
     const unsubBookmarks = subscribeToUserBookmarks(user.uid, setBookmarks);
@@ -525,6 +553,9 @@ function SalonApp({ introActive }: { introActive: boolean }) {
     const unsubRelationships = subscribeToUserRelationships(user.uid, setUserRelationships);
     const unsubMyCases = subscribeToMyModerationCases(user.uid, setMyModerationCases);
     const unsubWarnings = subscribeToUserWarnings(user.uid, setUserWarnings);
+    const unsubFeedback = isModerationAdmin
+      ? subscribeToAllAppFeedbackReports(setAppFeedbackReports)
+      : subscribeToMyAppFeedbackReports(user.uid, setAppFeedbackReports);
 
     let unsubAllCases: (() => void) | null = null;
     let unsubAllWarnings: (() => void) | null = null;
@@ -546,6 +577,7 @@ function SalonApp({ introActive }: { introActive: boolean }) {
       unsubRelationships();
       unsubMyCases();
       unsubWarnings();
+      unsubFeedback();
       if (unsubAllCases) unsubAllCases();
       if (unsubAllWarnings) unsubAllWarnings();
     };
@@ -571,6 +603,29 @@ function SalonApp({ introActive }: { introActive: boolean }) {
     [myReposts]
   );
 
+  const unreadAnnouncementsCount = useMemo(
+    () => (user ? getUnreadAnnouncementsCount(appAnnouncements, lastSeenAnnouncementMs) : 0),
+    [user, appAnnouncements, lastSeenAnnouncementMs]
+  );
+
+  const newFeedbackCount = useMemo(
+    () =>
+      isModerationAdmin
+        ? appFeedbackReports.filter((r) => r.status === 'nouveau').length
+        : 0,
+    [isModerationAdmin, appFeedbackReports]
+  );
+
+  const handleMarkAnnouncementsSeen = useCallback(() => {
+    if (!user) return;
+    const latestMs = appAnnouncements.reduce(
+      (max, item) => Math.max(max, getAnnouncementTimestampMs(item)),
+      0
+    );
+    const nextMs = markAnnouncementsSeenNow(user.uid, latestMs);
+    setLastSeenAnnouncementMs(nextMs);
+  }, [user, appAnnouncements]);
+
   const handleToggleBookmark = async (story: Story) => {
     if (!user) {
       await signInWithGoogle();
@@ -594,6 +649,50 @@ function SalonApp({ introActive }: { introActive: boolean }) {
       return;
     }
     setRepostingStory(story);
+  };
+
+  const handleEditRepost = async (repost: StoryRepost) => {
+    if (!user) {
+      await signInWithGoogle();
+      return;
+    }
+    const localMatch =
+      publicStories.find((s) => s.storyId === repost.storyId) ??
+      myStories.find((s) => s.storyId === repost.storyId);
+    if (localMatch) {
+      setRepostingStory(localMatch);
+      return;
+    }
+    try {
+      const snap = await getDoc(doc(db, 'stories', repost.storyId));
+      if (snap.exists()) {
+        setRepostingStory(snap.data() as Story);
+        return;
+      }
+    } catch {
+      // Fall back to minimal stub constructed from repost metadata
+    }
+    const fallbackStory: Story = {
+      storyId: repost.storyId,
+      authorId: repost.storyAuthorId,
+      authorName: repost.storyAuthorName,
+      title: repost.storyTitle,
+      excerpt: repost.storyExcerpt,
+      content: '',
+      theme: repost.storyTheme,
+      storyScope: repost.storyScope,
+      customSalonId: repost.customSalonId,
+      customSalonName: repost.customSalonName,
+      storyFormat: repost.storyFormat,
+      promptQuestion: '',
+      visibility: 'public',
+      readingMinutes: repost.readingMinutes,
+      resonanceCount: 0,
+      echoCount: 0,
+      createdAt: repost.createdAt,
+      updatedAt: repost.updatedAt,
+    };
+    setRepostingStory(fallbackStory);
   };
 
   const showNotice = (msg: string) => {
@@ -1011,7 +1110,27 @@ function SalonApp({ introActive }: { introActive: boolean }) {
 
   const openMemberWall = (memberId: string) => {
     setReadingStory(null);
+    setSettingsTabRequest(null);
     navigateTo('membres', null, memberId);
+  };
+
+  const handleOpenSettingsTab = async (tab: ProfileSettingsTab) => {
+    if (!user) {
+      await signInWithGoogle();
+      return;
+    }
+    const inferredArea =
+      activeTab === 'recits' || activeTab === 'pelemele'
+        ? 'Salons & lecture'
+        : activeTab === 'membres' || activeTab === 'passerelles'
+          ? 'Profil & messagerie'
+          : 'Général';
+    if (tab === 'feedback') {
+      setFeedbackDefaultArea(inferredArea);
+    }
+    setSettingsTabRequest({ tab, nonce: Date.now() });
+    setProfilesSubTab('edit-profile');
+    navigateTo('membres', null, null);
   };
 
   const handleStartDirectChat = (member: PublicProfile) => {
@@ -1193,7 +1312,10 @@ function SalonApp({ introActive }: { introActive: boolean }) {
           onToggleTheme={() => setThemeMode((prev) => (prev === 'dark' ? 'light' : 'dark'))}
           appThemeAudio={appThemeAudio}
           onNavigateTab={(tab) => {
-            if (tab === 'membres') setProfilesSubTab('directory');
+            if (tab === 'membres') {
+              setSettingsTabRequest(null);
+              setProfilesSubTab('directory');
+            }
             if (tab === 'pelemele') setPeleMeleFocus('all');
             navigateTo(tab, null, null, null);
           }}
@@ -1201,6 +1323,8 @@ function SalonApp({ introActive }: { introActive: boolean }) {
           onEnterCustomSalon={(id) => enterCustomSalon(id)}
           onCreateCustomSalon={() => void openCustomSalonModal(null)}
           onOpenMobileAppGuide={() => setShowMobileAppModal(true)}
+          profilesBadge={unreadAnnouncementsCount + newFeedbackCount}
+          onOpenFeedbackReport={() => void handleOpenSettingsTab('feedback')}
         />
 
         <div className="flex-1 min-w-0 flex flex-col">
@@ -1470,11 +1594,17 @@ function SalonApp({ introActive }: { introActive: boolean }) {
             selectedMemberId={selectedMemberId}
             subTab={profilesSubTab}
             initialSubTab={profilesSubTab}
-            onChangeSubTab={setProfilesSubTab}
+            onChangeSubTab={(next) => {
+              setProfilesSubTab(next);
+              if (next !== 'edit-profile') {
+                setSettingsTabRequest(null);
+              }
+            }}
             publicStories={regulatedPublicStories}
             myStories={myStories}
             myReposts={myReposts}
             existingExchanges={exchanges}
+            customSalons={customSalons}
             relationships={userRelationships}
             adminUserIds={adminUserIds}
             predefinedSalonModerators={predefinedSalonModerators}
@@ -1484,12 +1614,21 @@ function SalonApp({ introActive }: { introActive: boolean }) {
             onReadStory={(story) => openStoryReader(story)}
             onOpenStoryById={(id) => void handleOpenStoryById(id)}
             onShareStory={setSharingStory}
+            onEditRepost={(r) => void handleEditRepost(r)}
             onOpenExchange={(exchangeId) => {
               setSelectedExchangeId(exchangeId);
               navigateTo('passerelles');
             }}
             onStartDirectChat={handleStartDirectChat}
             onOpenReport={setReportDraft}
+            announcements={appAnnouncements}
+            unreadAnnouncementsCount={unreadAnnouncementsCount}
+            lastSeenAnnouncementMs={lastSeenAnnouncementMs}
+            onMarkAnnouncementsSeen={handleMarkAnnouncementsSeen}
+            appFeedbackReports={appFeedbackReports}
+            unreadFeedbackCount={newFeedbackCount}
+            initialSettingsTab={settingsTabRequest}
+            defaultFeedbackArea={feedbackDefaultArea}
           />
         )}
 
@@ -2175,12 +2314,18 @@ function SalonApp({ introActive }: { introActive: boolean }) {
                                   </span>
                                 </div>
                               ) : (
-                                <p className="text-base text-stone-600 dark:text-slate-300 leading-relaxed editorial-drop-cap max-w-2xl">
+                                  <p className="text-base text-stone-600 dark:text-slate-300 leading-relaxed editorial-drop-cap max-w-2xl">
                                   {leadStory.excerpt}
                                 </p>
                               )}
                             </>
                           )}
+                          <TaggedMembersRow
+                            story={leadStory}
+                            onOpenMemberWall={openMemberWall}
+                            className="pt-1"
+                            compact
+                          />
                         </div>
 
                         <div className="lg:col-span-4 lg:border-l lg:border-stone-200/60 dark:lg:border-white/[0.06] lg:pl-8 flex flex-col justify-between h-full space-y-6">
@@ -2422,6 +2567,12 @@ function SalonApp({ introActive }: { introActive: boolean }) {
                                     )}
                                   </>
                                 )}
+                                <TaggedMembersRow
+                                  story={story}
+                                  onOpenMemberWall={openMemberWall}
+                                  className="pt-1"
+                                  compact
+                                />
                               </div>
 
                               <div className="pt-4 border-t border-stone-200/60 dark:border-white/[0.06] flex flex-wrap items-center justify-between gap-2">
@@ -2565,6 +2716,7 @@ function SalonApp({ introActive }: { introActive: boolean }) {
         {activeTab === 'carnet' && (
           <JournalView
             myStories={myStories}
+            publicStories={openFeedStories}
             existingExchanges={exchanges}
             bookmarks={bookmarks}
             quotes={userQuotes}
@@ -2576,6 +2728,8 @@ function SalonApp({ introActive }: { introActive: boolean }) {
             onReadStory={(story) => openStoryReader(story)}
             onOpenStoryById={(id) => void handleOpenStoryById(id)}
             onEditStory={(story) => void openComposer({ edit: story })}
+            onEditRepost={(r) => void handleEditRepost(r)}
+            onOpenMemberWall={openMemberWall}
             onAddChapterToNovel={(story) =>
               void openComposer({
                 format: 'roman',
@@ -2592,6 +2746,7 @@ function SalonApp({ introActive }: { introActive: boolean }) {
               navigateTo('passerelles');
             }}
             onOpenMyProfile={() => {
+              setSettingsTabRequest(null);
               setProfilesSubTab('my-profile');
               navigateTo('membres', null, null);
             }}
@@ -2805,16 +2960,21 @@ function SalonApp({ introActive }: { introActive: boolean }) {
             : null
         }
         userProfile={profile}
+        discoverableProfiles={discoverableProfiles}
         onClose={() => setRepostingStory(null)}
         onSaved={(vis, removed) => {
           if (removed) {
             showNotice('Repartage retiré de votre compte.');
           } else {
-            showNotice(
+            const msg =
               vis === 'public'
                 ? 'Histoire repartagée publiquement sur votre mur.'
-                : 'Histoire repartagée en privé sur votre compte.'
-            );
+                : vis === 'contacts'
+                  ? 'Repartage enregistré pour vos contacts uniquement.'
+                  : vis === 'custom'
+                    ? 'Repartage enregistré pour les membres sélectionnés.'
+                    : 'Histoire repartagée en privé sur votre compte.';
+            showNotice(msg);
           }
         }}
       />
@@ -2841,6 +3001,7 @@ function SalonApp({ introActive }: { introActive: boolean }) {
           initialCustomSalonId={composerDefaults.customSalonId ?? null}
           myStories={myStories}
           publicStories={publicStories}
+          discoverableProfiles={discoverableProfiles}
           editingStory={editingStory}
           onChapterSaved={(novel) => {
             showNotice(

@@ -59,6 +59,7 @@ import {
   PrivateUserInfo,
   PublicProfile,
   ReleaseCadence,
+  RepostVisibility,
   SalonMember,
   SalonMemberRole,
   SalonMemberStatus,
@@ -77,6 +78,7 @@ import {
   StoryThemeId,
   StoryViewEvent,
   StoryVisibility,
+  TaggedMember,
   ThemeTrackSource,
   UserRelationship,
   UserRelationshipKind,
@@ -774,6 +776,33 @@ export interface StoryInput {
   riddleQuestion?: string;
   riddleHint?: string;
   riddleAnswerHash?: string;
+  taggedMembers?: TaggedMember[];
+}
+
+function sanitizeTaggedMembersForStory(
+  rawTags: TaggedMember[] | undefined,
+  authorId: string | undefined,
+  storyFormat: StoryFormat
+): { ids: string[]; members: TaggedMember[] } {
+  if (storyFormat === 'roman' || !Array.isArray(rawTags) || rawTags.length === 0) {
+    return { ids: [], members: [] };
+  }
+  const seen = new Set<string>();
+  const ids: string[] = [];
+  const members: TaggedMember[] = [];
+  for (const tag of rawTags) {
+    if (!tag || typeof tag.userId !== 'string' || !ID_PATTERN.test(tag.userId)) continue;
+    const uid = tag.userId.slice(0, 128);
+    if (authorId && uid === authorId) continue;
+    if (seen.has(uid)) continue;
+    const rawName = clampString(tag.displayName ?? '', FIELD_LIMITS.displayName.max);
+    const displayName = rawName.length >= FIELD_LIMITS.displayName.min ? rawName : 'Membre';
+    seen.add(uid);
+    ids.push(uid);
+    members.push({ userId: uid, displayName });
+    if (ids.length >= FIELD_LIMITS.taggedMembersMax) break;
+  }
+  return { ids, members };
 }
 
 function sanitizeAgeRating(raw?: AgeRating): AgeRating {
@@ -790,7 +819,7 @@ function isAllowedPersistedMusicUrl(url: string): boolean {
   return false;
 }
 
-function buildValidatedStoryFields(input: StoryInput, authorName: string) {
+function buildValidatedStoryFields(input: StoryInput, authorName: string, authorId?: string) {
   const isAnonymous = Boolean(input.isAnonymous);
   const cleanAuthorName = clampString(authorName, FIELD_LIMITS.displayName.max);
   if (!isAnonymous && cleanAuthorName.length < FIELD_LIMITS.displayName.min) {
@@ -968,6 +997,12 @@ function buildValidatedStoryFields(input: StoryInput, authorName: string) {
     }
   }
 
+  if (input.taggedMembers !== undefined || storyFormat === 'roman') {
+    const sanitizedTags = sanitizeTaggedMembersForStory(input.taggedMembers, authorId, storyFormat);
+    result.taggedMemberIds = sanitizedTags.ids;
+    result.taggedMembers = sanitizedTags.members;
+  }
+
   return result;
 }
 
@@ -978,7 +1013,7 @@ export async function createStory(
 ): Promise<string> {
   assertValidId(authorId, 'authorId');
   const storyId = generateSafeId('story');
-  const fields = buildValidatedStoryFields(input, authorName);
+  const fields = buildValidatedStoryFields(input, authorName, authorId);
   const path = `stories/${storyId}`;
 
   const docData: Record<string, unknown> = {
@@ -1014,7 +1049,7 @@ export async function updateStory(
   input: StoryInput
 ): Promise<void> {
   assertValidId(storyId, 'storyId');
-  const fields = buildValidatedStoryFields(input, authorName);
+  const fields = buildValidatedStoryFields(input, authorName, auth.currentUser?.uid);
   const path = `stories/${storyId}`;
 
   try {
@@ -3106,6 +3141,24 @@ export async function removeStoryBookmark(userId: string, storyId: string): Prom
   }
 }
 
+function sanitizeRepostAllowedViewerIds(
+  rawIds: string[] | undefined,
+  reposterId: string
+): string[] {
+  if (!Array.isArray(rawIds) || rawIds.length === 0) return [];
+  const seen = new Set<string>();
+  const clean: string[] = [];
+  for (const id of rawIds) {
+    if (typeof id !== 'string' || !ID_PATTERN.test(id)) continue;
+    const trimmed = id.slice(0, 128);
+    if (trimmed === reposterId || seen.has(trimmed)) continue;
+    seen.add(trimmed);
+    clean.push(trimmed);
+    if (clean.length >= FIELD_LIMITS.repostAllowedViewersMax) break;
+  }
+  return clean;
+}
+
 export function subscribeToProfileReposts(
   memberId: string,
   viewerUserId: string | null,
@@ -3114,32 +3167,166 @@ export function subscribeToProfileReposts(
   assertValidId(memberId, 'memberId');
   const path = `publicProfiles/${memberId}/reposts`;
   const isOwner = Boolean(viewerUserId && viewerUserId === memberId);
-  const q = isOwner
-    ? query(
-        collection(db, 'publicProfiles', memberId, 'reposts'),
-        where('reposterId', '==', memberId),
-        limit(120)
-      )
-    : query(
+
+  if (isOwner) {
+    const q = query(
+      collection(db, 'publicProfiles', memberId, 'reposts'),
+      where('reposterId', '==', memberId),
+      limit(120)
+    );
+    return onSnapshot(
+      q,
+      (snapshot) => {
+        const list = snapshot.docs.map((d) => d.data() as StoryRepost);
+        list.sort(
+          (a, b) =>
+            toTimestampMs(b.updatedAt || b.createdAt) - toTimestampMs(a.updatedAt || a.createdAt)
+        );
+        onData(list);
+      },
+      (error) => {
+        handleFirestoreError(error, OperationType.LIST, path);
+      }
+    );
+  }
+
+  const buckets = {
+    public: [] as StoryRepost[],
+    custom: [] as StoryRepost[],
+    contactsExplicit: [] as StoryRepost[],
+    contactsFollower: [] as StoryRepost[],
+  };
+
+  const emitMerged = () => {
+    const byId = new Map<string, StoryRepost>();
+    for (const item of [
+      ...buckets.public,
+      ...buckets.custom,
+      ...buckets.contactsExplicit,
+      ...buckets.contactsFollower,
+    ]) {
+      byId.set(item.repostId, item);
+    }
+    const merged = Array.from(byId.values());
+    merged.sort(
+      (a, b) =>
+        toTimestampMs(b.updatedAt || b.createdAt) - toTimestampMs(a.updatedAt || a.createdAt)
+    );
+    onData(merged);
+  };
+
+  const unsubs: Array<() => void> = [];
+
+  unsubs.push(
+    onSnapshot(
+      query(
         collection(db, 'publicProfiles', memberId, 'reposts'),
         where('visibility', '==', 'public'),
         limit(120)
-      );
-
-  return onSnapshot(
-    q,
-    (snapshot) => {
-      const list = snapshot.docs.map((d) => d.data() as StoryRepost);
-      list.sort(
-        (a, b) =>
-          toTimestampMs(b.updatedAt || b.createdAt) - toTimestampMs(a.updatedAt || a.createdAt)
-      );
-      onData(list);
-    },
-    (error) => {
-      handleFirestoreError(error, OperationType.LIST, path);
-    }
+      ),
+      (snapshot) => {
+        buckets.public = snapshot.docs.map((d) => d.data() as StoryRepost);
+        emitMerged();
+      },
+      (error) => {
+        handleFirestoreError(error, OperationType.LIST, path);
+      }
+    )
   );
+
+  if (viewerUserId && ID_PATTERN.test(viewerUserId)) {
+    unsubs.push(
+      onSnapshot(
+        query(
+          collection(db, 'publicProfiles', memberId, 'reposts'),
+          where('visibility', '==', 'custom'),
+          where('allowedViewerIds', 'array-contains', viewerUserId),
+          limit(120)
+        ),
+        (snapshot) => {
+          buckets.custom = snapshot.docs.map((d) => d.data() as StoryRepost);
+          emitMerged();
+        },
+        (error) => {
+          handleFirestoreError(error, OperationType.LIST, path);
+        }
+      )
+    );
+
+    unsubs.push(
+      onSnapshot(
+        query(
+          collection(db, 'publicProfiles', memberId, 'reposts'),
+          where('visibility', '==', 'contacts'),
+          where('allowedViewerIds', 'array-contains', viewerUserId),
+          limit(120)
+        ),
+        (snapshot) => {
+          buckets.contactsExplicit = snapshot.docs.map((d) => d.data() as StoryRepost);
+          emitMerged();
+        },
+        (error) => {
+          handleFirestoreError(error, OperationType.LIST, path);
+        }
+      )
+    );
+
+    let unsubFollowerContacts: (() => void) | null = null;
+    const followerLinkRef = doc(db, 'users', memberId, 'followerLinks', viewerUserId);
+    const unsubFollowerLink = onSnapshot(
+      followerLinkRef,
+      (linkSnap) => {
+        if (linkSnap.exists()) {
+          if (!unsubFollowerContacts) {
+            unsubFollowerContacts = onSnapshot(
+              query(
+                collection(db, 'publicProfiles', memberId, 'reposts'),
+                where('visibility', '==', 'contacts'),
+                limit(120)
+              ),
+              (snapshot) => {
+                buckets.contactsFollower = snapshot.docs.map((d) => d.data() as StoryRepost);
+                emitMerged();
+              },
+              (error) => {
+                console.warn('Lecture repartages contacts différée:', error);
+              }
+            );
+          }
+        } else {
+          if (unsubFollowerContacts) {
+            unsubFollowerContacts();
+            unsubFollowerContacts = null;
+          }
+          if (buckets.contactsFollower.length > 0) {
+            buckets.contactsFollower = [];
+            emitMerged();
+          }
+        }
+      },
+      () => {
+        if (unsubFollowerContacts) {
+          unsubFollowerContacts();
+          unsubFollowerContacts = null;
+        }
+        buckets.contactsFollower = [];
+      }
+    );
+
+    unsubs.push(() => {
+      unsubFollowerLink();
+      if (unsubFollowerContacts) {
+        unsubFollowerContacts();
+        unsubFollowerContacts = null;
+      }
+    });
+  }
+
+  return () => {
+    for (const unsub of unsubs) {
+      unsub();
+    }
+  };
 }
 
 export async function upsertStoryRepost(params: {
@@ -3147,8 +3334,10 @@ export async function upsertStoryRepost(params: {
   reposterName: string;
   story: Story;
   note: string;
-  visibility: StoryVisibility;
-}): Promise<StoryVisibility> {
+  visibility: RepostVisibility;
+  allowedViewerIds?: string[];
+  favoriteContactIds?: string[];
+}): Promise<RepostVisibility> {
   assertValidId(params.userId, 'userId');
   assertValidId(params.story.storyId, 'storyId');
   const path = `publicProfiles/${params.userId}/reposts/${params.story.storyId}`;
@@ -3156,7 +3345,23 @@ export async function upsertStoryRepost(params: {
 
   const isSourceRestricted =
     params.story.visibility !== 'public' || params.story.customSalonVisibility === 'private';
-  const effectiveVisibility: StoryVisibility = isSourceRestricted ? 'private' : params.visibility;
+  const effectiveVisibility: RepostVisibility = isSourceRestricted ? 'private' : params.visibility;
+
+  let effectiveAllowedViewerIds: string[] = [];
+  if (effectiveVisibility === 'custom') {
+    effectiveAllowedViewerIds = sanitizeRepostAllowedViewerIds(
+      params.allowedViewerIds,
+      params.userId
+    );
+    if (effectiveAllowedViewerIds.length === 0) {
+      throw new Error('Sélectionnez au moins un membre autorisé à voir ce repartage.');
+    }
+  } else if (effectiveVisibility === 'contacts') {
+    effectiveAllowedViewerIds = sanitizeRepostAllowedViewerIds(
+      params.allowedViewerIds ?? params.favoriteContactIds,
+      params.userId
+    );
+  }
 
   const rawReposter = clampString(params.reposterName, FIELD_LIMITS.displayName.max);
   const cleanReposter = rawReposter.length >= FIELD_LIMITS.displayName.min ? rawReposter : 'Auteur';
@@ -3169,6 +3374,7 @@ export async function upsertStoryRepost(params: {
         reposterName: cleanReposter,
         note: cleanNote,
         visibility: effectiveVisibility,
+        allowedViewerIds: effectiveAllowedViewerIds,
         updatedAt: serverTimestamp(),
       });
     } else {
@@ -3181,6 +3387,7 @@ export async function upsertStoryRepost(params: {
         ...snapshotFields,
         note: cleanNote,
         visibility: effectiveVisibility,
+        allowedViewerIds: effectiveAllowedViewerIds,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       });
@@ -3194,14 +3401,24 @@ export async function upsertStoryRepost(params: {
 export async function updateRepostVisibility(
   userId: string,
   storyId: string,
-  nextVisibility: StoryVisibility
-): Promise<StoryVisibility> {
+  nextVisibility: RepostVisibility,
+  allowedViewerIds?: string[]
+): Promise<RepostVisibility> {
   assertValidId(userId, 'userId');
   assertValidId(storyId, 'storyId');
   const path = `publicProfiles/${userId}/reposts/${storyId}`;
 
+  const cleanAllowedViewerIds =
+    nextVisibility === 'custom' || nextVisibility === 'contacts'
+      ? sanitizeRepostAllowedViewerIds(allowedViewerIds, userId)
+      : [];
+
+  if (nextVisibility === 'custom' && cleanAllowedViewerIds.length === 0) {
+    throw new Error('Sélectionnez au moins un membre autorisé à voir ce repartage.');
+  }
+
   try {
-    if (nextVisibility === 'public') {
+    if (nextVisibility !== 'private') {
       const storySnap = await getDoc(doc(db, 'stories', storyId));
       if (!storySnap.exists()) {
         throw new Error('Ce récit d’origine n’existe plus.');
@@ -3216,11 +3433,15 @@ export async function updateRepostVisibility(
 
     await updateDoc(doc(db, 'publicProfiles', userId, 'reposts', storyId), {
       visibility: nextVisibility,
+      allowedViewerIds: cleanAllowedViewerIds,
       updatedAt: serverTimestamp(),
     });
     return nextVisibility;
   } catch (error) {
-    if (error instanceof Error && error.message.includes('salon privé')) {
+    if (
+      error instanceof Error &&
+      (error.message.includes('salon privé') || error.message.includes('Sélectionnez'))
+    ) {
       throw error;
     }
     handleFirestoreError(error, OperationType.UPDATE, path);
@@ -3241,9 +3462,10 @@ export async function syncUserRepostsVisibility(
         limit(120)
       )
     );
+    // Preserve deliberate 'contacts' and 'custom' audience reposts when toggling general profile privacy
     const docsToProcess = snap.docs.filter((d) => {
       const data = d.data() as StoryRepost;
-      return data.visibility !== nextVisibility;
+      return (data.visibility === 'public' || data.visibility === 'private') && data.visibility !== nextVisibility;
     });
 
     if (docsToProcess.length === 0) {
@@ -3283,6 +3505,7 @@ export async function syncUserRepostsVisibility(
       for (const id of updatableIds) {
         batch.update(doc(db, 'publicProfiles', userId, 'reposts', id), {
           visibility: nextVisibility,
+          allowedViewerIds: [],
           updatedAt: serverTimestamp(),
         });
       }
@@ -3536,21 +3759,38 @@ export async function toggleFavoriteAuthor(
   }
   const path = `users/${ownerId}/favoriteAuthors/${authorId}`;
   const favRef = doc(db, 'users', ownerId, 'favoriteAuthors', authorId);
+  const followerLinkRef = doc(db, 'users', authorId, 'followerLinks', ownerId);
 
   try {
-    const existing = await getDoc(favRef);
+    const [existing, existingLink] = await Promise.all([
+      getDoc(favRef),
+      getDoc(followerLinkRef).catch(() => null),
+    ]);
+    const batch = writeBatch(db);
     if (existing.exists()) {
-      await deleteDoc(favRef);
+      batch.delete(favRef);
+      if (existingLink?.exists()) {
+        batch.delete(followerLinkRef);
+      }
+      await batch.commit();
       return false;
     }
     const rawName = clampString(authorName, FIELD_LIMITS.displayName.max);
     const cleanName = rawName.length >= FIELD_LIMITS.displayName.min ? rawName : 'Auteur';
-    await setDoc(favRef, {
+    batch.set(favRef, {
       ownerId,
       authorId,
       authorName: cleanName,
       createdAt: serverTimestamp(),
     });
+    if (!existingLink?.exists()) {
+      batch.set(followerLinkRef, {
+        followerId: ownerId,
+        targetUserId: authorId,
+        createdAt: serverTimestamp(),
+      });
+    }
+    await batch.commit();
     return true;
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, path);
@@ -3564,10 +3804,57 @@ export async function removeFavoriteAuthor(
   assertValidId(ownerId, 'ownerId');
   assertValidId(authorId, 'authorId');
   const path = `users/${ownerId}/favoriteAuthors/${authorId}`;
+  const favRef = doc(db, 'users', ownerId, 'favoriteAuthors', authorId);
+  const followerLinkRef = doc(db, 'users', authorId, 'followerLinks', ownerId);
   try {
-    await deleteDoc(doc(db, 'users', ownerId, 'favoriteAuthors', authorId));
+    const existingLink = await getDoc(followerLinkRef).catch(() => null);
+    const batch = writeBatch(db);
+    batch.delete(favRef);
+    if (existingLink?.exists()) {
+      batch.delete(followerLinkRef);
+    }
+    await batch.commit();
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export async function syncUserFollowerLinks(
+  userId: string,
+  favoriteAuthors: FavoriteAuthor[]
+): Promise<void> {
+  assertValidId(userId, 'userId');
+  if (!favoriteAuthors.length) return;
+  const targets = favoriteAuthors
+    .map((a) => a.authorId)
+    .filter((id) => ID_PATTERN.test(id) && id !== userId);
+  if (targets.length === 0) return;
+
+  try {
+    const checks = await Promise.all(
+      targets.map(async (targetId) => {
+        try {
+          const linkSnap = await getDoc(doc(db, 'users', targetId, 'followerLinks', userId));
+          return linkSnap.exists() ? null : targetId;
+        } catch {
+          return null;
+        }
+      })
+    );
+    const missing = checks.filter((id): id is string => Boolean(id));
+    if (missing.length === 0) return;
+
+    const batch = writeBatch(db);
+    for (const targetId of missing) {
+      batch.set(doc(db, 'users', targetId, 'followerLinks', userId), {
+        followerId: userId,
+        targetUserId: targetId,
+        createdAt: serverTimestamp(),
+      });
+    }
+    await batch.commit();
+  } catch {
+    // Non-fatal background sync for legacy follows
   }
 }
 

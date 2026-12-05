@@ -1,11 +1,23 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Disc3, Music2, Pause, Play, Volume2, VolumeX } from 'lucide-react';
 import {
-  APP_THEME_TRACK,
+  Disc3,
+  Music2,
+  Pause,
+  Play,
+  SkipForward,
+  Volume2,
+  VolumeX,
+} from 'lucide-react';
+import {
+  APP_THEME_TRACKS,
+  AppThemeTrackDefinition,
+  getAppThemeTrackById,
   readStoredAppThemeEnabled,
   readStoredAppThemeMuted,
+  readStoredAppThemeTrackId,
   writeStoredAppThemeEnabled,
   writeStoredAppThemeMuted,
+  writeStoredAppThemeTrackId,
 } from '../lib/appThemeMusic';
 
 export interface AppThemeMusicController {
@@ -14,8 +26,12 @@ export interface AppThemeMusicController {
   isMuted: boolean;
   pausedByReader: boolean;
   hasInteracted: boolean;
+  activeTrack: AppThemeTrackDefinition;
+  tracks: readonly AppThemeTrackDefinition[];
   togglePlay: () => void;
   toggleMute: () => void;
+  selectTrack: (trackId: string) => void;
+  cycleTrack: () => void;
   renderPlayer: () => React.ReactNode;
 }
 
@@ -28,9 +44,12 @@ export function useAppThemeMusic({
 }: UseAppThemeMusicOptions): AppThemeMusicController {
   const [enabled, setEnabled] = useState<boolean>(() => readStoredAppThemeEnabled());
   const [isMuted, setIsMuted] = useState<boolean>(() => readStoredAppThemeMuted());
+  const [activeTrackId, setActiveTrackId] = useState<string>(() => readStoredAppThemeTrackId());
   const [hasInteracted, setHasInteracted] = useState(false);
   const [isPlaying, setIsPlaying] = useState(false);
   const [useAudioFallback, setUseAudioFallback] = useState(false);
+
+  const activeTrack = getAppThemeTrackById(activeTrackId);
 
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
@@ -173,7 +192,15 @@ export function useAppThemeMusic({
     if (!hasInteracted) return;
     const shouldPlay = enabled && !pausedByReader;
     syncPlaybackNow(shouldPlay, isMuted);
-  }, [enabled, isMuted, pausedByReader, hasInteracted, useAudioFallback, syncPlaybackNow]);
+  }, [
+    enabled,
+    isMuted,
+    pausedByReader,
+    hasInteracted,
+    useAudioFallback,
+    activeTrack.id,
+    syncPlaybackNow,
+  ]);
 
   const togglePlay = useCallback(() => {
     setHasInteracted(true);
@@ -211,12 +238,37 @@ export function useAppThemeMusic({
     });
   }, []);
 
+  const selectTrack = useCallback((trackId: string) => {
+    const resolved = getAppThemeTrackById(trackId);
+    setHasInteracted(true);
+    setActiveTrackId(resolved.id);
+    writeStoredAppThemeTrackId(resolved.id);
+    ytReadyRef.current = false;
+    setUseAudioFallback(false);
+    setIsPlaying(false);
+    if (!enabledRef.current) {
+      setEnabled(true);
+      writeStoredAppThemeEnabled(true);
+    }
+    if (isMutedRef.current) {
+      setIsMuted(false);
+      writeStoredAppThemeMuted(false);
+    }
+  }, []);
+
+  const cycleTrack = useCallback(() => {
+    const currentIndex = APP_THEME_TRACKS.findIndex((t) => t.id === activeTrack.id);
+    const nextTrack =
+      APP_THEME_TRACKS[(currentIndex + 1) % APP_THEME_TRACKS.length] ?? APP_THEME_TRACKS[0];
+    selectTrack(nextTrack.id);
+  }, [activeTrack.id, selectTrack]);
+
   const originParam =
     typeof window !== 'undefined' && window.location?.origin
       ? `&origin=${encodeURIComponent(window.location.origin)}`
       : '';
 
-  const embedUrl = `https://www.youtube.com/embed/${APP_THEME_TRACK.youtubeVideoId}?autoplay=1&playsinline=1&rel=0&modestbranding=1&enablejsapi=1&loop=1&playlist=${APP_THEME_TRACK.youtubeVideoId}${originParam}`;
+  const embedUrl = `https://www.youtube.com/embed/${activeTrack.youtubeVideoId}?autoplay=1&playsinline=1&rel=0&modestbranding=1&enablejsapi=1&loop=1&playlist=${activeTrack.youtubeVideoId}${originParam}`;
 
   const renderPlayer = useCallback(() => {
     if (!hasInteracted) return null;
@@ -224,8 +276,9 @@ export function useAppThemeMusic({
     if (useAudioFallback) {
       return (
         <audio
+          key={`audio-${activeTrack.id}`}
           ref={audioRef}
-          src={APP_THEME_TRACK.deezerStreamUrl}
+          src={activeTrack.deezerStreamUrl}
           loop
           preload="auto"
           muted={isMuted}
@@ -243,8 +296,9 @@ export function useAppThemeMusic({
         className="fixed bottom-0 right-0 w-[200px] h-[120px] pointer-events-none opacity-[0.001] overflow-hidden -z-10"
       >
         <iframe
+          key={`yt-${activeTrack.id}`}
           ref={iframeRef}
-          title={`Thème musical de Lisière : ${APP_THEME_TRACK.artist} — ${APP_THEME_TRACK.title}`}
+          title={`Thème musical de Lisière : ${activeTrack.artist} — ${activeTrack.title}`}
           src={embedUrl}
           tabIndex={-1}
           width="200"
@@ -273,7 +327,7 @@ export function useAppThemeMusic({
         />
       </div>
     );
-  }, [embedUrl, hasInteracted, isMuted, sendYouTubeCommand, useAudioFallback]);
+  }, [activeTrack.deezerStreamUrl, activeTrack.id, activeTrack.artist, activeTrack.title, embedUrl, hasInteracted, isMuted, sendYouTubeCommand, useAudioFallback]);
 
   return {
     enabled,
@@ -281,8 +335,12 @@ export function useAppThemeMusic({
     isMuted,
     pausedByReader,
     hasInteracted,
+    activeTrack,
+    tracks: APP_THEME_TRACKS,
     togglePlay,
     toggleMute,
+    selectTrack,
+    cycleTrack,
     renderPlayer,
   };
 }
@@ -293,46 +351,63 @@ export function AppThemeHeaderButton({
   controller: AppThemeMusicController;
 }) {
   const activePlaying = controller.isPlaying && !controller.isMuted;
+  const { activeTrack, tracks, cycleTrack } = controller;
+  const nextTrack =
+    tracks[(tracks.findIndex((t) => t.id === activeTrack.id) + 1) % tracks.length];
 
   return (
-    <button
-      type="button"
-      onClick={controller.togglePlay}
-      aria-pressed={controller.enabled}
-      aria-label={
-        activePlaying
-          ? `Mettre en pause le thème musical : ${APP_THEME_TRACK.artist} — ${APP_THEME_TRACK.title}`
-          : `Écouter le thème musical : ${APP_THEME_TRACK.artist} — ${APP_THEME_TRACK.title}`
-      }
-      title={`Thème de Lisière · ${APP_THEME_TRACK.artist} — ${APP_THEME_TRACK.title}`}
-      className={`min-h-[36px] min-w-[36px] px-2.5 sm:px-3 py-1 rounded-full transition-colors whitespace-nowrap shrink-0 inline-flex items-center justify-center gap-1.5 text-xs font-medium ${
-        activePlaying
-          ? 'bg-stone-900/[0.08] dark:bg-white/[0.12] text-stone-950 dark:text-white'
-          : 'text-stone-600 dark:text-slate-300 hover:text-stone-950 dark:hover:text-white hover:bg-stone-900/[0.05] dark:hover:bg-white/[0.07]'
-      }`}
-    >
-      {activePlaying ? (
-        <Disc3 className="w-4 h-4 lisiere-disc-spin shrink-0" />
-      ) : (
-        <Music2 className="w-4 h-4 shrink-0" />
-      )}
-      <span className="hidden md:inline max-w-[128px] truncate">
-        {activePlaying ? APP_THEME_TRACK.title : 'Thème sonore'}
-      </span>
-      {activePlaying && (
-        <span aria-hidden="true" className="inline-flex items-end gap-[2px] h-3 shrink-0">
-          <span className="w-[2px] h-2 rounded-full bg-current lisiere-eq-bar" />
-          <span
-            className="w-[2px] h-3 rounded-full bg-current lisiere-eq-bar"
-            style={{ animationDelay: '180ms' }}
-          />
-          <span
-            className="w-[2px] h-2 rounded-full bg-current lisiere-eq-bar"
-            style={{ animationDelay: '360ms' }}
-          />
+    <div className="inline-flex items-center gap-0.5 shrink-0">
+      <button
+        type="button"
+        onClick={controller.togglePlay}
+        aria-pressed={controller.enabled}
+        aria-label={
+          activePlaying
+            ? `Mettre en pause le thème musical : ${activeTrack.artist} — ${activeTrack.title}`
+            : `Écouter le thème musical : ${activeTrack.artist} — ${activeTrack.title}`
+        }
+        title={`Thème de Lisière · ${activeTrack.artist} — ${activeTrack.title}`}
+        className={`min-h-[36px] min-w-[36px] px-2.5 sm:px-3 py-1 rounded-full transition-colors whitespace-nowrap shrink-0 inline-flex items-center justify-center gap-1.5 text-xs font-medium ${
+          activePlaying
+            ? 'bg-stone-900/[0.08] dark:bg-white/[0.12] text-stone-950 dark:text-white'
+            : 'text-stone-600 dark:text-slate-300 hover:text-stone-950 dark:hover:text-white hover:bg-stone-900/[0.05] dark:hover:bg-white/[0.07]'
+        }`}
+      >
+        {activePlaying ? (
+          <Disc3 className="w-4 h-4 lisiere-disc-spin shrink-0" />
+        ) : (
+          <Music2 className="w-4 h-4 shrink-0" />
+        )}
+        <span className="hidden md:inline max-w-[132px] truncate">
+          {activePlaying ? activeTrack.title : `Thème · ${activeTrack.title}`}
         </span>
+        {activePlaying && (
+          <span aria-hidden="true" className="inline-flex items-end gap-[2px] h-3 shrink-0">
+            <span className="w-[2px] h-2 rounded-full bg-current lisiere-eq-bar" />
+            <span
+              className="w-[2px] h-3 rounded-full bg-current lisiere-eq-bar"
+              style={{ animationDelay: '180ms' }}
+            />
+            <span
+              className="w-[2px] h-2 rounded-full bg-current lisiere-eq-bar"
+              style={{ animationDelay: '360ms' }}
+            />
+          </span>
+        )}
+      </button>
+
+      {tracks.length > 1 && nextTrack && (
+        <button
+          type="button"
+          onClick={cycleTrack}
+          aria-label={`Changer de thème musical (suivant : ${nextTrack.artist} — ${nextTrack.title})`}
+          title={`Passer à : ${nextTrack.artist} — ${nextTrack.title}`}
+          className="min-h-[34px] min-w-[32px] rounded-full text-stone-500 dark:text-slate-400 hover:text-stone-950 dark:hover:text-white hover:bg-stone-900/[0.05] dark:hover:bg-white/[0.07] inline-flex items-center justify-center transition-colors shrink-0"
+        >
+          <SkipForward className="w-3.5 h-3.5" />
+        </button>
       )}
-    </button>
+    </div>
   );
 }
 
@@ -344,17 +419,18 @@ export function AppThemeSidebarControl({
   compact?: boolean;
 }) {
   const activePlaying = controller.isPlaying && !controller.isMuted;
+  const { activeTrack, tracks, selectTrack } = controller;
 
   if (compact) {
     return (
       <button
         type="button"
         onClick={controller.togglePlay}
-        title={`Thème : ${APP_THEME_TRACK.artist} — ${APP_THEME_TRACK.title}`}
+        title={`Thème : ${activeTrack.artist} — ${activeTrack.title}`}
         aria-label={
           activePlaying
-            ? 'Mettre en pause le thème musical'
-            : 'Écouter le thème musical'
+            ? `Mettre en pause le thème musical (${activeTrack.title})`
+            : `Écouter le thème musical (${activeTrack.title})`
         }
         className={`w-full min-h-[36px] inline-flex items-center justify-center rounded-xl transition-colors ${
           activePlaying
@@ -372,7 +448,7 @@ export function AppThemeSidebarControl({
   }
 
   return (
-    <div className="rounded-xl border border-stone-200/70 dark:border-white/[0.07] bg-white/80 dark:bg-white/[0.03] px-2.5 py-2 space-y-1.5">
+    <div className="rounded-xl border border-stone-200/70 dark:border-white/[0.07] bg-white/80 dark:bg-white/[0.03] px-2.5 py-2 space-y-2">
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
           <div
@@ -391,10 +467,10 @@ export function AppThemeSidebarControl({
           </div>
           <div className="min-w-0">
             <p className="text-[11px] font-semibold text-stone-900 dark:text-slate-100 truncate">
-              {APP_THEME_TRACK.title}
+              {activeTrack.title}
             </p>
             <p className="text-[10px] text-stone-500 dark:text-slate-400 truncate">
-              {APP_THEME_TRACK.artist}
+              {activeTrack.artist}
               {controller.pausedByReader ? ' · Pause lecture' : ''}
             </p>
           </div>
@@ -429,6 +505,41 @@ export function AppThemeSidebarControl({
           </button>
         </div>
       </div>
+
+      {tracks.length > 1 && (
+        <div
+          role="group"
+          aria-label="Choisir le thème musical"
+          className="max-h-32 overflow-y-auto space-y-1 pt-1.5 pr-0.5 border-t border-stone-200/60 dark:border-white/[0.06]"
+        >
+          {tracks.map((track) => {
+            const selected = track.id === activeTrack.id;
+            return (
+              <button
+                key={track.id}
+                type="button"
+                aria-pressed={selected}
+                onClick={() => selectTrack(track.id)}
+                title={`${track.title} — ${track.artist}`}
+                className={`w-full min-h-[26px] px-2 py-0.5 rounded-lg text-[10px] font-medium transition-colors flex items-center justify-between gap-2 text-left ${
+                  selected
+                    ? 'bg-stone-900 text-white dark:bg-white dark:text-stone-950'
+                    : 'text-stone-600 dark:text-slate-400 hover:text-stone-950 dark:hover:text-white hover:bg-stone-900/[0.05] dark:hover:bg-white/[0.06]'
+                }`}
+              >
+                <span className="truncate">{track.title}</span>
+                <span
+                  className={`text-[9px] truncate shrink-0 max-w-[78px] ${
+                    selected ? 'opacity-80' : 'text-stone-400 dark:text-slate-500'
+                  }`}
+                >
+                  {track.artist}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }

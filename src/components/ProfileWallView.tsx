@@ -26,10 +26,12 @@ import {
   Settings,
   Share2,
   ShieldCheck,
+  SlidersHorizontal,
   Star,
   Trash2,
   User as UserIcon,
   UserCheck,
+  Users,
   X,
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
@@ -69,6 +71,7 @@ import {
   FIELD_LIMITS,
   MemberBadgeId,
   PublicProfile,
+  RepostVisibility,
   Story,
   StoryRepost,
   UserRelationship,
@@ -95,6 +98,7 @@ import type { ReportDraft } from './ReportModal';
 import { RoleBadgesRow } from './RoleBadge';
 import { AppModal } from './AppModal';
 import { StoryFormatKicker } from './StoryFormatKicker';
+import { TaggedMembersRow } from './TaggedMembersRow';
 import { WallPhotoAlbum } from './WallPhotoAlbum';
 
 interface ProfileWallViewProps {
@@ -109,6 +113,10 @@ interface ProfileWallViewProps {
   onReadStory: (story: Story) => void;
   onOpenStoryById?: (storyId: string) => void;
   onShareStory?: (story: Story) => void;
+  onEditRepost?: (repost: StoryRepost) => void;
+  onOpenMemberWall?: (userId: string) => void;
+  unreadAnnouncementsCount?: number;
+  unreadFeedbackCount?: number;
   onOpenExchange: (exchangeId: string) => void;
   onOpenReport?: (draft: ReportDraft) => void;
   embedded?: boolean;
@@ -180,6 +188,10 @@ export function ProfileWallView({
   onReadStory,
   onOpenStoryById,
   onShareStory,
+  onEditRepost,
+  onOpenMemberWall,
+  unreadAnnouncementsCount = 0,
+  unreadFeedbackCount = 0,
   onOpenExchange,
   onOpenReport,
   embedded = false,
@@ -188,6 +200,7 @@ export function ProfileWallView({
   const [memberProfile, setMemberProfile] = useState<PublicProfile | null>(null);
   const [wallItems, setWallItems] = useState<WallItem[]>([]);
   const [reposts, setReposts] = useState<StoryRepost[]>([]);
+  const [repostFilter, setRepostFilter] = useState<'all' | RepostVisibility>('all');
   const [repostBusyId, setRepostBusyId] = useState<string | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [profileSection, setProfileSection] = useState<'wall' | 'stories' | 'reposts'>('wall');
@@ -271,6 +284,7 @@ export function ProfileWallView({
     setActiveTrackId(null);
     setProfileSection('wall');
     setStoryFormatFilter('all');
+    setRepostFilter('all');
     setShowDmBox(false);
     setDmText('');
     setDmError(null);
@@ -946,10 +960,20 @@ export function ProfileWallView({
             type="button"
             onClick={onEditProfile}
             aria-label="Paramètres"
-            title="Paramètres & accomplissements"
+            title={
+              unreadAnnouncementsCount + unreadFeedbackCount > 0
+                ? 'Paramètres · Nouveautés ou retours à consulter'
+                : 'Paramètres & accomplissements'
+            }
             className="absolute top-4 right-4 sm:top-6 sm:right-6 w-10 h-10 rounded-lg border border-stone-200 dark:border-stone-700 bg-[#FBF9F5] dark:bg-stone-900 text-stone-700 dark:text-stone-200 hover:border-[#1B365D] hover:text-[#1B365D] dark:hover:border-sky-400 dark:hover:text-sky-300 flex items-center justify-center transition-colors shadow-xs"
           >
             <Settings className="w-4 h-4" />
+            {unreadAnnouncementsCount + unreadFeedbackCount > 0 && (
+              <span
+                aria-hidden="true"
+                className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-[#1B365D] dark:bg-sky-400 ring-2 ring-white dark:ring-[#1A1815]"
+              />
+            )}
           </button>
         )}
 
@@ -2021,6 +2045,12 @@ export function ProfileWallView({
                           ) : (
                             <p className="text-sm text-stone-600 dark:text-stone-400 leading-relaxed">{story.excerpt}</p>
                           )}
+                          <TaggedMembersRow
+                            story={story}
+                            onOpenMemberWall={onOpenMemberWall}
+                            className="pt-1.5"
+                            compact
+                          />
                         </>
                       )}
                     </div>
@@ -2134,8 +2164,15 @@ export function ProfileWallView({
         </section>
       )}
 
-      {/* Member's Reposted Stories (respects public / private profile visibility) */}
-      {profileSection === 'reposts' && (
+      {/* Member's Reposted Stories (respects 4-tier repost box visibility) */}
+      {profileSection === 'reposts' && (() => {
+        const filteredProfileReposts = isOwner
+          ? reposts.filter((r) =>
+              repostFilter === 'all' ? true : (r.visibility ?? 'public') === repostFilter
+            )
+          : reposts;
+
+        return (
         <section
           aria-label="Histoires repartagées"
           className="space-y-5"
@@ -2148,27 +2185,81 @@ export function ProfileWallView({
               </h2>
               <p className="text-xs text-stone-500 dark:text-stone-400 mt-1">
                 {isOwner
-                  ? 'Vos repartages publics apparaissent sur votre mur ; vos repartages privés restent visibles uniquement pour vous.'
-                  : `Récits partagés publiquement par ${memberProfile.displayName} sur son mur.`}
+                  ? 'Choisissez pour chaque repartage s’il est public, réservé à vos contacts, limité à certains membres ou privé.'
+                  : `Récits repartagés par ${memberProfile.displayName} auxquels vous avez accès.`}
               </p>
             </div>
             <span className="text-xs text-stone-500 dark:text-stone-400 tabular-nums">
-              {reposts.length} histoire{reposts.length > 1 ? 's' : ''}
+              {filteredProfileReposts.length} histoire{filteredProfileReposts.length > 1 ? 's' : ''}
             </span>
           </div>
+
+          {isOwner && reposts.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1.5">
+              {(
+                [
+                  { id: 'all', label: `Tous (${reposts.length})` },
+                  {
+                    id: 'public',
+                    label: `Publics (${reposts.filter((r) => (r.visibility ?? 'public') === 'public').length})`,
+                  },
+                  {
+                    id: 'contacts',
+                    label: `Contacts (${reposts.filter((r) => r.visibility === 'contacts').length})`,
+                  },
+                  {
+                    id: 'custom',
+                    label: `Sélection (${reposts.filter((r) => r.visibility === 'custom').length})`,
+                  },
+                  {
+                    id: 'private',
+                    label: `Privés (${reposts.filter((r) => r.visibility === 'private').length})`,
+                  },
+                ] as const
+              ).map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => setRepostFilter(opt.id)}
+                  className={`min-h-[32px] px-3 py-1 text-xs font-medium rounded-md border transition-colors whitespace-nowrap ${
+                    repostFilter === opt.id
+                      ? 'bg-[#1B365D] dark:bg-sky-700 text-white border-[#1B365D] dark:border-sky-600'
+                      : 'bg-white dark:bg-stone-900 text-stone-700 dark:text-stone-300 border-stone-200 dark:border-stone-700 hover:border-stone-400'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          )}
 
           {reposts.length === 0 ? (
             <div className="bg-white dark:bg-[#1A1815] border border-stone-200 dark:border-stone-800 rounded-lg p-8 text-center text-sm text-stone-600 dark:text-stone-400">
               {isOwner
                 ? 'Vous n’avez pas encore repartagé d’histoire.'
-                : `${memberProfile.displayName} n’a pas encore repartagé d’histoire publiquement.`}
+                : `${memberProfile.displayName} n’a pas encore repartagé d’histoire visible ici.`}
+            </div>
+          ) : filteredProfileReposts.length === 0 ? (
+            <div className="bg-white dark:bg-[#1A1815] border border-stone-200 dark:border-stone-800 rounded-lg p-8 text-center space-y-3">
+              <p className="text-sm text-stone-600 dark:text-stone-400">
+                Aucun repartage dans cette catégorie.
+              </p>
+              <button
+                type="button"
+                onClick={() => setRepostFilter('all')}
+                className="min-h-[34px] px-3.5 py-1 text-xs font-medium text-stone-800 dark:text-stone-200 border border-stone-300 dark:border-stone-700 rounded-md hover:border-stone-500"
+              >
+                Tout afficher
+              </button>
             </div>
           ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-            {reposts.map((repost) => {
+            {filteredProfileReposts.map((repost) => {
               const salonInfo = THEME_MAP[repost.storyTheme];
-              const isPrivate = repost.visibility === 'private';
+              const vis: RepostVisibility = repost.visibility ?? 'public';
+              const isPrivate = vis === 'private';
               const isBusy = repostBusyId === repost.storyId;
+              const customCount = repost.allowedViewerIds?.length ?? 0;
 
               return (
                 <article
@@ -2206,13 +2297,25 @@ export function ProfileWallView({
                           className={`inline-flex items-center gap-1 px-2 py-0.5 rounded border text-[11px] font-medium ${
                             isPrivate
                               ? 'border-stone-300 dark:border-stone-700 bg-stone-100 dark:bg-stone-800 text-stone-700 dark:text-stone-300'
-                              : 'border-[#CBD6E6] dark:border-stone-700 bg-[#F3F6FA] dark:bg-stone-800 text-[#1B365D] dark:text-sky-300'
+                              : vis === 'contacts' || vis === 'custom'
+                                ? 'border-amber-200 dark:border-sky-800/70 bg-amber-50/70 dark:bg-sky-950/35 text-amber-900 dark:text-sky-200'
+                                : 'border-[#CBD6E6] dark:border-stone-700 bg-[#F3F6FA] dark:bg-stone-800 text-[#1B365D] dark:text-sky-300'
                           }`}
                         >
-                          {isPrivate ? (
+                          {vis === 'private' ? (
                             <>
                               <Lock className="w-3 h-3" />
                               <span>Privé</span>
+                            </>
+                          ) : vis === 'contacts' ? (
+                            <>
+                              <Users className="w-3 h-3" />
+                              <span>Contacts</span>
+                            </>
+                          ) : vis === 'custom' ? (
+                            <>
+                              <Users className="w-3 h-3" />
+                              <span>Sélection ({customCount})</span>
                             </>
                           ) : (
                             <>
@@ -2242,24 +2345,36 @@ export function ProfileWallView({
                     <div className="flex items-center gap-2">
                       {isOwner && (
                         <>
-                          <button
-                            type="button"
-                            disabled={isBusy}
-                            onClick={() => void handleToggleRepostVisibility(repost)}
-                            className="min-h-[32px] px-2.5 py-1 text-[11px] font-medium text-stone-700 dark:text-stone-200 bg-[#FBF9F5] dark:bg-stone-900 border border-stone-200 dark:border-stone-700 rounded hover:border-stone-400 inline-flex items-center gap-1 whitespace-nowrap"
-                          >
-                            {isPrivate ? (
-                              <>
-                                <Eye className="w-3 h-3" />
-                                <span>Rendre public</span>
-                              </>
-                            ) : (
-                              <>
-                                <EyeOff className="w-3 h-3" />
-                                <span>Passer en privé</span>
-                              </>
-                            )}
-                          </button>
+                          {onEditRepost ? (
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() => onEditRepost(repost)}
+                              className="min-h-[32px] px-2.5 py-1 text-[11px] font-medium text-[#1B365D] dark:text-sky-300 bg-[#F3F6FA] dark:bg-stone-900 border border-[#CBD6E6] dark:border-stone-700 rounded hover:border-[#1B365D] inline-flex items-center gap-1 whitespace-nowrap"
+                            >
+                              <SlidersHorizontal className="w-3 h-3" />
+                              <span>Modifier l’audience</span>
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() => void handleToggleRepostVisibility(repost)}
+                              className="min-h-[32px] px-2.5 py-1 text-[11px] font-medium text-stone-700 dark:text-stone-200 bg-[#FBF9F5] dark:bg-stone-900 border border-stone-200 dark:border-stone-700 rounded hover:border-stone-400 inline-flex items-center gap-1 whitespace-nowrap"
+                            >
+                              {isPrivate ? (
+                                <>
+                                  <Eye className="w-3 h-3" />
+                                  <span>Rendre public</span>
+                                </>
+                              ) : (
+                                <>
+                                  <EyeOff className="w-3 h-3" />
+                                  <span>Passer en privé</span>
+                                </>
+                              )}
+                            </button>
+                          )}
                           <button
                             type="button"
                             disabled={isBusy}
@@ -2295,7 +2410,8 @@ export function ProfileWallView({
           </div>
           )}
         </section>
-      )}
+        );
+      })()}
 
       {/* Owner-Only Personal Space: Derniers lus (local device history, never visible to visitors) */}
       {isOwner && user && (

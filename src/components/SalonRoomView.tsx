@@ -62,6 +62,7 @@ import { SalonEmblem } from './SalonEmblem';
 import { SalonThreadsPanel } from './SalonThreadsPanel';
 import { StoryFilterBar } from './StoryFilterBar';
 import { StoryFormatKicker } from './StoryFormatKicker';
+import { TaggedMembersRow } from './TaggedMembersRow';
 
 interface SalonRoomViewProps {
   salonId: StoryThemeId;
@@ -843,6 +844,12 @@ export function SalonRoomView({
                           )}
                         </>
                       )}
+                      <TaggedMembersRow
+                        story={leadStory}
+                        onOpenMemberWall={onOpenMemberWall}
+                        className="pt-1"
+                        compact
+                      />
                     </div>
 
                     <div className="lg:col-span-4 lg:border-l lg:border-stone-200 dark:lg:border-stone-800 lg:pl-7 flex flex-col justify-between h-full space-y-5">
@@ -1044,6 +1051,12 @@ export function SalonRoomView({
                               )}
                             </>
                           )}
+                          <TaggedMembersRow
+                            story={story}
+                            onOpenMemberWall={onOpenMemberWall}
+                            className="pt-1"
+                            compact
+                          />
                         </div>
 
                         <div className="pt-3.5 border-t border-stone-200/60 dark:border-white/[0.06] flex flex-wrap items-center justify-between gap-2">
