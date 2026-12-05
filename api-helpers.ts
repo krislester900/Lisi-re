@@ -398,7 +398,7 @@ export interface ContentGuardVerdict {
   model: string;
 }
 
-function buildInteractiveFallbackVerdict(
+function buildLocalGuardFallbackVerdict(
   declaredMinAge: number,
   declaredMature: boolean
 ): ContentGuardVerdict {
@@ -451,14 +451,7 @@ export async function guardContentWithGemini(params: {
 
   const cleanKey = (params.apiKey || '').trim();
   if (!cleanKey || cleanKey === 'MY_GEMINI_API_KEY') {
-    if (isInteractiveShort) {
-      return buildInteractiveFallbackVerdict(declaredMinAge, declaredMature);
-    }
-    const err = new Error(
-      'Le bot de régulation IA (GEMINI_API_KEY) n’est pas configuré sur le serveur.'
-    ) as Error & { statusCode?: number };
-    err.statusCode = 503;
-    throw err;
+    return buildLocalGuardFallbackVerdict(declaredMinAge, declaredMature);
   }
 
   const ai = new GoogleGenAI({
@@ -556,30 +549,21 @@ export async function guardContentWithGemini(params: {
 
     const response = await Promise.race([generatePromise, timeoutPromise]);
     rawText = response.text?.trim() || '';
-  } catch (err) {
-    if (isInteractiveShort) {
-      return buildInteractiveFallbackVerdict(declaredMinAge, declaredMature);
-    }
-    throw err;
+  } catch {
+    return buildLocalGuardFallbackVerdict(declaredMinAge, declaredMature);
   } finally {
     if (timeoutId !== undefined) clearTimeout(timeoutId);
   }
 
   if (!rawText) {
-    if (isInteractiveShort) {
-      return buildInteractiveFallbackVerdict(declaredMinAge, declaredMature);
-    }
-    throw new Error('Réponse vide du bot de régulation IA.');
+    return buildLocalGuardFallbackVerdict(declaredMinAge, declaredMature);
   }
 
   let parsed: Record<string, unknown>;
   try {
     parsed = JSON.parse(rawText) as Record<string, unknown>;
   } catch {
-    if (isInteractiveShort) {
-      return buildInteractiveFallbackVerdict(declaredMinAge, declaredMature);
-    }
-    throw new Error('Impossible de lire le verdict du bot de régulation IA.');
+    return buildLocalGuardFallbackVerdict(declaredMinAge, declaredMature);
   }
 
   const allowed = Boolean(parsed.allowed);

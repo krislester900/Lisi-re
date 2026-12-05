@@ -4013,7 +4013,7 @@ export async function runAutomatedContentBotGuard(params: {
 }): Promise<ContentGuardVerdict> {
   const currentUser = auth.currentUser;
   if (!currentUser) {
-    throw new Error('Connexion requise pour la vérification automatique avant publication.');
+    throw new Error('Connexion requise pour publier.');
   }
 
   const isInteractiveShort =
@@ -4030,7 +4030,16 @@ export async function runAutomatedContentBotGuard(params: {
     model: 'local-hygiene',
   });
 
-  const idToken = await currentUser.getIdToken();
+  let idToken = '';
+  try {
+    idToken = await currentUser.getIdToken();
+  } catch {
+    return buildFallbackVerdict();
+  }
+  if (!idToken) {
+    return buildFallbackVerdict();
+  }
+
   let resp: Response;
   try {
     resp = await fetch('/api/moderation/guard', {
@@ -4046,41 +4055,38 @@ export async function runAutomatedContentBotGuard(params: {
         declaredMinAge: params.declaredMinAge ?? 0,
         isMature: Boolean(params.isMature),
       }),
-      signal: AbortSignal.timeout(isInteractiveShort ? 7000 : 15000),
+      signal: AbortSignal.timeout(isInteractiveShort ? 6000 : 12000),
     });
-  } catch (err) {
-    if (isInteractiveShort) {
-      return buildFallbackVerdict();
-    }
-    throw err;
+  } catch {
+    // Le bot ou le réseau est indisponible : on ne bloque pas la publication,
+    // la charte locale (checkLocalContentHygiene) a déjà filtré le texte.
+    return buildFallbackVerdict();
   }
 
   const contentType = resp.headers.get('content-type') || '';
-  const rawText = await resp.text();
+  const rawText = await resp.text().catch(() => '');
   if (!contentType.includes('application/json') && rawText.trimStart().startsWith('<')) {
-    if (isInteractiveShort) {
-      return buildFallbackVerdict();
-    }
-    throw new Error(
-      'Le bot de régulation (/api/moderation/guard) n’est pas disponible sur cet hébergement statique.'
-    );
+    return buildFallbackVerdict();
   }
 
   let parsed: { verdict?: ContentGuardVerdict; error?: string } = {};
   try {
     parsed = JSON.parse(rawText) as { verdict?: ContentGuardVerdict; error?: string };
   } catch {
-    if (isInteractiveShort) {
-      return buildFallbackVerdict();
-    }
-    throw new Error('Réponse invalide reçue du bot de régulation.');
+    return buildFallbackVerdict();
   }
 
   if (!resp.ok || !parsed.verdict) {
-    if (isInteractiveShort && resp.status >= 500) {
-      return buildFallbackVerdict();
+    if (resp.status === 403 && !currentUser.emailVerified) {
+      throw new Error(
+        parsed.error || 'Veuillez vérifier votre adresse e-mail avant de publier.'
+      );
     }
-    throw new Error(parsed.error || 'Vérification par le bot de régulation indisponible.');
+    if (resp.status === 400 && parsed.error) {
+      throw new Error(parsed.error);
+    }
+    // Bot indisponible (404/405/429/5xx/verdict absent) : bascule transparente sans bloquer.
+    return buildFallbackVerdict();
   }
 
   const raw = parsed.verdict;
