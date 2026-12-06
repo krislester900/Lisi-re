@@ -45,6 +45,7 @@ import {
 import { AnnouncementsSettingsSection } from './AnnouncementsSettingsSection';
 import { FeedbackReportsSettingsSection } from './FeedbackReportsSettingsSection';
 import { MusicCatalogPicker } from './MusicCatalogPicker';
+import { NotificationPermissionCard } from './NotificationPermissionCard';
 import { EngagementBadgeChip, ProfileBadgeChip } from './RoleBadge';
 
 export type ProfileSettingsTab = 'profile' | 'achievements' | 'announcements' | 'feedback';
@@ -532,6 +533,8 @@ export function ProfileSettingsPanel({
               </button>
             </div>
           )}
+
+          <NotificationPermissionCard variant="full" context="general" />
         {/* Profile Photo Uploader */}
         <div className="p-4 bg-[#FBF9F5] dark:bg-stone-900 border border-stone-200 dark:border-stone-800 rounded-md flex flex-col sm:flex-row sm:items-center gap-4">
           {safeAvatarUrl && !avatarPreviewFailed ? (

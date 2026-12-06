@@ -41,7 +41,13 @@ import {
   Story,
   UserRelationship,
 } from '../types/story';
+import {
+  dismissPasserellesNotifPrompt,
+  readPasserellesNotifPromptDismissed,
+  useLisiereNotifications,
+} from '../lib/notificationsService';
 import type { ReportDraft } from './ReportModal';
+import { NotificationPermissionCard } from './NotificationPermissionCard';
 import { SharedStoryPreviewCard } from './SharedStoryPreviewCard';
 
 interface ExchangesViewProps {
@@ -149,6 +155,11 @@ export function ExchangesView({
   const [firstMessage, setFirstMessage] = useState('');
   const [creatingChat, setCreatingChat] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
+  const [notifPromptDismissed, setNotifPromptDismissed] = useState<boolean>(() =>
+    readPasserellesNotifPromptDismissed()
+  );
+  const { isActive: notificationsActive, supported: notificationsSupported } =
+    useLisiereNotifications(user?.uid);
 
   const endRef = useRef<HTMLDivElement | null>(null);
   const threadContainerRef = useRef<HTMLDivElement | null>(null);
@@ -567,6 +578,17 @@ export function ExchangesView({
           </button>
         </div>
       </div>
+
+      {notificationsSupported && !notificationsActive && !notifPromptDismissed && (
+        <NotificationPermissionCard
+          variant="compact"
+          context="messages"
+          onDismiss={() => {
+            dismissPasserellesNotifPrompt();
+            setNotifPromptDismissed(true);
+          }}
+        />
+      )}
 
       {/* Collapsible New Direct Private Chat Panel */}
       {showNewChat && (

@@ -54,6 +54,8 @@ export function useAppThemeMusic({
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const ytReadyRef = useRef(false);
+  const cycleTrackRef = useRef<() => void>(() => {});
+  const errorAdvanceCountRef = useRef(0);
 
   const enabledRef = useRef(enabled);
   enabledRef.current = enabled;
@@ -86,7 +88,10 @@ export function useAppThemeMusic({
         el.volume = 0.45;
         if (shouldPlay) {
           void el.play().then(
-            () => setIsPlaying(true),
+            () => {
+              errorAdvanceCountRef.current = 0;
+              setIsPlaying(true);
+            },
             () => setIsPlaying(false)
           );
         } else {
@@ -109,21 +114,28 @@ export function useAppThemeMusic({
     [sendYouTubeCommand]
   );
 
-  // Unlock autoplay smoothly on the user's first pointer or key interaction
+  // Unlock autoplay immediately inside the user's first pointer, touch, click, or key gesture
   useEffect(() => {
     if (hasInteracted) return;
     const unlock = () => {
       setHasInteracted(true);
+      if (enabledRef.current && !pausedByReaderRef.current) {
+        syncPlaybackNow(true, isMutedRef.current);
+      }
     };
     window.addEventListener('pointerdown', unlock, { passive: true, capture: true });
+    window.addEventListener('touchstart', unlock, { passive: true, capture: true });
+    window.addEventListener('click', unlock, { passive: true, capture: true });
     window.addEventListener('keydown', unlock, { passive: true, capture: true });
     return () => {
       window.removeEventListener('pointerdown', unlock, { capture: true });
+      window.removeEventListener('touchstart', unlock, { capture: true });
+      window.removeEventListener('click', unlock, { capture: true });
       window.removeEventListener('keydown', unlock, { capture: true });
     };
-  }, [hasInteracted]);
+  }, [hasInteracted, syncPlaybackNow]);
 
-  // Listen to YouTube player state & errors
+  // Listen to YouTube player state & errors, advancing playlist automatically when a track ends
   useEffect(() => {
     const onMessage = (event: MessageEvent) => {
       if (
@@ -166,16 +178,16 @@ export function useAppThemeMusic({
             sendYouTubeCommand('pauseVideo');
             setIsPlaying(false);
           } else {
+            errorAdvanceCountRef.current = 0;
             setIsPlaying(true);
           }
         } else if (playerState === 2) {
           setIsPlaying(false);
         } else if (playerState === 0) {
+          setIsPlaying(false);
           if (enabledRef.current && !pausedByReaderRef.current) {
-            sendYouTubeCommand('seekTo', [0, true]);
-            sendYouTubeCommand('playVideo');
-          } else {
-            setIsPlaying(false);
+            errorAdvanceCountRef.current = 0;
+            cycleTrackRef.current();
           }
         }
       } catch {
@@ -187,10 +199,10 @@ export function useAppThemeMusic({
     return () => window.removeEventListener('message', onMessage);
   }, [sendYouTubeCommand, syncPlaybackNow]);
 
-  // Sync play/pause & mute whenever state changes after user interaction
+  // Sync play/pause & mute whenever state changes
   useEffect(() => {
-    if (!hasInteracted) return;
     const shouldPlay = enabled && !pausedByReader;
+    if (!hasInteracted && !shouldPlay) return;
     syncPlaybackNow(shouldPlay, isMuted);
   }, [
     enabled,
@@ -238,23 +250,38 @@ export function useAppThemeMusic({
     });
   }, []);
 
-  const selectTrack = useCallback((trackId: string) => {
-    const resolved = getAppThemeTrackById(trackId);
-    setHasInteracted(true);
-    setActiveTrackId(resolved.id);
-    writeStoredAppThemeTrackId(resolved.id);
-    ytReadyRef.current = false;
-    setUseAudioFallback(false);
-    setIsPlaying(false);
-    if (!enabledRef.current) {
-      setEnabled(true);
-      writeStoredAppThemeEnabled(true);
-    }
-    if (isMutedRef.current) {
-      setIsMuted(false);
-      writeStoredAppThemeMuted(false);
-    }
-  }, []);
+  const selectTrack = useCallback(
+    (trackId: string, options?: { preserveMute?: boolean }) => {
+      const resolved = getAppThemeTrackById(trackId);
+      if (!options?.preserveMute) {
+        errorAdvanceCountRef.current = 0;
+        setHasInteracted(true);
+        if (isMutedRef.current) {
+          setIsMuted(false);
+          writeStoredAppThemeMuted(false);
+        }
+      }
+      setActiveTrackId(resolved.id);
+      writeStoredAppThemeTrackId(resolved.id);
+      ytReadyRef.current = false;
+      setUseAudioFallback(false);
+      setIsPlaying(false);
+      if (!enabledRef.current) {
+        setEnabled(true);
+        writeStoredAppThemeEnabled(true);
+      }
+    },
+    []
+  );
+
+  const advancePlaylistAutomatically = useCallback(() => {
+    const currentIndex = APP_THEME_TRACKS.findIndex((t) => t.id === activeTrack.id);
+    const nextTrack =
+      APP_THEME_TRACKS[(currentIndex + 1) % APP_THEME_TRACKS.length] ?? APP_THEME_TRACKS[0];
+    selectTrack(nextTrack.id, { preserveMute: true });
+  }, [activeTrack.id, selectTrack]);
+
+  cycleTrackRef.current = advancePlaylistAutomatically;
 
   const cycleTrack = useCallback(() => {
     const currentIndex = APP_THEME_TRACKS.findIndex((t) => t.id === activeTrack.id);
@@ -268,10 +295,11 @@ export function useAppThemeMusic({
       ? `&origin=${encodeURIComponent(window.location.origin)}`
       : '';
 
-  const embedUrl = `https://www.youtube.com/embed/${activeTrack.youtubeVideoId}?autoplay=1&playsinline=1&rel=0&modestbranding=1&enablejsapi=1&loop=1&playlist=${activeTrack.youtubeVideoId}${originParam}`;
+  // Single-track loop removed so YouTube fires ENDED (0) and the playlist auto-switches seamlessly
+  const embedUrl = `https://www.youtube.com/embed/${activeTrack.youtubeVideoId}?autoplay=1&playsinline=1&rel=0&modestbranding=1&enablejsapi=1${originParam}`;
 
   const renderPlayer = useCallback(() => {
-    if (!hasInteracted) return null;
+    if (!enabled && !hasInteracted) return null;
 
     if (useAudioFallback) {
       return (
@@ -279,17 +307,36 @@ export function useAppThemeMusic({
           key={`audio-${activeTrack.id}`}
           ref={audioRef}
           src={activeTrack.deezerStreamUrl}
-          loop
           preload="auto"
           muted={isMuted}
-          onPlay={() => setIsPlaying(true)}
+          onPlay={() => {
+            errorAdvanceCountRef.current = 0;
+            setIsPlaying(true);
+          }}
           onPause={() => setIsPlaying(false)}
+          onEnded={() => {
+            setIsPlaying(false);
+            if (enabledRef.current && !pausedByReaderRef.current) {
+              errorAdvanceCountRef.current = 0;
+              cycleTrackRef.current();
+            }
+          }}
+          onError={() => {
+            setIsPlaying(false);
+            if (
+              enabledRef.current &&
+              !pausedByReaderRef.current &&
+              errorAdvanceCountRef.current < APP_THEME_TRACKS.length - 1
+            ) {
+              errorAdvanceCountRef.current += 1;
+              cycleTrackRef.current();
+            }
+          }}
           className="hidden"
         />
       );
     }
 
-    // Mount iframe once user has interacted & wants theme enabled (keep mounted afterwards so resume is instant)
     return (
       <div
         aria-hidden="true"
@@ -316,6 +363,8 @@ export function useAppThemeMusic({
               }
               if (!enabledRef.current || pausedByReaderRef.current) {
                 sendYouTubeCommand('pauseVideo');
+              } else {
+                sendYouTubeCommand('playVideo');
               }
             } catch {
               // Ignore cross-origin frame init errors
@@ -327,7 +376,18 @@ export function useAppThemeMusic({
         />
       </div>
     );
-  }, [activeTrack.deezerStreamUrl, activeTrack.id, activeTrack.artist, activeTrack.title, embedUrl, hasInteracted, isMuted, sendYouTubeCommand, useAudioFallback]);
+  }, [
+    activeTrack.deezerStreamUrl,
+    activeTrack.id,
+    activeTrack.artist,
+    activeTrack.title,
+    embedUrl,
+    enabled,
+    hasInteracted,
+    isMuted,
+    sendYouTubeCommand,
+    useAudioFallback,
+  ]);
 
   return {
     enabled,
@@ -339,7 +399,7 @@ export function useAppThemeMusic({
     tracks: APP_THEME_TRACKS,
     togglePlay,
     toggleMute,
-    selectTrack,
+    selectTrack: (trackId: string) => selectTrack(trackId),
     cycleTrack,
     renderPlayer,
   };
@@ -367,7 +427,7 @@ export function AppThemeHeaderButton({
             : `Écouter le thème musical : ${activeTrack.artist} — ${activeTrack.title}`
         }
         title={`Thème de Lisière · ${activeTrack.artist} — ${activeTrack.title}`}
-        className={`min-h-[36px] min-w-[36px] px-2.5 sm:px-3 py-1 rounded-full transition-colors whitespace-nowrap shrink-0 inline-flex items-center justify-center gap-1.5 text-xs font-medium ${
+        className={`min-h-[34px] min-w-[34px] sm:min-h-[36px] sm:min-w-[36px] px-2 sm:px-3 py-1 rounded-full transition-colors whitespace-nowrap shrink-0 inline-flex items-center justify-center gap-1.5 text-xs font-medium ${
           activePlaying
             ? 'bg-stone-900/[0.08] dark:bg-white/[0.12] text-stone-950 dark:text-white'
             : 'text-stone-600 dark:text-slate-300 hover:text-stone-950 dark:hover:text-white hover:bg-stone-900/[0.05] dark:hover:bg-white/[0.07]'
@@ -382,7 +442,7 @@ export function AppThemeHeaderButton({
           {activePlaying ? activeTrack.title : `Thème · ${activeTrack.title}`}
         </span>
         {activePlaying && (
-          <span aria-hidden="true" className="inline-flex items-end gap-[2px] h-3 shrink-0">
+          <span aria-hidden="true" className="hidden sm:inline-flex items-end gap-[2px] h-3 shrink-0">
             <span className="w-[2px] h-2 rounded-full bg-current lisiere-eq-bar" />
             <span
               className="w-[2px] h-3 rounded-full bg-current lisiere-eq-bar"
@@ -402,7 +462,7 @@ export function AppThemeHeaderButton({
           onClick={cycleTrack}
           aria-label={`Changer de thème musical (suivant : ${nextTrack.artist} — ${nextTrack.title})`}
           title={`Passer à : ${nextTrack.artist} — ${nextTrack.title}`}
-          className="min-h-[34px] min-w-[32px] rounded-full text-stone-500 dark:text-slate-400 hover:text-stone-950 dark:hover:text-white hover:bg-stone-900/[0.05] dark:hover:bg-white/[0.07] inline-flex items-center justify-center transition-colors shrink-0"
+          className="hidden min-[400px]:inline-flex min-h-[32px] min-w-[30px] sm:min-h-[34px] sm:min-w-[32px] rounded-full text-stone-500 dark:text-slate-400 hover:text-stone-950 dark:hover:text-white hover:bg-stone-900/[0.05] dark:hover:bg-white/[0.07] items-center justify-center transition-colors shrink-0"
         >
           <SkipForward className="w-3.5 h-3.5" />
         </button>

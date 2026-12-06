@@ -5,6 +5,8 @@ interface HeroFigureVideoProps {
   src: string;
   introActive?: boolean;
   onError?: () => void;
+  variant?: 'framed' | 'floating';
+  mutePosition?: 'bottom-right' | 'top-right';
 }
 
 const HERO_VIDEO_MUTED_STORAGE_KEY = 'lisiere_hero_video_muted';
@@ -38,6 +40,8 @@ export function HeroFigureVideo({
   src,
   introActive = false,
   onError,
+  variant = 'framed',
+  mutePosition = 'bottom-right',
 }: HeroFigureVideoProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -266,11 +270,19 @@ export function HeroFigureVideo({
     };
   }, [computeIsInViewport, syncPlaybackAndAudio]);
 
+  const isFloating = variant === 'floating';
+  const mutePositionClass =
+    mutePosition === 'top-right' ? 'top-3 right-3' : 'bottom-2.5 right-2.5';
+
   return (
     <div
       ref={containerRef}
       onContextMenu={(e) => e.preventDefault()}
-      className="relative w-full aspect-[702/360] rounded-md border border-stone-200/80 dark:border-stone-700/70 bg-[#F2EFF3] overflow-hidden select-none shadow-[0_18px_42px_-12px_rgba(28,25,23,0.20),0_6px_16px_-6px_rgba(28,25,23,0.10)] dark:shadow-[0_20px_48px_-12px_rgba(0,0,0,0.65)]"
+      className={
+        isFloating
+          ? 'relative w-full aspect-[702/360] rounded-3xl bg-[#F2EFF3] dark:bg-[#0D1017] overflow-hidden select-none shadow-[0_24px_56px_-22px_rgba(28,25,23,0.18)] dark:shadow-[0_26px_64px_-20px_rgba(0,0,0,0.75)]'
+          : 'relative w-full aspect-[702/360] rounded-md border border-stone-200/80 dark:border-stone-700/70 bg-[#F2EFF3] overflow-hidden select-none shadow-[0_18px_42px_-12px_rgba(28,25,23,0.20),0_6px_16px_-6px_rgba(28,25,23,0.10)] dark:shadow-[0_20px_48px_-12px_rgba(0,0,0,0.65)]'
+      }
     >
       <video
         ref={videoRef}
@@ -289,6 +301,19 @@ export function HeroFigureVideo({
         onError={() => onError?.()}
       />
 
+      {isFloating && (
+        <>
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#FAF8F5]/55 via-transparent to-[#FAF8F5]/75 dark:from-[#080A0F]/60 dark:via-transparent dark:to-[#080A0F]/85"
+          />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#FAF8F5]/45 via-transparent to-[#FAF8F5]/45 dark:from-[#080A0F]/55 dark:via-transparent dark:to-[#080A0F]/55"
+          />
+        </>
+      )}
+
       <button
         ref={muteButtonRef}
         type="button"
@@ -306,7 +331,7 @@ export function HeroFigureVideo({
             ? 'Réactiver le son de la vidéo'
             : 'Couper le son de la vidéo'
         }
-        className="absolute bottom-2.5 right-2.5 z-10 inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md bg-stone-950/60 hover:bg-stone-950/80 text-white/95 backdrop-blur-md border border-white/15 shadow-sm transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-white/80"
+        className={`absolute ${mutePositionClass} z-10 inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-stone-950/55 hover:bg-stone-950/75 text-white/95 backdrop-blur-xl border border-white/20 shadow-sm transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-white/80`}
       >
         {effectiveMuted ? (
           <>

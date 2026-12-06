@@ -26,6 +26,7 @@ import { isModerationAdminEmail } from '../lib/moderationLabels';
 import { formatFriendlyFirestoreError } from '../lib/storyService';
 import { formatFrenchDate } from '../lib/themes';
 import { AnnouncementCategory, AppAnnouncement, FIELD_LIMITS } from '../types/story';
+import { NotificationPermissionCard } from './NotificationPermissionCard';
 
 interface AnnouncementsSettingsSectionProps {
   announcements: AppAnnouncement[];
@@ -234,6 +235,8 @@ export function AnnouncementsSettingsSection({
 
   return (
     <div className="space-y-6">
+      <NotificationPermissionCard variant="compact" context="announcements" />
+
       {/* Header banner */}
       <div className="p-4 sm:p-5 bg-[#FBF9F5] dark:bg-stone-900 border border-stone-200 dark:border-stone-800 rounded-lg flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="space-y-1">

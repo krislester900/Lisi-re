@@ -37,7 +37,7 @@ import {
 import { CustomSalonRoomView } from './components/CustomSalonRoomView';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { ExchangesView } from './components/ExchangesView';
-import { HeroFigureVideo } from './components/HeroFigureVideo';
+import { HeroFloatingShowcase, HeroShowcaseActionId } from './components/HeroFloatingShowcase';
 import { JournalSubTab, JournalView } from './components/JournalView';
 import { LaunchIntro } from './components/LaunchIntro';
 import { LisiereLogo } from './components/LisiereLogo';
@@ -56,7 +56,7 @@ import { PrivacyPolicyView } from './components/PrivacyPolicyView';
 import { ProfileSettingsTab } from './components/ProfileSettingsPanel';
 import { ReportDraft, ReportModal } from './components/ReportModal';
 import { RepostModal } from './components/RepostModal';
-import { SalonEmblem } from './components/SalonEmblem';
+import { SalonCarouselShowcase } from './components/SalonCarouselShowcase';
 import { SalonRoomView } from './components/SalonRoomView';
 import { ShareStoryModal } from './components/ShareStoryModal';
 import { StoryComposerModal } from './components/StoryComposerModal';
@@ -84,6 +84,13 @@ import {
 } from './lib/contentRegulation';
 import { db } from './lib/firebase';
 import { isModerationAdminEmail, WARNING_SEVERITY_LABELS } from './lib/moderationLabels';
+import {
+  dispatchBrowserNotification,
+  getBrowserNotificationPermission,
+  readLastNotifiedAnnouncementMs,
+  readNotificationPreferences,
+  writeLastNotifiedAnnouncementMs,
+} from './lib/notificationsService';
 import {
   createDefaultStoryFilterState,
   filterAndSortStories,
@@ -593,6 +600,152 @@ function SalonApp({ introActive }: { introActive: boolean }) {
     }
   }, [publicStories, myStories, readingStory?.storyId]);
 
+  const exchangeSeenMsRef = useRef<Map<string, number>>(new Map());
+  const exchangesHydratedForUserRef = useRef<string | null>(null);
+  const notifiedAnnouncementIdsRef = useRef<Set<string>>(new Set());
+  const announcementsHydratedRef = useRef(false);
+
+  // Real-time browser/PWA notifications for newly arriving private messages
+  useEffect(() => {
+    if (!user) {
+      exchangeSeenMsRef.current.clear();
+      exchangesHydratedForUserRef.current = null;
+      return;
+    }
+
+    const toMs = (ex: Exchange) =>
+      Math.max(
+        ex.updatedAt && typeof ex.updatedAt.toMillis === 'function' ? ex.updatedAt.toMillis() : 0,
+        ex.createdAt && typeof ex.createdAt.toMillis === 'function' ? ex.createdAt.toMillis() : 0
+      );
+
+    if (exchangesHydratedForUserRef.current !== user.uid) {
+      exchangeSeenMsRef.current.clear();
+      for (const ex of exchanges) {
+        exchangeSeenMsRef.current.set(ex.exchangeId, toMs(ex));
+      }
+      exchangesHydratedForUserRef.current = user.uid;
+      return;
+    }
+
+    const hiddenSet = new Set(userRelationships.map((r) => r.targetUserId));
+    const prefs = readNotificationPreferences(user.uid);
+    const canNotify =
+      getBrowserNotificationPermission() === 'granted' &&
+      prefs.enabled &&
+      prefs.messages;
+
+    for (const ex of exchanges) {
+      const nextMs = toMs(ex);
+      const prevMs = exchangeSeenMsRef.current.get(ex.exchangeId) ?? 0;
+      exchangeSeenMsRef.current.set(ex.exchangeId, Math.max(prevMs, nextMs));
+
+      if (nextMs <= prevMs) continue;
+      if (!ex.lastSenderId || ex.lastSenderId === user.uid) continue;
+      if (hiddenSet.has(ex.lastSenderId)) continue;
+
+      const viewingSameThread =
+        typeof document !== 'undefined' &&
+        document.visibilityState === 'visible' &&
+        activeTab === 'passerelles' &&
+        selectedExchangeId === ex.exchangeId;
+
+      if (!canNotify || viewingSameThread) continue;
+
+      const senderName =
+        ex.lastSenderId === ex.initiatorId ? ex.initiatorName : ex.recipientName;
+      const body =
+        ex.lastMessagePreview?.trim() ||
+        (ex.storyTitle && ex.kind !== 'direct'
+          ? `Nouveau message à propos de « ${ex.storyTitle} »`
+          : 'Nouveau message privé dans vos passerelles.');
+
+      void dispatchBrowserNotification({
+        title: `Message de ${senderName || 'un membre'}`,
+        body,
+        tag: `lisiere-msg-${ex.exchangeId}`,
+        url: `/passerelles?exchange=${encodeURIComponent(ex.exchangeId)}`,
+        onNavigate: () => {
+          setSelectedExchangeId(ex.exchangeId);
+          navigateTo('passerelles');
+        },
+      });
+    }
+  }, [exchanges, user, userRelationships, activeTab, selectedExchangeId]);
+
+  // Real-time browser/PWA notifications for new announcements, updates & fixes
+  useEffect(() => {
+    if (appAnnouncements.length === 0) return;
+
+    const prefs = readNotificationPreferences(user?.uid);
+    const canNotify =
+      getBrowserNotificationPermission() === 'granted' &&
+      prefs.enabled &&
+      prefs.announcements;
+
+    const newestMs = appAnnouncements.reduce(
+      (max, item) => Math.max(max, getAnnouncementTimestampMs(item)),
+      0
+    );
+
+    if (!announcementsHydratedRef.current) {
+      announcementsHydratedRef.current = true;
+      const storedWatermark = readLastNotifiedAnnouncementMs(user?.uid);
+      if (storedWatermark === 0 && newestMs > 0) {
+        writeLastNotifiedAnnouncementMs(user?.uid, newestMs);
+        for (const item of appAnnouncements) {
+          notifiedAnnouncementIdsRef.current.add(item.announcementId);
+        }
+        return;
+      }
+      if (!canNotify) {
+        for (const item of appAnnouncements) {
+          notifiedAnnouncementIdsRef.current.add(item.announcementId);
+        }
+        return;
+      }
+    }
+
+    const lastNotifiedMs = readLastNotifiedAnnouncementMs(user?.uid);
+    let maxDispatchedMs = lastNotifiedMs;
+
+    for (const item of appAnnouncements) {
+      const itemMs = getAnnouncementTimestampMs(item);
+      if (notifiedAnnouncementIdsRef.current.has(item.announcementId)) continue;
+      if (itemMs <= lastNotifiedMs) {
+        notifiedAnnouncementIdsRef.current.add(item.announcementId);
+        continue;
+      }
+
+      notifiedAnnouncementIdsRef.current.add(item.announcementId);
+      if (!canNotify) continue;
+
+      maxDispatchedMs = Math.max(maxDispatchedMs, itemMs);
+      const categoryHeading =
+        item.category === 'correctif'
+          ? 'Correctif appliqué sur Lisière'
+          : item.category === 'amelioration'
+            ? 'Amélioration sur Lisière'
+            : item.category === 'nouveaute'
+              ? 'Nouveauté sur Lisière'
+              : 'Annonce Lisière';
+
+      void dispatchBrowserNotification({
+        title: categoryHeading,
+        body: `${item.title} — ${item.summary}`,
+        tag: `lisiere-ann-${item.announcementId}`,
+        url: '/?view=nouveautes',
+        onNavigate: () => {
+          void handleOpenSettingsTab('announcements');
+        },
+      });
+    }
+
+    if (maxDispatchedMs > lastNotifiedMs) {
+      writeLastNotifiedAnnouncementMs(user?.uid, maxDispatchedMs);
+    }
+  }, [appAnnouncements, user?.uid]);
+
   const bookmarkedStoryIds = useMemo(
     () => new Set(bookmarks.map((b) => b.storyId)),
     [bookmarks]
@@ -1001,8 +1154,40 @@ function SalonApp({ introActive }: { introActive: boolean }) {
     if (initialRoute.storyId) {
       void handleOpenStoryById(initialRoute.storyId, true);
     }
+    const params = new URLSearchParams(window.location.search);
+    const viewParam = params.get('view');
+    const exchangeParam = params.get('exchange');
+    if (exchangeParam) {
+      setSelectedExchangeId(exchangeParam);
+      navigateTo('passerelles');
+    } else if (viewParam === 'nouveautes' && user) {
+      void handleOpenSettingsTab('announcements');
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useEffect(() => {
+    if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
+    const onSwMessage = (event: MessageEvent) => {
+      const data = event.data as { type?: string; url?: string } | undefined;
+      if (!data || data.type !== 'LISIERE_NOTIFICATION_CLICK' || !data.url) return;
+      try {
+        const parsed = new URL(data.url, window.location.origin);
+        const exchangeParam = parsed.searchParams.get('exchange');
+        const viewParam = parsed.searchParams.get('view');
+        if (parsed.pathname === '/passerelles' || exchangeParam) {
+          if (exchangeParam) setSelectedExchangeId(exchangeParam);
+          navigateTo('passerelles');
+        } else if (viewParam === 'nouveautes') {
+          void handleOpenSettingsTab('announcements');
+        }
+      } catch {
+        // Ignore malformed notification URL
+      }
+    };
+    navigator.serviceWorker.addEventListener('message', onSwMessage);
+    return () => navigator.serviceWorker.removeEventListener('message', onSwMessage);
+  });
 
   useEffect(() => {
     const onPopState = () => {
@@ -1194,14 +1379,14 @@ function SalonApp({ introActive }: { introActive: boolean }) {
     <div className="min-h-screen flex flex-col bg-[#FAF8F5] dark:bg-[#080A0F] text-stone-900 dark:text-slate-100 transition-colors">
       {/* Compact Frosted Minimal Header */}
       <header className="sticky top-0 z-40 min-h-[57px] pt-[env(safe-area-inset-top)] border-b border-stone-200/60 dark:border-white/[0.06] bg-[#FAF8F5]/80 dark:bg-[#080A0F]/80 backdrop-blur-xl">
-        <div className="h-[56px] px-3 sm:px-6 flex items-center justify-between gap-2 sm:gap-3">
-          <div className="flex items-center gap-1.5 sm:gap-2.5 min-w-0">
+        <div className="h-[56px] px-2.5 min-[400px]:px-3 sm:px-6 flex items-center justify-between gap-2 sm:gap-3">
+          <div className="flex items-center gap-1 min-[400px]:gap-1.5 sm:gap-2.5 min-w-0 flex-1">
             <button
               type="button"
               onClick={() => setMobileMenuOpen((prev) => !prev)}
               aria-expanded={mobileMenuOpen}
               aria-label={mobileMenuOpen ? 'Fermer le menu' : 'Ouvrir le menu'}
-              className="lg:hidden min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-full text-stone-700 dark:text-slate-300 hover:text-stone-950 dark:hover:text-white hover:bg-stone-900/[0.05] dark:hover:bg-white/[0.07] transition-colors shrink-0"
+              className="lg:hidden min-h-[34px] min-w-[34px] sm:min-h-[36px] sm:min-w-[36px] inline-flex items-center justify-center rounded-full text-stone-700 dark:text-slate-300 hover:text-stone-950 dark:hover:text-white hover:bg-stone-900/[0.05] dark:hover:bg-white/[0.07] transition-colors shrink-0"
             >
               {mobileMenuOpen ? <X className="w-[18px] h-[18px]" /> : <Menu className="w-[18px] h-[18px]" />}
             </button>
@@ -1222,11 +1407,11 @@ function SalonApp({ introActive }: { introActive: boolean }) {
               aria-label="Lisière — Retour aux salons"
               className="text-stone-950 dark:text-white whitespace-nowrap shrink-0 text-left focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-stone-400 flex items-center"
             >
-              <LisiereLogo className="h-6 sm:h-7 w-auto" />
+              <LisiereLogo className="h-[20px] min-[400px]:h-[22px] sm:h-7 w-auto" />
             </button>
           </div>
 
-          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          <div className="flex items-center gap-1 sm:gap-2 shrink-0">
             <AppThemeHeaderButton controller={appThemeAudio} />
 
             <button
@@ -1236,7 +1421,7 @@ function SalonApp({ introActive }: { introActive: boolean }) {
                 void openComposer();
               }}
               aria-label="Écrire un récit"
-              className="min-h-[36px] px-3.5 sm:px-4 py-1.5 text-xs sm:text-sm font-medium text-white dark:text-stone-950 bg-stone-900 dark:bg-white rounded-full hover:opacity-90 transition-opacity whitespace-nowrap shrink-0 inline-flex items-center gap-1.5"
+              className="min-h-[34px] sm:min-h-[36px] px-2.5 sm:px-4 py-1.5 text-xs sm:text-sm font-medium text-white dark:text-stone-950 bg-stone-900 dark:bg-white rounded-full hover:opacity-90 transition-opacity whitespace-nowrap shrink-0 inline-flex items-center gap-1.5"
             >
               <Feather className="w-3.5 h-3.5" />
               <span className="md:hidden">Écrire</span>
@@ -1254,7 +1439,7 @@ function SalonApp({ introActive }: { introActive: boolean }) {
                 aria-current={isMyProfileActive ? 'page' : undefined}
                 aria-label="Mon profil"
                 title="Mon profil"
-                className={`min-h-[36px] pl-1 pr-2.5 sm:pr-3 py-1 rounded-full transition-colors whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 text-xs sm:text-sm font-medium ${
+                className={`min-h-[34px] sm:min-h-[36px] pl-1 pr-2 sm:pr-3 py-1 rounded-full transition-colors whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 text-xs sm:text-sm font-medium ${
                   isMyProfileActive
                     ? 'bg-stone-900/[0.09] dark:bg-white/[0.14] text-stone-950 dark:text-white'
                     : 'bg-stone-900/[0.04] dark:bg-white/[0.06] border border-stone-200/70 dark:border-white/[0.08] text-stone-800 dark:text-slate-100 hover:bg-stone-900/[0.08] dark:hover:bg-white/[0.10]'
@@ -1283,7 +1468,7 @@ function SalonApp({ introActive }: { introActive: boolean }) {
                   setMobileMenuOpen(false);
                   void signInWithGoogle();
                 }}
-                className="min-h-[36px] px-3.5 py-1.5 text-xs sm:text-sm font-medium text-stone-800 dark:text-slate-100 bg-stone-900/[0.04] dark:bg-white/[0.06] border border-stone-200/70 dark:border-white/[0.08] rounded-full hover:bg-stone-900/[0.08] dark:hover:bg-white/[0.10] transition-colors whitespace-nowrap shrink-0"
+                className="min-h-[34px] sm:min-h-[36px] px-3 sm:px-3.5 py-1.5 text-xs sm:text-sm font-medium text-stone-800 dark:text-slate-100 bg-stone-900/[0.04] dark:bg-white/[0.06] border border-stone-200/70 dark:border-white/[0.08] rounded-full hover:bg-stone-900/[0.08] dark:hover:bg-white/[0.10] transition-colors whitespace-nowrap shrink-0"
               >
                 Se connecter
               </button>
@@ -1634,81 +1819,48 @@ function SalonApp({ introActive }: { introActive: boolean }) {
 
         {activeTab === 'recits' && activeSalonId === null && activeCustomSalonId === null && (
           <div className="max-w-6xl mx-auto px-4 sm:px-6 py-7 sm:py-10 space-y-12 sm:space-y-16">
-            {/* Hero 2-column Editorial Split */}
-            <section className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-stretch">
-              <div className="lg:col-span-7 flex flex-col justify-between space-y-7 sm:space-y-8">
-                <div className="space-y-4 sm:space-y-5">
-                  <p className="text-xs uppercase tracking-widest text-stone-500 dark:text-stone-400">
-                    Maison d’édition participative · Salons & histoires pêle-mêle
-                  </p>
-                  <h1
-                    className="font-display text-3xl sm:text-5xl font-medium text-stone-900 dark:text-stone-100 leading-[1.12]"
-                    style={{ textWrap: 'balance' }}
-                  >
-                    Créer des histoires qui relient ceux qui peinent parfois à se parler.
-                  </h1>
-                  <p className="text-base sm:text-lg text-stone-600 dark:text-stone-300 leading-relaxed max-w-2xl">
-                    Un lieu calme pour écrire, lire entre les lignes et tisser des échanges humains au fil des salons.
-                  </p>
-                </div>
+            {/* Top Hero: Floating Glass Intro Slides (3s auto-advance) + Blended Visual */}
+            <HeroFloatingShowcase
+              videoSrc="/assets/aistudio/47ff0bb4744e64c0c8407a4e6b76b085_df63053c.mp4"
+              introActive={introActive}
+              videoFailed={heroImgFailed}
+              salonsCount={STORY_THEMES.length}
+              storiesCount={publicStories.length}
+              exchangesLabel={
+                user
+                  ? `${exchanges.length} passerelle${exchanges.length > 1 ? 's' : ''}`
+                  : 'passerelles privées'
+              }
+              onVideoError={() => setHeroImgFailed(true)}
+              onOpenComposer={() => void openComposer()}
+              onOpenPeleMele={() => navigateTo('pelemele')}
+              onAction={(actionId: HeroShowcaseActionId) => {
+                if (actionId === 'salons') {
+                  const el = document.getElementById('galerie-salons');
+                  if (el) el.scrollIntoView({ behavior: 'smooth' });
+                  else enterSalon(STORY_THEMES[0].id);
+                } else if (actionId === 'pelemele') {
+                  navigateTo('pelemele');
+                } else if (actionId === 'palmares') {
+                  navigateTo('themes');
+                } else if (actionId === 'passerelles') {
+                  navigateTo('passerelles');
+                } else if (actionId === 'composer') {
+                  void openComposer();
+                }
+              }}
+            />
 
-                <div className="space-y-6">
-                  <div className="flex flex-wrap items-center gap-3">
-                    <button
-                      type="button"
-                      onClick={() => void openComposer()}
-                      className="min-h-[44px] px-6 py-2.5 text-sm font-medium text-white dark:text-stone-950 bg-stone-900 dark:bg-white rounded-full hover:opacity-90 transition-opacity inline-flex items-center gap-2 whitespace-nowrap shrink-0"
-                    >
-                      <Feather className="w-4 h-4" />
-                      <span>Partager une histoire</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => navigateTo('pelemele')}
-                      className="min-h-[44px] px-5 py-2.5 text-sm font-medium text-stone-800 dark:text-slate-200 bg-white/80 dark:bg-white/[0.04] border border-stone-200/80 dark:border-white/[0.10] rounded-full hover:border-stone-400 dark:hover:border-white/25 transition-colors inline-flex items-center gap-2 whitespace-nowrap shrink-0"
-                    >
-                      <Compass className="w-4 h-4" />
-                      <span>Histoires pêle-mêle</span>
-                    </button>
-                  </div>
-
-                  <p className="text-sm text-stone-500 dark:text-slate-400">
-                    {STORY_THEMES.length} salons · {publicStories.length} récits ·{' '}
-                    {user
-                      ? `${exchanges.length} passerelle${exchanges.length > 1 ? 's' : ''}`
-                      : 'passerelles privées'}
-                  </p>
-                </div>
-              </div>
-
-              <div className="lg:col-span-5 flex flex-col justify-center">
-                {!heroImgFailed ? (
-                  <HeroFigureVideo
-                    src="/assets/aistudio/47ff0bb4744e64c0c8407a4e6b76b085_df63053c.mp4"
-                    introActive={introActive}
-                    onError={() => setHeroImgFailed(true)}
-                  />
-                ) : (
-                  <div className="w-full aspect-[702/360] rounded-2xl border border-stone-200/75 dark:border-white/[0.07] bg-white/80 dark:bg-[#10131C] flex flex-col items-center justify-center p-8 text-center">
-                    <BookOpen className="w-8 h-8 text-stone-500 dark:text-slate-400 mb-3" />
-                    <p className="font-display text-lg text-stone-800 dark:text-slate-200">
-                      La table calme de la page écrite
-                    </p>
-                  </div>
-                )}
-              </div>
-            </section>
-
-            {/* Predefined Salons Tour Gallery */}
+            {/* Predefined Salons Animated Slide Showcase */}
             <section
               id="galerie-salons"
               aria-labelledby="galerie-salons-title"
-              className="pt-10 border-t border-stone-200/60 dark:border-white/[0.06] space-y-8"
+              className="pt-10 border-t border-stone-200/60 dark:border-white/[0.06] space-y-6"
             >
               <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
                 <div className="space-y-2 max-w-2xl">
                   <p className="text-xs uppercase tracking-widest text-stone-500 dark:text-slate-400">
-                    Architecture des lieux · Parcours thématique
+                    Architecture des lieux · Parcours en slides
                   </p>
                   <h2
                     id="galerie-salons-title"
@@ -1718,7 +1870,7 @@ function SalonApp({ introActive }: { introActive: boolean }) {
                     Les six salons de Lisière
                   </h2>
                   <p className="text-sm sm:text-base text-stone-600 dark:text-slate-400 leading-relaxed">
-                    Chaque salon porte une couleur, une ambiance et une question posée sur la table — dont un Salon FAQ dédié aux questions et à l’entraide.
+                    Parcourez chaque atmosphère au fil des slides — dont un Salon FAQ dédié à l’entraide et aux questions.
                   </p>
                 </div>
 
@@ -1727,155 +1879,22 @@ function SalonApp({ introActive }: { introActive: boolean }) {
                   onClick={() => enterSalon(STORY_THEMES[0].id)}
                   className="min-h-[40px] px-4 py-2 text-xs font-medium text-stone-800 dark:text-slate-200 bg-white/80 dark:bg-white/[0.04] border border-stone-200/80 dark:border-white/[0.10] rounded-full hover:border-stone-400 dark:hover:border-white/25 transition-colors inline-flex items-center gap-2 whitespace-nowrap shrink-0 self-start md:self-auto"
                 >
-                  <span>Commencer la visite au Salon I</span>
+                  <span>Commencer au Salon I</span>
                   <ArrowRight className="w-3.5 h-3.5" />
                 </button>
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-6 gap-6">
-                {STORY_THEMES.map((salon, index) => {
-                  const count = storyCountsBySalon[salon.id] ?? 0;
-                  const imgFailed = Boolean(salonImgFailedMap[salon.id]);
-                  const colSpanClass =
-                    salon.id === 'faq'
-                      ? 'md:col-span-6'
-                      : index < 2
-                        ? 'md:col-span-3'
-                        : 'md:col-span-2';
-
-                  const isFaqCard = salon.id === 'faq';
-
-                  return (
-                    <article
-                      key={salon.id}
-                      className={`${colSpanClass} bg-white/95 dark:bg-[#10131C]/95 border border-stone-200/75 dark:border-white/[0.07] rounded-2xl overflow-hidden transition-colors hover:border-stone-300/90 dark:hover:border-white/[0.14] ${
-                        isFaqCard ? 'md:grid md:grid-cols-12' : 'flex flex-col justify-between'
-                      }`}
-                    >
-                      <button
-                        type="button"
-                        onClick={() => enterSalon(salon.id)}
-                        aria-label={`Entrer dans ${salon.salonName}`}
-                        className={`block text-left group focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-400 ${
-                          isFaqCard ? 'w-full md:col-span-4 md:h-full' : 'w-full'
-                        }`}
-                      >
-                        <div
-                          style={{
-                            ['--salon-bg' as string]:
-                              salon.imageFit === 'contain' ? '#FFFFFF' : salon.palette.softBg,
-                          }}
-                          className={`w-full overflow-hidden relative bg-[var(--salon-bg)] dark:bg-[#0D1017] ${
-                            isFaqCard
-                              ? 'aspect-[4/3] md:aspect-auto md:h-full md:min-h-[260px] border-b md:border-b-0 md:border-r border-stone-200/60 dark:border-white/[0.06]'
-                              : 'aspect-[4/3] border-b border-stone-200/60 dark:border-white/[0.06]'
-                          }`}
-                        >
-                          {!imgFailed ? (
-                            <img
-                              src={salon.imageUrl}
-                              alt={salon.imageAlt}
-                              referrerPolicy="no-referrer"
-                              onError={() =>
-                                setSalonImgFailedMap((prev) => ({
-                                  ...prev,
-                                  [salon.id]: true,
-                                }))
-                              }
-                              style={{
-                                objectPosition: salon.imagePosition ?? 'center',
-                              }}
-                              className={`w-full h-full transition-transform duration-300 group-hover:scale-[1.02] ${
-                                salon.imageFit === 'contain' ? 'object-contain p-4' : 'object-cover'
-                              }`}
-                            />
-                          ) : (
-                            <div className="w-full h-full flex flex-col items-center justify-center p-6 text-center">
-                              <SalonEmblem
-                                type={salon.emblem}
-                                color={salon.palette.textAccent}
-                                className="w-9 h-9 mb-2"
-                              />
-                              <p className="font-display text-base text-stone-800 dark:text-slate-200">
-                                {salon.salonName}
-                              </p>
-                            </div>
-                          )}
-                        </div>
-                      </button>
-
-                      <div
-                        className={`flex flex-col justify-between ${
-                          isFaqCard ? 'md:col-span-8' : 'flex-1'
-                        }`}
-                      >
-                        <div className="p-5 sm:p-6 space-y-2.5">
-                          <div className="flex items-center justify-between gap-3">
-                            <p className="text-xs text-stone-500 dark:text-slate-400 tabular-nums">
-                              Salon {salon.romanIndex} ·{' '}
-                              {count === 0
-                                ? 'Prêt à ouvrir'
-                                : `${count} récit${count > 1 ? 's' : ''}`}
-                            </p>
-                            <SalonEmblem
-                              type={salon.emblem}
-                              color={salon.palette.textAccent}
-                              className="w-5 h-5 shrink-0"
-                            />
-                          </div>
-
-                          <div>
-                            <h3 className="font-display text-xl sm:text-2xl font-medium text-stone-900 dark:text-slate-100 leading-snug">
-                              <button
-                                type="button"
-                                onClick={() => enterSalon(salon.id)}
-                                className="text-left hover:underline focus-visible:outline-none"
-                              >
-                                {salon.salonName}
-                              </button>
-                            </h3>
-                            <p
-                              style={{ color: salon.palette.textAccent }}
-                              className="text-xs font-medium mt-0.5 dark:brightness-125"
-                            >
-                              {salon.atmosphere}
-                            </p>
-                          </div>
-
-                          <p className="text-sm text-stone-600 dark:text-slate-400 leading-relaxed line-clamp-2">
-                            {salon.description}
-                          </p>
-                        </div>
-
-                        <div className="px-5 sm:px-6 py-3.5 border-t border-stone-200/60 dark:border-white/[0.06] flex items-center justify-between gap-3">
-                          <button
-                            type="button"
-                            onClick={() => enterSalon(salon.id)}
-                            className="min-h-[38px] text-xs font-semibold text-stone-900 dark:text-white hover:opacity-70 inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-opacity"
-                          >
-                            <span>Entrer dans le salon</span>
-                            <ArrowRight className="w-3.5 h-3.5" />
-                          </button>
-
-                          <button
-                            type="button"
-                            onClick={() =>
-                              void openComposer({
-                                theme: salon.id,
-                                prompt: salon.promptQuestion,
-                                starter: `${salon.starterSentence} `,
-                              })
-                            }
-                            className="min-h-[34px] px-3.5 py-1 text-xs font-medium text-stone-700 dark:text-slate-200 bg-stone-900/[0.04] dark:bg-white/[0.06] rounded-full hover:bg-stone-900/[0.08] dark:hover:bg-white/[0.12] transition-colors whitespace-nowrap shrink-0"
-                          >
-                            Y écrire
-                          </button>
-                        </div>
-                      </div>
-                    </article>
-                  );
-                })}
-              </div>
+              <SalonCarouselShowcase
+                storyCountsBySalon={storyCountsBySalon}
+                salonImgFailedMap={salonImgFailedMap}
+                onSalonImgError={(salonId) =>
+                  setSalonImgFailedMap((prev) => ({ ...prev, [salonId]: true }))
+                }
+                onEnterSalon={(salonId) => enterSalon(salonId)}
+                onWriteInSalon={(salonId, prompt, starter) =>
+                  void openComposer({ theme: salonId, prompt, starter })
+                }
+              />
             </section>
 
             {/* User-Created Community Salons Section */}
