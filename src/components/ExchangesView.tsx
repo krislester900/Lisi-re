@@ -548,25 +548,19 @@ export function ExchangesView({
       {/* Page Header */}
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-5 border-b border-stone-200 dark:border-stone-800">
         <div>
-          <p className="text-xs uppercase tracking-widest text-stone-500 dark:text-stone-400 mb-1">
-            Passerelles · Discussions privées 1 à 1
-          </p>
           <h1 className="font-display text-2xl sm:text-3xl font-medium text-stone-900 dark:text-stone-100">
             Vos conversations privées
           </h1>
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
-          <span className="text-xs text-stone-500 dark:text-stone-400 tabular-nums">
-            {visibleExchanges.length} conversation{visibleExchanges.length > 1 ? 's' : ''}
-          </span>
           <button
             type="button"
             onClick={() => {
               setCreateError(null);
               setShowNewChat((prev) => !prev);
             }}
-            className="min-h-[38px] px-4 py-2 text-xs sm:text-sm font-medium text-white bg-[#1B365D] rounded-md hover:bg-[#132744] inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
+            className="min-h-[38px] px-4 py-2 text-xs sm:text-sm font-medium text-white bg-[#1B365D] rounded-full hover:bg-[#132744] inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
           >
             {showNewChat ? <X className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
             <span>{showNewChat ? 'Fermer' : 'Nouveau message'}</span>
@@ -714,10 +708,10 @@ export function ExchangesView({
               >
                 {(
                   [
-                    { id: 'active', label: `Actives (${sidebarCounts.active})` },
-                    { id: 'archived', label: `Archivées (${sidebarCounts.archived})` },
-                    { id: 'not_interested', label: `Ignorés (${sidebarCounts.not_interested})` },
-                    { id: 'blocked', label: `Bloqués (${sidebarCounts.blocked})` },
+                    { id: 'active', label: 'Actives' },
+                    { id: 'archived', label: 'Archivées' },
+                    { id: 'not_interested', label: 'Ignorés' },
+                    { id: 'blocked', label: 'Bloqués' },
                   ] as const
                 ).map((tab) => (
                   <button
@@ -726,13 +720,16 @@ export function ExchangesView({
                     role="tab"
                     aria-selected={sidebarTab === tab.id}
                     onClick={() => setSidebarTab(tab.id)}
-                    className={`min-h-[30px] px-2.5 py-1 text-[11px] font-medium rounded-md border transition-colors whitespace-nowrap shrink-0 ${
+                    className={`min-h-[30px] px-3 py-1 text-[11px] font-medium rounded-full transition-colors whitespace-nowrap shrink-0 ${
                       sidebarTab === tab.id
-                        ? 'bg-[#1B365D] text-white border-[#1B365D]'
-                        : 'bg-[#FBF9F5] dark:bg-stone-800 text-stone-600 dark:text-stone-300 border-stone-200 dark:border-stone-700 hover:border-stone-400 hover:text-stone-900 dark:hover:text-stone-100'
+                        ? 'bg-stone-900 text-white dark:bg-white dark:text-stone-950'
+                        : 'text-stone-500 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-100'
                     }`}
                   >
                     {tab.label}
+                    {sidebarTab !== tab.id && sidebarCounts[tab.id] > 0 && (
+                      <span className="ml-1 tabular-nums opacity-60">{sidebarCounts[tab.id]}</span>
+                    )}
                   </button>
                 ))}
               </div>
@@ -767,10 +764,10 @@ export function ExchangesView({
                           onSelectExchange(ex.exchangeId);
                           setMobilePane('thread');
                         }}
-                        className={`w-full text-left px-4 py-3.5 flex items-start gap-3 transition-colors ${
+                        className={`w-full text-left px-4 py-3.5 flex items-start gap-3 transition-colors border-l-2 ${
                           isSelected
-                            ? 'bg-[#F3F6FA] dark:bg-stone-800 border-l-2 border-l-[#1B365D] dark:border-l-sky-400'
-                            : 'bg-white dark:bg-stone-900 hover:bg-stone-50 dark:hover:bg-stone-800/60'
+                            ? 'bg-[#F3F6FA] dark:bg-stone-800 border-l-[#1B365D] dark:border-l-sky-400'
+                            : 'bg-white dark:bg-stone-900 hover:bg-stone-50 dark:hover:bg-stone-800/60 border-l-transparent'
                         }`}
                       >
                         <div className="w-9 h-9 rounded-full bg-[#EFEAE0] dark:bg-stone-800 border border-stone-200 dark:border-stone-700 text-stone-700 dark:text-stone-200 flex items-center justify-center font-display text-sm font-medium shrink-0 mt-0.5">
