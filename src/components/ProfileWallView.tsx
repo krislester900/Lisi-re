@@ -96,6 +96,7 @@ import { NovelCoverArt } from './NovelCoverArt';
 import { RecentReadsSection } from './RecentReadsSection';
 import type { ReportDraft } from './ReportModal';
 import { RoleBadgesRow } from './RoleBadge';
+import { AccountSwitcherSection } from './AccountSwitcherSection';
 import { AppModal } from './AppModal';
 import { StoryFormatKicker } from './StoryFormatKicker';
 import { TaggedMembersRow } from './TaggedMembersRow';
@@ -1253,6 +1254,8 @@ export function ProfileWallView({
             )}
           </div>
         </div>
+
+        {isOwner && <AccountSwitcherSection variant="inline" />}
 
         {!isOwner && confirmBlock && !isBlockedMember && (
           <div className="p-3.5 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 rounded-md flex flex-wrap items-center justify-between gap-3 text-xs text-red-950 dark:text-red-200">

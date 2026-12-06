@@ -27,6 +27,67 @@ import {
 } from '../lib/storyService';
 import { FavoriteAuthor, PrivateUserInfo, PublicProfile, StoryThemeId } from '../types/story';
 
+export interface RememberedAccount {
+  uid: string;
+  email: string;
+  displayName: string;
+  photoURL: string;
+  lastUsedAt: number;
+}
+
+const REMEMBERED_ACCOUNTS_KEY = 'lisiere_remembered_accounts_v1';
+const MAX_REMEMBERED_ACCOUNTS = 6;
+
+function safeAccountPhotoUrl(rawUrl: string | null | undefined): string {
+  const trimmed = (rawUrl || '').trim();
+  return /^https?:\/\/[^\s<>"'`]+$/i.test(trimmed) ? trimmed : '';
+}
+
+function loadRememberedAccounts(): RememberedAccount[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = window.localStorage.getItem(REMEMBERED_ACCOUNTS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter(
+        (item): item is RememberedAccount =>
+          Boolean(item) &&
+          typeof item.uid === 'string' &&
+          item.uid.length > 0 &&
+          typeof item.email === 'string' &&
+          typeof item.displayName === 'string'
+      )
+      .slice(0, MAX_REMEMBERED_ACCOUNTS)
+      .sort((a, b) => (b.lastUsedAt || 0) - (a.lastUsedAt || 0));
+  } catch {
+    return [];
+  }
+}
+
+function persistRememberedAccounts(accounts: RememberedAccount[]): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(
+      REMEMBERED_ACCOUNTS_KEY,
+      JSON.stringify(accounts.slice(0, MAX_REMEMBERED_ACCOUNTS))
+    );
+  } catch {
+    // Ignore storage quota restrictions
+  }
+}
+
+function upsertRememberedAccount(
+  existing: RememberedAccount[],
+  next: RememberedAccount
+): RememberedAccount[] {
+  const filtered = existing.filter((item) => item.uid !== next.uid);
+  return [next, ...filtered]
+    .sort((a, b) => (b.lastUsedAt || 0) - (a.lastUsedAt || 0))
+    .slice(0, MAX_REMEMBERED_ACCOUNTS);
+}
+
 interface AuthContextValue {
   user: User | null;
   profile: PublicProfile | null;
@@ -39,8 +100,12 @@ interface AuthContextValue {
   dismissAgeOnboarding: () => void;
   authReady: boolean;
   authError: string | null;
+  rememberedAccounts: RememberedAccount[];
+  switchingAccount: boolean;
   signInWithGoogle: () => Promise<void>;
   signInWithGoogleRedirect: () => Promise<void>;
+  addOrSwitchAccount: (targetEmail?: string) => Promise<void>;
+  removeRememberedAccount: (uid: string) => void;
   logOut: () => Promise<void>;
   clearAuthError: () => void;
 }
@@ -56,6 +121,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [ageOnboardingDismissed, setAgeOnboardingDismissed] = useState(false);
   const [authReady, setAuthReady] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
+  const [rememberedAccounts, setRememberedAccounts] = useState<RememberedAccount[]>(() =>
+    loadRememberedAccounts()
+  );
+  const [switchingAccount, setSwitchingAccount] = useState(false);
 
   useEffect(() => {
     const env = getAuthEnvironmentSnapshot();
@@ -175,6 +244,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setPrivateInfoLoaded(false);
       setFavoriteAuthors([]);
 
+      setRememberedAccounts((prev) => {
+        const next = upsertRememberedAccount(prev, {
+          uid: currentUser.uid,
+          email: currentUser.email || '',
+          displayName:
+            currentUser.displayName || currentUser.email?.split('@')[0] || 'Auteur',
+          photoURL: safeAccountPhotoUrl(currentUser.photoURL),
+          lastUsedAt: Date.now(),
+        });
+        persistRememberedAccounts(next);
+        return next;
+      });
+
       try {
         const skipped = sessionStorage.getItem(`lisiere_age_skip_${currentUser.uid}`) === '1';
         setAgeOnboardingDismissed(skipped);
@@ -194,6 +276,36 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
       unsubProfile = subscribeToPublicProfile(currentUser.uid, (loadedProfile) => {
         setProfile(loadedProfile);
+        if (loadedProfile) {
+          setRememberedAccounts((prev) => {
+            const existing = prev.find((item) => item.uid === currentUser.uid);
+            const nextDisplayName =
+              loadedProfile.displayName ||
+              existing?.displayName ||
+              currentUser.displayName ||
+              'Auteur';
+            const nextPhotoUrl =
+              safeAccountPhotoUrl(loadedProfile.avatarUrl) ||
+              existing?.photoURL ||
+              safeAccountPhotoUrl(currentUser.photoURL);
+            if (
+              existing &&
+              existing.displayName === nextDisplayName &&
+              existing.photoURL === nextPhotoUrl
+            ) {
+              return prev;
+            }
+            const next = upsertRememberedAccount(prev, {
+              uid: currentUser.uid,
+              email: currentUser.email || existing?.email || '',
+              displayName: nextDisplayName,
+              photoURL: nextPhotoUrl,
+              lastUsedAt: existing?.lastUsedAt ?? Date.now(),
+            });
+            persistRememberedAccounts(next);
+            return next;
+          });
+        }
       });
       unsubPrivate = subscribeToPrivateInfo(currentUser.uid, (loadedPrivate) => {
         setPrivateInfo(loadedPrivate);
@@ -218,7 +330,43 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
-  const signInWithGoogleRedirect = async () => {
+  const formatGoogleAuthError = (
+    err: unknown,
+    env: ReturnType<typeof getAuthEnvironmentSnapshot>
+  ): string => {
+    const rawMessage = err instanceof Error ? err.message : String(err);
+    const lower = rawMessage.toLowerCase();
+
+    if (
+      lower.includes('popup-closed-by-user') ||
+      lower.includes('cancel') ||
+      lower.includes('dismiss')
+    ) {
+      return 'La fenêtre de connexion a été fermée avant la fin.';
+    }
+    if (lower.includes('popup-blocked')) {
+      return 'La fenêtre de connexion a été bloquée par le navigateur. Autorisez les popups ou utilisez la redirection OAuth dans le diagnostic.';
+    }
+    if (lower.includes('unauthorized-domain')) {
+      return 'Ce domaine n’est pas autorisé dans Firebase Authentication (Domaines autorisés).';
+    }
+    if (
+      Capacitor.isNativePlatform() &&
+      (lower.includes('developer_error') ||
+        lower.includes('10:') ||
+        lower.includes('12500') ||
+        lower.includes('default_web_client_id') ||
+        lower.includes('no credentials available'))
+    ) {
+      return `Erreur Google Android (${rawMessage}) : l’empreinte SHA-1 de signature de cet APK ne correspond pas encore à celle enregistrée pour ${env.androidPackageName} dans Firebase Console, ou le APK provient d’un ancien cache de signature. Vérifiez le fichier apk-fingerprints.txt du build GitHub.`;
+    }
+    if (rawMessage) {
+      return `Connexion Google impossible (${rawMessage}).`;
+    }
+    return 'Impossible de finaliser la connexion Google pour le moment.';
+  };
+
+  const signInWithGoogleRedirect = async (customProvider?: GoogleAuthProvider) => {
     setAuthError(null);
     const env = getAuthEnvironmentSnapshot();
     logAuthDiagnostic('signin-redirect', 'info', 'Démarrage de signInWithRedirect (OAuth Google)', {
@@ -228,7 +376,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     });
     try {
       markOAuthRedirectPending();
-      await signInWithRedirect(auth, googleProvider);
+      await signInWithRedirect(auth, customProvider ?? googleProvider);
     } catch (err) {
       clearOAuthRedirectPending();
       const rawMessage = err instanceof Error ? err.message : String(err);
@@ -239,18 +387,42 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
-  const signInWithGoogle = async () => {
+  const runGoogleSignInFlow = async (options?: {
+    forceAccountPicker?: boolean;
+    targetEmail?: string;
+  }) => {
     setAuthError(null);
     const env = getAuthEnvironmentSnapshot();
+    const forceAccountPicker = Boolean(options?.forceAccountPicker);
+    const cleanTargetEmail = options?.targetEmail?.trim() || '';
+
     logAuthDiagnostic('signin-start', 'info', 'Tentative de connexion Google lancée', {
       runtimeMode: env.runtimeMode,
       isNative: env.isNative,
       isStandalonePWA: env.isStandalonePWA,
       isInIframe: env.isInIframe,
+      forceAccountPicker,
+      hasTargetEmail: Boolean(cleanTargetEmail),
     });
+
+    const provider = forceAccountPicker ? new GoogleAuthProvider() : googleProvider;
+    if (forceAccountPicker) {
+      const customParams: Record<string, string> = { prompt: 'select_account' };
+      if (cleanTargetEmail) {
+        customParams.login_hint = cleanTargetEmail;
+      }
+      provider.setCustomParameters(customParams);
+    }
 
     try {
       if (Capacitor.isNativePlatform()) {
+        if (forceAccountPicker) {
+          try {
+            await FirebaseAuthentication.signOut();
+          } catch {
+            // Ignore native pre-signOut error so account chooser can proceed
+          }
+        }
         logAuthDiagnostic('signin-native', 'info', 'Appel natif FirebaseAuthentication.signInWithGoogle', {
           packageName: env.androidPackageName,
           expectedSha1: env.expectedAndroidSha1,
@@ -258,7 +430,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         let nativeResult;
         try {
           nativeResult = await FirebaseAuthentication.signInWithGoogle({
-            useCredentialManager: true,
+            useCredentialManager: !forceAccountPicker,
             scopes: [],
           });
         } catch (cmErr) {
@@ -290,11 +462,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         return;
       }
 
-      logAuthDiagnostic('signin-popup', 'info', 'Appel signInWithPopup(auth, googleProvider)', {
+      logAuthDiagnostic('signin-popup', 'info', 'Appel signInWithPopup(auth, provider)', {
         authDomain: env.authDomain,
         isStandalonePWA: env.isStandalonePWA,
+        forceAccountPicker,
       });
-      const result = await signInWithPopup(auth, googleProvider);
+      const result = await signInWithPopup(auth, provider);
       logAuthDiagnostic('signin-success', 'ok', 'Connexion Google via popup réussie', {
         uid: result.user.uid,
         emailVerified: result.user.emailVerified,
@@ -318,7 +491,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           'warn',
           `Popup bloquée sur appareil mobile/PWA (${rawMessage}), bascule vers signInWithRedirect`
         );
-        await signInWithGoogleRedirect();
+        await signInWithGoogleRedirect(provider);
         return;
       }
 
@@ -327,33 +500,33 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         isStandalonePWA: env.isStandalonePWA,
       });
 
-      let message = 'Impossible de finaliser la connexion Google pour le moment.';
-      if (
-        lower.includes('popup-closed-by-user') ||
-        lower.includes('cancel') ||
-        lower.includes('dismiss')
-      ) {
-        message = 'La fenêtre de connexion a été fermée avant la fin.';
-      } else if (lower.includes('popup-blocked')) {
-        message =
-          'La fenêtre de connexion a été bloquée par le navigateur. Autorisez les popups ou utilisez la redirection OAuth dans le diagnostic.';
-      } else if (lower.includes('unauthorized-domain')) {
-        message =
-          'Ce domaine n’est pas autorisé dans Firebase Authentication (Domaines autorisés).';
-      } else if (
-        Capacitor.isNativePlatform() &&
-        (lower.includes('developer_error') ||
-          lower.includes('10:') ||
-          lower.includes('12500') ||
-          lower.includes('default_web_client_id') ||
-          lower.includes('no credentials available'))
-      ) {
-        message = `Erreur Google Android (${rawMessage}) : l’empreinte SHA-1 de signature de cet APK ne correspond pas encore à celle enregistrée pour ${env.androidPackageName} dans Firebase Console, ou le APK provient d’un ancien cache de signature. Vérifiez le fichier apk-fingerprints.txt du build GitHub.`;
-      } else if (rawMessage) {
-        message = `Connexion Google impossible (${rawMessage}).`;
-      }
-      setAuthError(message);
+      setAuthError(formatGoogleAuthError(err, env));
     }
+  };
+
+  const signInWithGoogle = async () => {
+    await runGoogleSignInFlow();
+  };
+
+  const addOrSwitchAccount = async (targetEmail?: string) => {
+    if (switchingAccount) return;
+    setSwitchingAccount(true);
+    try {
+      await runGoogleSignInFlow({
+        forceAccountPicker: true,
+        targetEmail,
+      });
+    } finally {
+      setSwitchingAccount(false);
+    }
+  };
+
+  const removeRememberedAccount = (uid: string) => {
+    setRememberedAccounts((prev) => {
+      const next = prev.filter((item) => item.uid !== uid);
+      persistRememberedAccounts(next);
+      return next;
+    });
   };
 
   const logOut = async () => {
@@ -411,8 +584,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         dismissAgeOnboarding,
         authReady,
         authError,
+        rememberedAccounts,
+        switchingAccount,
         signInWithGoogle,
-        signInWithGoogleRedirect,
+        signInWithGoogleRedirect: () => signInWithGoogleRedirect(),
+        addOrSwitchAccount,
+        removeRememberedAccount,
         logOut,
         clearAuthError,
       }}

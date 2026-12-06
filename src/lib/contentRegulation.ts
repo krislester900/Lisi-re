@@ -56,14 +56,18 @@ export interface NovelLengthEvaluation {
   message: string;
 }
 
+export function countCodePoints(text: string): number {
+  return Array.from(text).length;
+}
+
 export function estimateNovelPages(text: string): number {
-  const cleanLen = text.trim().length;
+  const cleanLen = countCodePoints(text.trim());
   if (cleanLen === 0) return 0;
   return Math.round((cleanLen / ROMAN_PAGE_CHARS) * 10) / 10;
 }
 
 export function evaluateNovelChapterLength(text: string): NovelLengthEvaluation {
-  const chars = text.trim().length;
+  const chars = countCodePoints(text.trim());
   const estimatedPages = estimateNovelPages(text);
   const remainingChars = Math.max(0, ROMAN_MIN_CHARS - chars);
   const ok = chars >= ROMAN_MIN_CHARS;
@@ -116,7 +120,7 @@ export interface ConfessionLengthEvaluation {
 }
 
 export function evaluateConfessionLength(text: string): ConfessionLengthEvaluation {
-  const chars = text.trim().length;
+  const chars = countCodePoints(text.trim());
   const lines = countMeaningfulLines(text);
   const remainingChars = Math.max(0, CONFESSION_MIN_CHARS - chars);
   const remainingLines = Math.max(0, CONFESSION_MIN_LINES - lines);

@@ -42,6 +42,7 @@ service cloud.firestore {
         && request.auth.token.email == 'krislester900@gmail.com';
     }
 
+    // --- Relational Lookup Helpers (Guarded for Short-Circuiting & Single-Read Let Bindings) ---
     function isBlockedBetween(uidA, uidB) {
       return (
         exists(/databases/$(database)/documents/users/$(uidA)/relationships/$(uidB))
@@ -52,19 +53,50 @@ service cloud.firestore {
       );
     }
 
+    function hasApprovedCustomSalonMember(salonId) {
+      return get(/databases/$(database)/documents/customSalons/$(salonId)/members/$(request.auth.uid)).data.status == 'approved';
+    }
+
+    function hasApprovedCustomSalonModerator(salonId) {
+      let memberData = get(/databases/$(database)/documents/customSalons/$(salonId)/members/$(request.auth.uid)).data;
+      return memberData.status == 'approved' && memberData.role == 'moderator';
+    }
+
     function isApprovedCustomSalonMember(salonId) {
       return isSignedIn()
         && isValidId(salonId)
         && exists(/databases/$(database)/documents/customSalons/$(salonId)/members/$(request.auth.uid))
-        && get(/databases/$(database)/documents/customSalons/$(salonId)/members/$(request.auth.uid)).data.status == 'approved';
+        && hasApprovedCustomSalonMember(salonId);
     }
 
     function isCustomSalonModerator(salonId) {
       return isSignedIn()
         && isValidId(salonId)
         && exists(/databases/$(database)/documents/customSalons/$(salonId)/members/$(request.auth.uid))
-        && get(/databases/$(database)/documents/customSalons/$(salonId)/members/$(request.auth.uid)).data.status == 'approved'
-        && get(/databases/$(database)/documents/customSalons/$(salonId)/members/$(request.auth.uid)).data.role == 'moderator';
+        && hasApprovedCustomSalonModerator(salonId);
+    }
+
+    function isCustomSalonOwner(salonId) {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/customSalons/$(salonId))
+        && get(/databases/$(database)/documents/customSalons/$(salonId)).data.ownerId == request.auth.uid;
+    }
+
+    function canAccessExistingCustomSalon(salonId) {
+      let salon = get(/databases/$(database)/documents/customSalons/$(salonId)).data;
+      return salon.visibility == 'public'
+        || (
+          isSignedIn()
+          && (
+            salon.ownerId == request.auth.uid
+            || isApprovedCustomSalonMember(salonId)
+          )
+        );
+    }
+
+    function canAccessCustomSalon(salonId) {
+      return exists(/databases/$(database)/documents/customSalons/$(salonId))
+        && canAccessExistingCustomSalon(salonId);
     }
 
     function isPredefinedSalonModerator(salonId) {
@@ -84,6 +116,156 @@ service cloud.firestore {
         );
     }
 
+    function isPublicOrMemberStory(storyId) {
+      return exists(/databases/$(database)/documents/stories/$(storyId))
+        && canReadStoryData(get(/databases/$(database)/documents/stories/$(storyId)).data);
+    }
+
+    function checkPrivateStorySalonMember(storyId) {
+      let storyData = get(/databases/$(database)/documents/stories/$(storyId)).data;
+      return 'customSalonId' in storyData
+        && storyData.customSalonVisibility == 'private'
+        && isApprovedCustomSalonMember(storyData.customSalonId);
+    }
+
+    function isPrivateStorySalonMember(storyId) {
+      return exists(/databases/$(database)/documents/stories/$(storyId))
+        && checkPrivateStorySalonMember(storyId);
+    }
+
+    function isPublicStoryById(storyId) {
+      return exists(/databases/$(database)/documents/stories/$(storyId))
+        && get(/databases/$(database)/documents/stories/$(storyId)).data.visibility == 'public';
+    }
+
+    function isProfileCommentsDisabled(authorId) {
+      let profile = get(/databases/$(database)/documents/publicProfiles/$(authorId)).data;
+      return 'commentsDisabled' in profile && profile.commentsDisabled == true;
+    }
+
+    function isCommentsEnabledForAuthor(authorId) {
+      return !exists(/databases/$(database)/documents/publicProfiles/$(authorId))
+        || !isProfileCommentsDisabled(authorId);
+    }
+
+    function checkPublicStoryWithCommentsEnabled(storyId) {
+      let storyData = get(/databases/$(database)/documents/stories/$(storyId)).data;
+      return storyData.visibility == 'public'
+        && isCommentsEnabledForAuthor(storyData.authorId);
+    }
+
+    function isPublicStoryWithCommentsEnabled(storyId) {
+      return exists(/databases/$(database)/documents/stories/$(storyId))
+        && checkPublicStoryWithCommentsEnabled(storyId);
+    }
+
+    function matchesExistingStoryCustomSalon(data) {
+      let salon = get(/databases/$(database)/documents/customSalons/$(data.customSalonId)).data;
+      return data.customSalonName == salon.name
+        && data.customSalonVisibility == salon.visibility
+        && (
+          data.customSalonVisibility == 'public'
+          || (
+            data.customSalonVisibility == 'private'
+            && data.visibility == 'private'
+            && (
+              salon.ownerId == request.auth.uid
+              || isApprovedCustomSalonMember(data.customSalonId)
+            )
+          )
+        );
+    }
+
+    function isValidStoryCustomSalonBinding(data) {
+      return !('customSalonId' in data)
+        || (
+          'customSalonName' in data
+          && 'customSalonVisibility' in data
+          && (data.customSalonVisibility == 'public' || data.visibility == 'private')
+          && exists(/databases/$(database)/documents/customSalons/$(data.customSalonId))
+          && matchesExistingStoryCustomSalon(data)
+        );
+    }
+
+    function matchesChapterParentStory(storyId, data) {
+      let storyData = get(/databases/$(database)/documents/stories/$(storyId)).data;
+      return storyData.authorId == request.auth.uid
+        && data.storyVisibility == storyData.visibility;
+    }
+
+    function matchesPublicStoryForResonance(storyId, authorId) {
+      let storyData = get(/databases/$(database)/documents/stories/$(storyId)).data;
+      return storyData.visibility == 'public'
+        && authorId == storyData.authorId
+        && getAfter(/databases/$(database)/documents/stories/$(storyId)).data.resonanceCount
+           == storyData.resonanceCount + 1;
+    }
+
+    function matchesPublicStoryForView(storyId, authorId, viewId) {
+      let storyData = get(/databases/$(database)/documents/stories/$(storyId)).data;
+      return storyData.visibility == 'public'
+        && authorId == storyData.authorId
+        && getAfter(/databases/$(database)/documents/stories/$(storyId)).data.lastViewId == viewId;
+    }
+
+    function isPublicNovelStory(storyId) {
+      let storyData = get(/databases/$(database)/documents/stories/$(storyId)).data;
+      return storyData.visibility == 'public'
+        && storyData.storyFormat == 'roman';
+    }
+
+    function isPublicNonPrivateSalonStoryData(storyData) {
+      return storyData.visibility == 'public'
+        && (
+          !('customSalonVisibility' in storyData)
+          || storyData.customSalonVisibility != 'private'
+        );
+    }
+
+    function canCreateRepostForStory(storyId, repostVisibility) {
+      let storyData = get(/databases/$(database)/documents/stories/$(storyId)).data;
+      return canReadStoryData(storyData)
+        && (repostVisibility == 'private' || isPublicNonPrivateSalonStoryData(storyData));
+    }
+
+    function isPublicNonPrivateSalonStory(storyId) {
+      return exists(/databases/$(database)/documents/stories/$(storyId))
+        && isPublicNonPrivateSalonStoryData(get(/databases/$(database)/documents/stories/$(storyId)).data);
+    }
+
+    function isValidSalonMemberJoin(salonId, data) {
+      let salon = get(/databases/$(database)/documents/customSalons/$(salonId)).data;
+      return data.salonOwnerId == salon.ownerId
+        && (
+          (
+            salon.visibility == 'public'
+            && data.status == 'approved'
+            && getAfter(/databases/$(database)/documents/customSalons/$(salonId)).data.memberCount
+               == salon.memberCount + 1
+          )
+          || (
+            salon.visibility == 'private'
+            && data.status == 'pending'
+          )
+        );
+    }
+
+    function matchesActiveExchangeAfter(exchangeId, participantIds) {
+      let ex = getAfter(/databases/$(database)/documents/exchanges/$(exchangeId)).data;
+      return ex.status == 'active'
+        && request.auth.uid in ex.participantIds
+        && participantIds == ex.participantIds;
+    }
+
+    function matchesModerationCaseWarningCreate(caseId, warningId, targetUserId) {
+      let caseBefore = get(/databases/$(database)/documents/moderationCases/$(caseId)).data;
+      let caseAfter = getAfter(/databases/$(database)/documents/moderationCases/$(caseId)).data;
+      return caseBefore.targetUserId == targetUserId
+        && caseAfter.status == 'resolved_warned'
+        && caseAfter.warningId == warningId;
+    }
+
+    // --- Content & URL Format Helpers (Prefix Short-Circuited Before Regex) ---
     function meetsStoryFormatMinLength(data) {
       return (
         ('storyFormat' in data && data.storyFormat == 'roman')
@@ -99,15 +281,30 @@ service cloud.firestore {
 
     function isValidSafeHttpUrl(url) {
       return url is string
-        && (url == '' || url.matches('^https?://[^\\s<>"\'`]+$'));
+        && (
+          url == ''
+          || (
+            url.size() >= 8
+            && (url[0:7] == 'http://' || url[0:8] == 'https://')
+            && url.matches('^https?://[^\\s<>"\'`]+$')
+          )
+        );
     }
 
     function isValidSafeImageUrl(url) {
       return url is string
         && (
           url == ''
-          || url.matches('^https?://[^\\s<>"\'`]+$')
-          || url.matches('^data:image/(jpeg|jpg|png|webp|gif);base64,[A-Za-z0-9+/=]+$')
+          || (
+            url.size() >= 8
+            && (url[0:7] == 'http://' || url[0:8] == 'https://')
+            && url.matches('^https?://[^\\s<>"\'`]+$')
+          )
+          || (
+            url.size() >= 22
+            && url[0:11] == 'data:image/'
+            && url.matches('^data:image/(jpeg|jpg|png|webp|gif);base64,[A-Za-z0-9+/=]+$')
+          )
         );
     }
 
@@ -115,10 +312,24 @@ service cloud.firestore {
       return url is string
         && (
           url == ''
-          || url.matches('^https?://[^\\s<>"\'`]+$')
-          || url.matches('^/api/music/(audius|deezer)/stream/[a-zA-Z0-9_%\\-]+$')
-          || url.matches('^/api/music/uploaded/[a-zA-Z0-9_%\\-]+$')
-          || url.matches('^spotify:(track|album|playlist|episode):[a-zA-Z0-9]+$')
+          || (
+            url.size() >= 8
+            && (url[0:7] == 'http://' || url[0:8] == 'https://')
+            && url.matches('^https?://[^\\s<>"\'`]+$')
+          )
+          || (
+            url.size() >= 20
+            && url[0:11] == '/api/music/'
+            && (
+              url.matches('^/api/music/(audius|deezer)/stream/[a-zA-Z0-9_%\\-]+$')
+              || url.matches('^/api/music/uploaded/[a-zA-Z0-9_%\\-]+$')
+            )
+          )
+          || (
+            url.size() >= 15
+            && url[0:8] == 'spotify:'
+            && url.matches('^spotify:(track|album|playlist|episode):[a-zA-Z0-9]+$')
+          )
         );
     }
 
@@ -167,10 +378,10 @@ service cloud.firestore {
       return item is map
         && item.keys().hasAll(['userId', 'displayName'])
         && item.keys().hasOnly(['userId', 'displayName'])
-        && isValidId(item.userId)
         && item.displayName is string
         && item.displayName.size() >= 2
-        && item.displayName.size() <= 60;
+        && item.displayName.size() <= 60
+        && isValidId(item.userId);
     }
 
     function isValidTaggedMembersList(list) {
@@ -191,13 +402,13 @@ service cloud.firestore {
     function isValidFollowerLink(data) {
       return data.keys().hasAll(['followerId', 'targetUserId', 'createdAt'])
         && data.keys().hasOnly(['followerId', 'targetUserId', 'createdAt'])
-        && isValidId(data.followerId)
-        && isValidId(data.targetUserId)
+        && data.createdAt is timestamp
         && data.followerId != data.targetUserId
-        && data.createdAt is timestamp;
+        && isValidId(data.followerId)
+        && isValidId(data.targetUserId);
     }
 
-    // --- Validation Blueprints ---
+    // --- Validation Blueprints (Ordered: Keys -> Cheap Scalars/Timestamps -> IDs -> Arrays/Regexes) ---
     function isValidPublicProfile(data) {
       return data.keys().hasAll(['userId', 'displayName', 'bio', 'listeningNote', 'createdAt', 'updatedAt'])
         && data.keys().hasOnly([
@@ -208,22 +419,22 @@ service cloud.firestore {
           'discoverable', 'commentsDisabled',
           'isAdmin', 'badges', 'createdAt', 'updatedAt'
         ])
-        && isValidId(data.userId)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && (!('discoverable' in data) || data.discoverable is bool)
+        && (!('commentsDisabled' in data) || data.commentsDisabled is bool)
+        && (!('isAdmin' in data) || data.isAdmin is bool)
+        && (!('photoLayout' in data) || data.photoLayout in ['album', 'cote', 'bento', 'galerie'])
         && data.displayName is string && data.displayName.size() >= 2 && data.displayName.size() <= 60
         && data.bio is string && data.bio.size() <= 320
         && data.listeningNote is string && data.listeningNote.size() <= 200
         && (!('favoriteTrackTitle' in data) || (data.favoriteTrackTitle is string && data.favoriteTrackTitle.size() <= 120))
         && (!('favoriteTrackArtist' in data) || (data.favoriteTrackArtist is string && data.favoriteTrackArtist.size() <= 100))
-        && (!('favoriteTrackUrl' in data) || (data.favoriteTrackUrl is string && data.favoriteTrackUrl.size() <= 500 && isValidSafeMusicUrl(data.favoriteTrackUrl)))
         && (!('favoriteNovel' in data) || (data.favoriteNovel is string && data.favoriteNovel.size() <= 140))
         && (!('interests' in data) || (data.interests is string && data.interests.size() <= 240))
-        && (!('avatarUrl' in data) || (data.avatarUrl is string && data.avatarUrl.size() <= 60000 && isValidSafeImageUrl(data.avatarUrl)))
-        && (!('photoLayout' in data) || data.photoLayout in ['album', 'cote', 'bento', 'galerie'])
         && (!('photoAlbumTitle' in data) || (data.photoAlbumTitle is string && data.photoAlbumTitle.size() <= 100))
         && (!('photoAlbumNote' in data) || (data.photoAlbumNote is string && data.photoAlbumNote.size() <= 240))
-        && (!('discoverable' in data) || data.discoverable is bool)
-        && (!('commentsDisabled' in data) || data.commentsDisabled is bool)
-        && (!('isAdmin' in data) || data.isAdmin is bool)
+        && isValidId(data.userId)
         && (
           !('badges' in data)
           || (
@@ -236,8 +447,8 @@ service cloud.firestore {
             && (data.badges.size() < 5 || isValidMemberBadge(data.badges[4]))
           )
         )
-        && data.createdAt is timestamp
-        && data.updatedAt is timestamp;
+        && (!('favoriteTrackUrl' in data) || (data.favoriteTrackUrl is string && data.favoriteTrackUrl.size() <= 500 && isValidSafeMusicUrl(data.favoriteTrackUrl)))
+        && (!('avatarUrl' in data) || (data.avatarUrl is string && data.avatarUrl.size() <= 60000 && isValidSafeImageUrl(data.avatarUrl)));
     }
 
     function isValidWallItem(data) {
@@ -252,25 +463,25 @@ service cloud.firestore {
           'displayOrder', 'photoPlacement',
           'createdAt', 'updatedAt'
         ])
-        && isValidId(data.itemId)
-        && isValidId(data.ownerId)
-        && data.ownerName is string && data.ownerName.size() >= 2 && data.ownerName.size() <= 60
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
         && data.visibility == 'public'
         && data.kind in ['photo', 'music', 'novel', 'note']
+        && data.accentTone in ['ink', 'ochre', 'terracotta', 'sage', 'sand']
+        && (!('displayOrder' in data) || (data.displayOrder is int && data.displayOrder >= 0 && data.displayOrder <= 10000))
+        && (!('photoPlacement' in data) || data.photoPlacement in ['auto', 'top', 'side'])
+        && data.ownerName is string && data.ownerName.size() >= 2 && data.ownerName.size() <= 60
         && data.title is string && data.title.size() >= 1 && data.title.size() <= 140
         && data.subtitle is string && data.subtitle.size() <= 140
         && data.body is string && data.body.size() <= 600
         && data.mediaUrl is string && data.mediaUrl.size() <= 160000
+        && isValidId(data.itemId)
+        && isValidId(data.ownerId)
         && (
           (data.kind == 'photo' && isValidSafeImageUrl(data.mediaUrl))
           || (data.kind == 'music' && isValidSafeMusicUrl(data.mediaUrl))
           || (data.kind in ['novel', 'note'] && isValidSafeHttpUrl(data.mediaUrl))
-        )
-        && data.accentTone in ['ink', 'ochre', 'terracotta', 'sage', 'sand']
-        && (!('displayOrder' in data) || (data.displayOrder is int && data.displayOrder >= 0 && data.displayOrder <= 10000))
-        && (!('photoPlacement' in data) || data.photoPlacement in ['auto', 'top', 'side'])
-        && data.createdAt is timestamp
-        && data.updatedAt is timestamp;
+        );
     }
 
     function isValidPrivateInfo(data) {
@@ -279,11 +490,13 @@ service cloud.firestore {
           'userId', 'email', 'declaredAge', 'birthYear', 'ageUpdatedAt',
           'favoriteThemes', 'createdAt', 'updatedAt'
         ])
-        && isValidId(data.userId)
-        && data.email is string && data.email.size() >= 3 && data.email.size() <= 200
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && (!('ageUpdatedAt' in data) || data.ageUpdatedAt is timestamp)
         && (!('declaredAge' in data) || (data.declaredAge is int && data.declaredAge >= 13 && data.declaredAge <= 115))
         && (!('birthYear' in data) || (data.birthYear is int && data.birthYear >= 1900 && data.birthYear <= 2026))
-        && (!('ageUpdatedAt' in data) || data.ageUpdatedAt is timestamp)
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 200
+        && isValidId(data.userId)
         && (!('favoriteThemes' in data) || (
           data.favoriteThemes is list
           && data.favoriteThemes.size() <= 6
@@ -293,9 +506,7 @@ service cloud.firestore {
           && (data.favoriteThemes.size() < 4 || isValidSalonId(data.favoriteThemes[3]))
           && (data.favoriteThemes.size() < 5 || isValidSalonId(data.favoriteThemes[4]))
           && (data.favoriteThemes.size() < 6 || isValidSalonId(data.favoriteThemes[5]))
-        ))
-        && data.createdAt is timestamp
-        && data.updatedAt is timestamp;
+        ));
     }
 
     function isValidBookmark(data) {
@@ -308,19 +519,19 @@ service cloud.firestore {
           'storyAuthorName', 'storyTheme', 'customSalonId', 'customSalonName',
           'storyScope', 'storyFormat', 'readingMinutes', 'createdAt'
         ])
-        && isValidId(data.userId)
-        && isValidId(data.storyId)
-        && data.storyTitle is string && data.storyTitle.size() >= 1 && data.storyTitle.size() <= 140
-        && data.storyExcerpt is string && data.storyExcerpt.size() <= 300
-        && isValidId(data.storyAuthorId)
-        && data.storyAuthorName is string && data.storyAuthorName.size() >= 2 && data.storyAuthorName.size() <= 60
+        && data.createdAt is timestamp
         && isValidSalonId(data.storyTheme)
-        && (!('customSalonId' in data) || isValidId(data.customSalonId))
-        && (!('customSalonName' in data) || (data.customSalonName is string && data.customSalonName.size() <= 80))
         && (!('storyScope' in data) || data.storyScope in ['salon', 'pelemele'])
         && (!('storyFormat' in data) || data.storyFormat in ['confession', 'roman'])
         && data.readingMinutes is int && data.readingMinutes >= 1 && data.readingMinutes <= 60
-        && data.createdAt is timestamp;
+        && data.storyTitle is string && data.storyTitle.size() >= 1 && data.storyTitle.size() <= 140
+        && data.storyExcerpt is string && data.storyExcerpt.size() <= 300
+        && data.storyAuthorName is string && data.storyAuthorName.size() >= 2 && data.storyAuthorName.size() <= 60
+        && (!('customSalonName' in data) || (data.customSalonName is string && data.customSalonName.size() <= 80))
+        && isValidId(data.userId)
+        && isValidId(data.storyId)
+        && isValidId(data.storyAuthorId)
+        && (!('customSalonId' in data) || isValidId(data.customSalonId));
     }
 
     function isValidQuote(data) {
@@ -335,22 +546,22 @@ service cloud.firestore {
           'storyAuthorName', 'storyTheme', 'customSalonId', 'customSalonName',
           'storyScope', 'storyFormat', 'createdAt'
         ])
+        && data.createdAt is timestamp
+        && isValidSalonId(data.storyTheme)
+        && (!('storyScope' in data) || data.storyScope in ['salon', 'pelemele'])
+        && (!('storyFormat' in data) || data.storyFormat in ['confession', 'roman'])
+        && data.chapterNumber is int && data.chapterNumber >= 1 && data.chapterNumber <= 500
+        && data.paragraphIndex is int && data.paragraphIndex >= 0 && data.paragraphIndex <= 5000
+        && (!('chapterTitle' in data) || (data.chapterTitle is string && data.chapterTitle.size() >= 1 && data.chapterTitle.size() <= 140))
+        && data.quoteText is string && data.quoteText.size() >= 3 && data.quoteText.size() <= 800
+        && data.storyTitle is string && data.storyTitle.size() >= 1 && data.storyTitle.size() <= 140
+        && data.storyAuthorName is string && data.storyAuthorName.size() >= 2 && data.storyAuthorName.size() <= 60
+        && (!('customSalonName' in data) || (data.customSalonName is string && data.customSalonName.size() <= 80))
         && isValidId(data.quoteId)
         && isValidId(data.userId)
         && isValidId(data.storyId)
-        && data.chapterNumber is int && data.chapterNumber >= 1 && data.chapterNumber <= 500
-        && (!('chapterTitle' in data) || (data.chapterTitle is string && data.chapterTitle.size() >= 1 && data.chapterTitle.size() <= 140))
-        && data.paragraphIndex is int && data.paragraphIndex >= 0 && data.paragraphIndex <= 5000
-        && data.quoteText is string && data.quoteText.size() >= 3 && data.quoteText.size() <= 800
-        && data.storyTitle is string && data.storyTitle.size() >= 1 && data.storyTitle.size() <= 140
         && isValidId(data.storyAuthorId)
-        && data.storyAuthorName is string && data.storyAuthorName.size() >= 2 && data.storyAuthorName.size() <= 60
-        && isValidSalonId(data.storyTheme)
-        && (!('customSalonId' in data) || isValidId(data.customSalonId))
-        && (!('customSalonName' in data) || (data.customSalonName is string && data.customSalonName.size() <= 80))
-        && (!('storyScope' in data) || data.storyScope in ['salon', 'pelemele'])
-        && (!('storyFormat' in data) || data.storyFormat in ['confession', 'roman'])
-        && data.createdAt is timestamp;
+        && (!('customSalonId' in data) || isValidId(data.customSalonId));
     }
 
     function isValidRepost(data) {
@@ -365,29 +576,29 @@ service cloud.firestore {
           'customSalonId', 'customSalonName', 'storyScope', 'storyFormat',
           'readingMinutes', 'note', 'visibility', 'allowedViewerIds', 'createdAt', 'updatedAt'
         ])
-        && isValidId(data.repostId)
-        && isValidId(data.reposterId)
-        && data.reposterName is string && data.reposterName.size() >= 2 && data.reposterName.size() <= 60
-        && isValidId(data.storyId)
-        && data.storyTitle is string && data.storyTitle.size() >= 1 && data.storyTitle.size() <= 140
-        && data.storyExcerpt is string && data.storyExcerpt.size() <= 300
-        && isValidId(data.storyAuthorId)
-        && data.storyAuthorName is string && data.storyAuthorName.size() >= 2 && data.storyAuthorName.size() <= 60
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && data.visibility in ['public', 'contacts', 'custom', 'private']
         && isValidSalonId(data.storyTheme)
-        && (!('customSalonId' in data) || isValidId(data.customSalonId))
-        && (!('customSalonName' in data) || (data.customSalonName is string && data.customSalonName.size() <= 80))
         && (!('storyScope' in data) || data.storyScope in ['salon', 'pelemele'])
         && (!('storyFormat' in data) || data.storyFormat in ['confession', 'roman'])
         && data.readingMinutes is int && data.readingMinutes >= 1 && data.readingMinutes <= 60
+        && data.reposterName is string && data.reposterName.size() >= 2 && data.reposterName.size() <= 60
+        && data.storyTitle is string && data.storyTitle.size() >= 1 && data.storyTitle.size() <= 140
+        && data.storyExcerpt is string && data.storyExcerpt.size() <= 300
+        && data.storyAuthorName is string && data.storyAuthorName.size() >= 2 && data.storyAuthorName.size() <= 60
+        && (!('customSalonName' in data) || (data.customSalonName is string && data.customSalonName.size() <= 80))
         && data.note is string && data.note.size() <= 280
-        && data.visibility in ['public', 'contacts', 'custom', 'private']
+        && isValidId(data.repostId)
+        && isValidId(data.reposterId)
+        && isValidId(data.storyId)
+        && isValidId(data.storyAuthorId)
+        && (!('customSalonId' in data) || isValidId(data.customSalonId))
         && (!('allowedViewerIds' in data) || isValidUidList20(data.allowedViewerIds))
         && (
           data.visibility != 'custom'
           || ('allowedViewerIds' in data && data.allowedViewerIds.size() > 0 && data.allowedViewerIds.size() <= 20)
-        )
-        && data.createdAt is timestamp
-        && data.updatedAt is timestamp;
+        );
     }
 
     function isValidStory(data) {
@@ -408,46 +619,46 @@ service cloud.firestore {
           'readingMinutes', 'resonanceCount', 'echoCount', 'lastEchoId',
           'viewCount', 'lastViewId', 'taggedMemberIds', 'taggedMembers', 'createdAt', 'updatedAt'
         ])
-        && isValidId(data.storyId)
-        && isValidId(data.authorId)
-        && data.authorName is string && data.authorName.size() >= 2 && data.authorName.size() <= 60
-        && data.title is string && data.title.size() >= 3 && data.title.size() <= 140
-        && data.excerpt is string && data.excerpt.size() >= 10 && data.excerpt.size() <= 300
-        && data.content is string && data.content.size() >= 20 && data.content.size() <= 8000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && data.visibility in ['public', 'private']
         && isValidSalonId(data.theme)
-        && (!('customSalonId' in data) || isValidId(data.customSalonId))
-        && (!('customSalonName' in data) || (data.customSalonName is string && data.customSalonName.size() >= 3 && data.customSalonName.size() <= 80))
+        && data.readingMinutes is int && data.readingMinutes >= 1 && data.readingMinutes <= 60
+        && data.resonanceCount is int && data.resonanceCount >= 0
+        && data.echoCount is int && data.echoCount >= 0
+        && (!('viewCount' in data) || (data.viewCount is int && data.viewCount >= 0))
+        && (!('chapterCount' in data) || (data.chapterCount is int && data.chapterCount >= 0 && data.chapterCount <= 500))
+        && (!('minAge' in data) || (data.minAge is int && data.minAge in [0, 13, 16, 18]))
+        && (!('isAnonymous' in data) || data.isAnonymous is bool)
+        && (!('isMature' in data) || data.isMature is bool)
+        && (!('charterAttested' in data) || data.charterAttested is bool)
+        && (!('plagiarismAttested' in data) || data.plagiarismAttested is bool)
         && (!('customSalonVisibility' in data) || data.customSalonVisibility in ['public', 'private'])
         && (!('storyScope' in data) || data.storyScope in ['salon', 'pelemele'])
         && (!('storyFormat' in data) || data.storyFormat in ['confession', 'roman'])
         && (!('novelGenre' in data) || data.novelGenre in ['poeme', 'drame', 'romance', 'historique', 'fantastique', 'polar', 'contemporain', 'essai', 'autre'])
-        && (!('coverUrl' in data) || (data.coverUrl is string && data.coverUrl.size() <= 160000 && isValidSafeImageUrl(data.coverUrl)))
-        && (!('plagiarismAttested' in data) || data.plagiarismAttested is bool)
         && (!('releaseCadence' in data) || data.releaseCadence in ['unique', 'hebdomadaire', 'bihebdomadaire', 'libre'])
         && (!('seriesStatus' in data) || data.seriesStatus in ['complet', 'en-cours', 'termine'])
-        && (!('chapterCount' in data) || (data.chapterCount is int && data.chapterCount >= 0 && data.chapterCount <= 500))
-        && (!('lastChapterId' in data) || isValidId(data.lastChapterId))
-        && data.promptQuestion is string && data.promptQuestion.size() <= 240
-        && data.visibility in ['public', 'private']
-        && (!('isAnonymous' in data) || data.isAnonymous is bool)
-        && (!('minAge' in data) || (data.minAge is int && data.minAge in [0, 13, 16, 18]))
-        && (!('isMature' in data) || data.isMature is bool)
-        && (!('matureReason' in data) || (data.matureReason is string && data.matureReason.size() <= 180))
-        && (!('charterAttested' in data) || data.charterAttested is bool)
-        && (!('themeTrackTitle' in data) || (data.themeTrackTitle is string && data.themeTrackTitle.size() <= 120))
-        && (!('themeTrackArtist' in data) || (data.themeTrackArtist is string && data.themeTrackArtist.size() <= 100))
-        && (!('themeTrackUrl' in data) || (data.themeTrackUrl is string && data.themeTrackUrl.size() <= 1000 && isValidSafeMusicUrl(data.themeTrackUrl)))
         && (!('themeTrackSource' in data) || data.themeTrackSource in ['online', 'device'])
         && (!('capsuleUnlockAt' in data) || data.capsuleUnlockAt == null || data.capsuleUnlockAt is timestamp)
+        && data.authorName is string && data.authorName.size() >= 2 && data.authorName.size() <= 60
+        && data.title is string && data.title.size() >= 3 && data.title.size() <= 140
+        && data.excerpt is string && data.excerpt.size() >= 10 && data.excerpt.size() <= 300
+        && data.content is string && data.content.size() >= 20 && data.content.size() <= 8000
+        && data.promptQuestion is string && data.promptQuestion.size() <= 240
+        && (!('customSalonName' in data) || (data.customSalonName is string && data.customSalonName.size() >= 3 && data.customSalonName.size() <= 80))
+        && (!('matureReason' in data) || (data.matureReason is string && data.matureReason.size() <= 180))
+        && (!('themeTrackTitle' in data) || (data.themeTrackTitle is string && data.themeTrackTitle.size() <= 120))
+        && (!('themeTrackArtist' in data) || (data.themeTrackArtist is string && data.themeTrackArtist.size() <= 100))
         && (!('riddleQuestion' in data) || (data.riddleQuestion is string && data.riddleQuestion.size() <= 180))
         && (!('riddleHint' in data) || (data.riddleHint is string && data.riddleHint.size() <= 140))
-        && (!('riddleAnswerHash' in data) || (data.riddleAnswerHash is string && (data.riddleAnswerHash == '' || data.riddleAnswerHash.matches('^[a-f0-9]{64}$'))))
-        && data.readingMinutes is int && data.readingMinutes >= 1 && data.readingMinutes <= 60
-        && data.resonanceCount is int && data.resonanceCount >= 0
-        && data.echoCount is int && data.echoCount >= 0
+        && isValidId(data.storyId)
+        && isValidId(data.authorId)
+        && (!('customSalonId' in data) || isValidId(data.customSalonId))
+        && (!('lastChapterId' in data) || isValidId(data.lastChapterId))
         && (!('lastEchoId' in data) || isValidId(data.lastEchoId))
-        && (!('viewCount' in data) || (data.viewCount is int && data.viewCount >= 0))
         && (!('lastViewId' in data) || isValidId(data.lastViewId))
+        && (!('riddleAnswerHash' in data) || (data.riddleAnswerHash is string && (data.riddleAnswerHash == '' || (data.riddleAnswerHash.size() == 64 && data.riddleAnswerHash.matches('^[a-f0-9]{64}$')))))
         && (!('taggedMemberIds' in data) || isValidUidList10(data.taggedMemberIds))
         && (!('taggedMembers' in data) || isValidTaggedMembersList(data.taggedMembers))
         && (!('taggedMemberIds' in data) || !('taggedMembers' in data) || data.taggedMemberIds.size() == data.taggedMembers.size())
@@ -459,8 +670,8 @@ service cloud.firestore {
             && (!('taggedMembers' in data) || data.taggedMembers.size() == 0)
           )
         )
-        && data.createdAt is timestamp
-        && data.updatedAt is timestamp;
+        && (!('themeTrackUrl' in data) || (data.themeTrackUrl is string && data.themeTrackUrl.size() <= 1000 && isValidSafeMusicUrl(data.themeTrackUrl)))
+        && (!('coverUrl' in data) || (data.coverUrl is string && data.coverUrl.size() <= 160000 && isValidSafeImageUrl(data.coverUrl)));
     }
 
     function isValidChapter(data) {
@@ -475,43 +686,43 @@ service cloud.firestore {
           'themeTrackTitle', 'themeTrackArtist', 'themeTrackUrl', 'themeTrackSource',
           'readingMinutes', 'createdAt', 'updatedAt'
         ])
-        && isValidId(data.chapterId)
-        && isValidId(data.storyId)
-        && isValidId(data.authorId)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
         && data.storyVisibility in ['public', 'private']
         && data.chapterNumber is int && data.chapterNumber >= 1 && data.chapterNumber <= 500
+        && data.readingMinutes is int && data.readingMinutes >= 1 && data.readingMinutes <= 60
+        && (!('themeTrackSource' in data) || data.themeTrackSource in ['online', 'device'])
         && data.title is string && data.title.size() >= 2 && data.title.size() <= 140
         && data.content is string && data.content.size() >= 20 && data.content.size() <= 12000
         && data.authorNote is string && data.authorNote.size() <= 400
         && (!('themeTrackTitle' in data) || (data.themeTrackTitle is string && data.themeTrackTitle.size() <= 120))
         && (!('themeTrackArtist' in data) || (data.themeTrackArtist is string && data.themeTrackArtist.size() <= 100))
-        && (!('themeTrackUrl' in data) || (data.themeTrackUrl is string && data.themeTrackUrl.size() <= 1000 && isValidSafeMusicUrl(data.themeTrackUrl)))
-        && (!('themeTrackSource' in data) || data.themeTrackSource in ['online', 'device'])
-        && data.readingMinutes is int && data.readingMinutes >= 1 && data.readingMinutes <= 60
-        && data.createdAt is timestamp
-        && data.updatedAt is timestamp;
+        && isValidId(data.chapterId)
+        && isValidId(data.storyId)
+        && isValidId(data.authorId)
+        && (!('themeTrackUrl' in data) || (data.themeTrackUrl is string && data.themeTrackUrl.size() <= 1000 && isValidSafeMusicUrl(data.themeTrackUrl)));
     }
 
     function isValidResonance(data) {
       return data.keys().hasAll(['userId', 'storyId', 'createdAt'])
         && data.keys().hasOnly(['userId', 'storyId', 'authorId', 'createdAt'])
+        && data.createdAt is timestamp
         && isValidId(data.userId)
         && isValidId(data.storyId)
-        && (!('authorId' in data) || isValidId(data.authorId))
-        && data.createdAt is timestamp;
+        && (!('authorId' in data) || isValidId(data.authorId));
     }
 
     function isValidStoryView(data) {
       return data.keys().hasAll(['viewId', 'storyId', 'authorId', 'viewerId', 'dateKey', 'createdAt'])
         && data.keys().hasOnly(['viewId', 'storyId', 'authorId', 'viewerId', 'dateKey', 'createdAt'])
+        && data.createdAt is timestamp
+        && data.dateKey is string
+        && data.dateKey.size() == 10
         && isValidId(data.viewId)
         && isValidId(data.storyId)
         && isValidId(data.authorId)
         && isValidId(data.viewerId)
-        && data.dateKey is string
-        && data.dateKey.size() == 10
-        && data.dateKey.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
-        && data.createdAt is timestamp;
+        && data.dateKey.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
     }
 
     function isValidEcho(data) {
@@ -523,14 +734,14 @@ service cloud.firestore {
           'echoId', 'storyId', 'storyVisibility', 'authorId', 'authorName',
           'replyType', 'content', 'createdAt'
         ])
+        && data.createdAt is timestamp
+        && data.storyVisibility == 'public'
+        && data.replyType in ['comment', 'resonance', 'question', 'experience']
+        && data.authorName is string && data.authorName.size() >= 2 && data.authorName.size() <= 60
+        && data.content is string && data.content.size() >= 2 && data.content.size() <= 1500
         && isValidId(data.echoId)
         && isValidId(data.storyId)
-        && data.storyVisibility == 'public'
-        && isValidId(data.authorId)
-        && data.authorName is string && data.authorName.size() >= 2 && data.authorName.size() <= 60
-        && data.replyType in ['comment', 'resonance', 'question', 'experience']
-        && data.content is string && data.content.size() >= 2 && data.content.size() <= 1500
-        && data.createdAt is timestamp;
+        && isValidId(data.authorId);
     }
 
     function isValidPassageReaction(data) {
@@ -542,17 +753,17 @@ service cloud.firestore {
           'reactionId', 'storyId', 'storyVisibility', 'chapterNumber', 'paragraphIndex',
           'emotion', 'note', 'authorId', 'authorName', 'createdAt', 'updatedAt'
         ])
-        && isValidId(data.reactionId)
-        && isValidId(data.storyId)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
         && data.storyVisibility == 'public'
+        && data.emotion in ['touche', 'frisson', 'sourire', 'etonne', 'profond']
         && data.chapterNumber is int && data.chapterNumber >= 1 && data.chapterNumber <= 500
         && data.paragraphIndex is int && data.paragraphIndex >= 0 && data.paragraphIndex <= 5000
-        && data.emotion in ['touche', 'frisson', 'sourire', 'etonne', 'profond']
         && data.note is string && data.note.size() <= 220
-        && isValidId(data.authorId)
         && data.authorName is string && data.authorName.size() >= 2 && data.authorName.size() <= 60
-        && data.createdAt is timestamp
-        && data.updatedAt is timestamp;
+        && isValidId(data.reactionId)
+        && isValidId(data.storyId)
+        && isValidId(data.authorId);
     }
 
     function isValidPlagiarismReport(data) {
@@ -562,13 +773,13 @@ service cloud.firestore {
         && data.keys().hasOnly([
           'storyId', 'reporterId', 'reporterName', 'reason', 'details', 'referenceUrl', 'createdAt'
         ])
+        && data.createdAt is timestamp
+        && data.reason in ['copie-interne', 'oeuvre-publiee', 'autre']
+        && data.reporterName is string && data.reporterName.size() >= 2 && data.reporterName.size() <= 60
+        && data.details is string && data.details.size() >= 10 && data.details.size() <= 600
         && isValidId(data.storyId)
         && isValidId(data.reporterId)
-        && data.reporterName is string && data.reporterName.size() >= 2 && data.reporterName.size() <= 60
-        && data.reason in ['copie-interne', 'oeuvre-publiee', 'autre']
-        && data.details is string && data.details.size() >= 10 && data.details.size() <= 600
-        && data.referenceUrl is string && data.referenceUrl.size() <= 300 && isValidSafeHttpUrl(data.referenceUrl)
-        && data.createdAt is timestamp;
+        && data.referenceUrl is string && data.referenceUrl.size() <= 300 && isValidSafeHttpUrl(data.referenceUrl);
     }
 
     function isValidSalonMessage(data) {
@@ -578,12 +789,12 @@ service cloud.firestore {
         && data.keys().hasOnly([
           'messageId', 'salonId', 'senderId', 'senderName', 'content', 'createdAt'
         ])
-        && isValidId(data.messageId)
+        && data.createdAt is timestamp
         && isValidSalonId(data.salonId)
-        && isValidId(data.senderId)
         && data.senderName is string && data.senderName.size() >= 2 && data.senderName.size() <= 60
         && data.content is string && data.content.size() >= 1 && data.content.size() <= 1000
-        && data.createdAt is timestamp;
+        && isValidId(data.messageId)
+        && isValidId(data.senderId);
     }
 
     function isValidCustomSalon(data) {
@@ -597,20 +808,20 @@ service cloud.firestore {
           'visibility', 'ownerId', 'ownerName', 'accentTone', 'avatarUrl', 'minAge', 'memberCount',
           'createdAt', 'updatedAt'
         ])
-        && isValidId(data.salonId)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && data.visibility in ['public', 'private']
+        && data.accentTone in ['ink', 'ochre', 'terracotta', 'sage', 'sand']
+        && data.memberCount is int && data.memberCount >= 1
+        && (!('minAge' in data) || (data.minAge is int && data.minAge in [0, 13, 16, 18]))
         && data.name is string && data.name.size() >= 3 && data.name.size() <= 80
         && data.description is string && data.description.size() >= 10 && data.description.size() <= 360
         && data.promptQuestion is string && data.promptQuestion.size() <= 240
         && data.admissionRules is string && data.admissionRules.size() <= 500
-        && data.visibility in ['public', 'private']
-        && isValidId(data.ownerId)
         && data.ownerName is string && data.ownerName.size() >= 2 && data.ownerName.size() <= 60
-        && data.accentTone in ['ink', 'ochre', 'terracotta', 'sage', 'sand']
-        && (!('avatarUrl' in data) || (data.avatarUrl is string && data.avatarUrl.size() <= 60000 && isValidSafeImageUrl(data.avatarUrl)))
-        && (!('minAge' in data) || (data.minAge is int && data.minAge in [0, 13, 16, 18]))
-        && data.memberCount is int && data.memberCount >= 1
-        && data.createdAt is timestamp
-        && data.updatedAt is timestamp;
+        && isValidId(data.salonId)
+        && isValidId(data.ownerId)
+        && (!('avatarUrl' in data) || (data.avatarUrl is string && data.avatarUrl.size() <= 60000 && isValidSafeImageUrl(data.avatarUrl)));
     }
 
     function isValidSalonThread(data) {
@@ -623,20 +834,20 @@ service cloud.firestore {
           'title', 'body', 'minAge', 'isMature', 'matureReason',
           'replyCount', 'lastReplyId', 'createdAt', 'updatedAt'
         ])
-        && isValidId(data.threadId)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
         && data.salonScope in ['predefined', 'custom']
-        && isValidId(data.salonId)
-        && isValidId(data.authorId)
+        && data.replyCount is int && data.replyCount >= 0
+        && (!('minAge' in data) || (data.minAge is int && data.minAge in [0, 13, 16, 18]))
+        && (!('isMature' in data) || data.isMature is bool)
         && data.authorName is string && data.authorName.size() >= 2 && data.authorName.size() <= 60
         && data.title is string && data.title.size() >= 4 && data.title.size() <= 140
         && data.body is string && data.body.size() <= 1500
-        && (!('minAge' in data) || (data.minAge is int && data.minAge in [0, 13, 16, 18]))
-        && (!('isMature' in data) || data.isMature is bool)
         && (!('matureReason' in data) || (data.matureReason is string && data.matureReason.size() <= 180))
-        && data.replyCount is int && data.replyCount >= 0
-        && (!('lastReplyId' in data) || isValidId(data.lastReplyId))
-        && data.createdAt is timestamp
-        && data.updatedAt is timestamp;
+        && isValidId(data.threadId)
+        && isValidId(data.salonId)
+        && isValidId(data.authorId)
+        && (!('lastReplyId' in data) || isValidId(data.lastReplyId));
     }
 
     function isValidSalonThreadReply(data) {
@@ -646,13 +857,13 @@ service cloud.firestore {
         && data.keys().hasOnly([
           'replyId', 'threadId', 'salonId', 'authorId', 'authorName', 'content', 'createdAt'
         ])
+        && data.createdAt is timestamp
+        && data.authorName is string && data.authorName.size() >= 2 && data.authorName.size() <= 60
+        && data.content is string && data.content.size() >= 2 && data.content.size() <= 1200
         && isValidId(data.replyId)
         && isValidId(data.threadId)
         && isValidId(data.salonId)
-        && isValidId(data.authorId)
-        && data.authorName is string && data.authorName.size() >= 2 && data.authorName.size() <= 60
-        && data.content is string && data.content.size() >= 2 && data.content.size() <= 1200
-        && data.createdAt is timestamp;
+        && isValidId(data.authorId);
     }
 
     function isValidSalonMember(data) {
@@ -664,15 +875,15 @@ service cloud.firestore {
           'userId', 'salonId', 'salonOwnerId', 'userName', 'requestNote',
           'status', 'role', 'createdAt', 'updatedAt'
         ])
-        && isValidId(data.userId)
-        && isValidId(data.salonId)
-        && isValidId(data.salonOwnerId)
-        && data.userName is string && data.userName.size() >= 2 && data.userName.size() <= 60
-        && data.requestNote is string && data.requestNote.size() <= 300
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
         && data.status in ['pending', 'approved', 'rejected']
         && data.role in ['owner', 'moderator', 'member']
-        && data.createdAt is timestamp
-        && data.updatedAt is timestamp;
+        && data.userName is string && data.userName.size() >= 2 && data.userName.size() <= 60
+        && data.requestNote is string && data.requestNote.size() <= 300
+        && isValidId(data.userId)
+        && isValidId(data.salonId)
+        && isValidId(data.salonOwnerId);
     }
 
     function isValidSalonModerator(data) {
@@ -682,12 +893,12 @@ service cloud.firestore {
         && data.keys().hasOnly([
           'userId', 'salonId', 'userName', 'assignedById', 'createdAt', 'updatedAt'
         ])
-        && isValidId(data.userId)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
         && isValidSalonId(data.salonId)
         && data.userName is string && data.userName.size() >= 2 && data.userName.size() <= 60
-        && isValidId(data.assignedById)
-        && data.createdAt is timestamp
-        && data.updatedAt is timestamp;
+        && isValidId(data.userId)
+        && isValidId(data.assignedById);
     }
 
     function isValidCustomSalonMessage(data) {
@@ -697,12 +908,12 @@ service cloud.firestore {
         && data.keys().hasOnly([
           'messageId', 'salonId', 'senderId', 'senderName', 'content', 'createdAt'
         ])
-        && isValidId(data.messageId)
-        && isValidId(data.salonId)
-        && isValidId(data.senderId)
+        && data.createdAt is timestamp
         && data.senderName is string && data.senderName.size() >= 2 && data.senderName.size() <= 60
         && data.content is string && data.content.size() >= 1 && data.content.size() <= 1000
-        && data.createdAt is timestamp;
+        && isValidId(data.messageId)
+        && isValidId(data.salonId)
+        && isValidId(data.senderId);
     }
 
     function isValidExchange(data) {
@@ -716,31 +927,31 @@ service cloud.firestore {
           'recipientId', 'recipientName', 'participantIds', 'hiddenFor', 'status',
           'lastMessagePreview', 'lastSenderId', 'createdAt', 'updatedAt'
         ])
-        && isValidId(data.exchangeId)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && data.status in ['active', 'archived']
         && (!('kind' in data) || data.kind in ['story', 'direct'])
-        && isValidId(data.storyId)
-        && data.storyTitle is string && data.storyTitle.size() >= 1 && data.storyTitle.size() <= 140
-        && isValidId(data.initiatorId)
-        && data.initiatorName is string && data.initiatorName.size() >= 2 && data.initiatorName.size() <= 60
-        && isValidId(data.recipientId)
-        && data.recipientName is string && data.recipientName.size() >= 2 && data.recipientName.size() <= 60
         && data.initiatorId != data.recipientId
         && data.participantIds is list
         && data.participantIds.size() == 2
+        && data.participantIds[0] != data.participantIds[1]
+        && data.storyTitle is string && data.storyTitle.size() >= 1 && data.storyTitle.size() <= 140
+        && data.initiatorName is string && data.initiatorName.size() >= 2 && data.initiatorName.size() <= 60
+        && data.recipientName is string && data.recipientName.size() >= 2 && data.recipientName.size() <= 60
+        && data.lastMessagePreview is string && data.lastMessagePreview.size() <= 160
+        && isValidId(data.exchangeId)
+        && isValidId(data.storyId)
+        && isValidId(data.initiatorId)
+        && isValidId(data.recipientId)
+        && isValidId(data.lastSenderId)
         && isValidId(data.participantIds[0])
         && isValidId(data.participantIds[1])
-        && data.participantIds[0] != data.participantIds[1]
         && (!('hiddenFor' in data) || (
           data.hiddenFor is list
           && data.hiddenFor.size() <= 2
           && (data.hiddenFor.size() < 1 || (isValidId(data.hiddenFor[0]) && data.hiddenFor[0] in data.participantIds))
           && (data.hiddenFor.size() < 2 || (isValidId(data.hiddenFor[1]) && data.hiddenFor[1] in data.participantIds))
-        ))
-        && data.status in ['active', 'archived']
-        && data.lastMessagePreview is string && data.lastMessagePreview.size() <= 160
-        && isValidId(data.lastSenderId)
-        && data.createdAt is timestamp
-        && data.updatedAt is timestamp;
+        ));
     }
 
     function isValidMessage(data) {
@@ -752,12 +963,14 @@ service cloud.firestore {
           'messageId', 'exchangeId', 'senderId', 'senderName',
           'participantIds', 'hiddenFor', 'content', 'createdAt'
         ])
+        && data.createdAt is timestamp
+        && data.participantIds is list
+        && data.participantIds.size() == 2
+        && data.senderName is string && data.senderName.size() >= 2 && data.senderName.size() <= 60
+        && data.content is string && data.content.size() >= 1 && data.content.size() <= 2000
         && isValidId(data.messageId)
         && isValidId(data.exchangeId)
         && isValidId(data.senderId)
-        && data.senderName is string && data.senderName.size() >= 2 && data.senderName.size() <= 60
-        && data.participantIds is list
-        && data.participantIds.size() == 2
         && isValidId(data.participantIds[0])
         && isValidId(data.participantIds[1])
         && (!('hiddenFor' in data) || (
@@ -765,9 +978,7 @@ service cloud.firestore {
           && data.hiddenFor.size() <= 2
           && (data.hiddenFor.size() < 1 || (isValidId(data.hiddenFor[0]) && data.hiddenFor[0] in data.participantIds))
           && (data.hiddenFor.size() < 2 || (isValidId(data.hiddenFor[1]) && data.hiddenFor[1] in data.participantIds))
-        ))
-        && data.content is string && data.content.size() >= 1 && data.content.size() <= 2000
-        && data.createdAt is timestamp;
+        ));
     }
 
     function isValidUserRelationship(data) {
@@ -779,24 +990,24 @@ service cloud.firestore {
           'ownerId', 'targetUserId', 'targetName', 'relation',
           'reason', 'createdAt', 'updatedAt'
         ])
-        && isValidId(data.ownerId)
-        && isValidId(data.targetUserId)
-        && data.ownerId != data.targetUserId
-        && data.targetName is string && data.targetName.size() >= 2 && data.targetName.size() <= 60
-        && data.relation in ['blocked', 'not_interested']
-        && data.reason is string && data.reason.size() <= 240
         && data.createdAt is timestamp
-        && data.updatedAt is timestamp;
+        && data.updatedAt is timestamp
+        && data.ownerId != data.targetUserId
+        && data.relation in ['blocked', 'not_interested']
+        && data.targetName is string && data.targetName.size() >= 2 && data.targetName.size() <= 60
+        && data.reason is string && data.reason.size() <= 240
+        && isValidId(data.ownerId)
+        && isValidId(data.targetUserId);
     }
 
     function isValidFavoriteAuthor(data) {
       return data.keys().hasAll(['ownerId', 'authorId', 'authorName', 'createdAt'])
         && data.keys().hasOnly(['ownerId', 'authorId', 'authorName', 'createdAt'])
-        && isValidId(data.ownerId)
-        && isValidId(data.authorId)
+        && data.createdAt is timestamp
         && data.ownerId != data.authorId
         && data.authorName is string && data.authorName.size() >= 2 && data.authorName.size() <= 60
-        && data.createdAt is timestamp;
+        && isValidId(data.ownerId)
+        && isValidId(data.authorId);
     }
 
     function isValidModerationAiAnalysis(ai) {
@@ -813,23 +1024,23 @@ service cloud.firestore {
           'summary', 'suggestedDecisionReason', 'needsAdminIntervention',
           'interventionReason'
         ])
-        && ai.analyzedAtIso is string && ai.analyzedAtIso.size() <= 40
-        && ai.model is string && ai.model.size() <= 60
         && ai.verdict in ['outrage_confirme', 'incertain_a_verifier', 'aucun_outrage']
         && ai.confidencePercent is int && ai.confidencePercent >= 0 && ai.confidencePercent <= 100
         && ai.recommendedAction in ['avertir', 'examen_manuel', 'classer']
         && ai.suggestedGravity in ['aucune', 'moderee', 'grave', 'critique']
+        && ai.needsAdminIntervention is bool
+        && ai.analyzedAtIso is string && ai.analyzedAtIso.size() <= 40
+        && ai.model is string && ai.model.size() <= 60
+        && ai.summary is string && ai.summary.size() <= 1000
+        && ai.suggestedDecisionReason is string && ai.suggestedDecisionReason.size() <= 800
+        && ai.interventionReason is string && ai.interventionReason.size() <= 400
         && ai.suggestedCriteria is list && ai.suggestedCriteria.size() <= 6
         && (ai.suggestedCriteria.size() < 1 || (ai.suggestedCriteria[0] is string && ai.suggestedCriteria[0].size() <= 80))
         && (ai.suggestedCriteria.size() < 2 || (ai.suggestedCriteria[1] is string && ai.suggestedCriteria[1].size() <= 80))
         && (ai.suggestedCriteria.size() < 3 || (ai.suggestedCriteria[2] is string && ai.suggestedCriteria[2].size() <= 80))
         && (ai.suggestedCriteria.size() < 4 || (ai.suggestedCriteria[3] is string && ai.suggestedCriteria[3].size() <= 80))
         && (ai.suggestedCriteria.size() < 5 || (ai.suggestedCriteria[4] is string && ai.suggestedCriteria[4].size() <= 80))
-        && (ai.suggestedCriteria.size() < 6 || (ai.suggestedCriteria[5] is string && ai.suggestedCriteria[5].size() <= 80))
-        && ai.summary is string && ai.summary.size() <= 1000
-        && ai.suggestedDecisionReason is string && ai.suggestedDecisionReason.size() <= 800
-        && ai.needsAdminIntervention is bool
-        && ai.interventionReason is string && ai.interventionReason.size() <= 400;
+        && (ai.suggestedCriteria.size() < 6 || (ai.suggestedCriteria[5] is string && ai.suggestedCriteria[5].size() <= 80));
     }
 
     function isValidModerationCase(data) {
@@ -848,26 +1059,36 @@ service cloud.firestore {
           'warningIssued', 'warningId', 'reviewerId', 'reviewerName', 'reviewedAt',
           'aiAnalysis', 'createdAt', 'updatedAt'
         ])
-        && isValidId(data.caseId)
-        && isValidId(data.reporterId)
-        && data.reporterName is string && data.reporterName.size() >= 2 && data.reporterName.size() <= 60
-        && isValidId(data.targetUserId)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && (!('reviewedAt' in data) || data.reviewedAt is timestamp)
         && data.reporterId != data.targetUserId
-        && data.targetUserName is string && data.targetUserName.size() >= 2 && data.targetUserName.size() <= 60
+        && data.warningIssued is bool
+        && data.status in ['open', 'under_review', 'resolved_warned', 'resolved_dismissed']
+        && data.reviewStep in ['recu', 'analyse_faits', 'evaluation_gravite', 'decision_prise']
+        && data.gravityLevel in ['aucune', 'moderee', 'grave', 'critique']
         && data.targetType in [
           'private_message', 'story', 'echo', 'salon_message',
           'salon_thread', 'thread_reply', 'profile'
         ]
-        && isValidId(data.targetId)
-        && isValidId(data.targetContextId)
-        && data.targetExcerpt is string && data.targetExcerpt.size() <= 1000
         && data.category in [
           'propos-outrageants', 'harcelement', 'haine-discrimination',
           'contenu-inapproprie', 'usurpation-spam', 'plagiat', 'autre'
         ]
+        && data.reporterName is string && data.reporterName.size() >= 2 && data.reporterName.size() <= 60
+        && data.targetUserName is string && data.targetUserName.size() >= 2 && data.targetUserName.size() <= 60
+        && data.targetExcerpt is string && data.targetExcerpt.size() <= 1000
         && data.description is string && data.description.size() >= 10 && data.description.size() <= 800
-        && data.status in ['open', 'under_review', 'resolved_warned', 'resolved_dismissed']
-        && data.reviewStep in ['recu', 'analyse_faits', 'evaluation_gravite', 'decision_prise']
+        && data.caseNotes is string && data.caseNotes.size() <= 1000
+        && data.decisionReason is string && data.decisionReason.size() <= 800
+        && (!('reviewerName' in data) || (data.reviewerName is string && data.reviewerName.size() >= 2 && data.reviewerName.size() <= 60))
+        && isValidId(data.caseId)
+        && isValidId(data.reporterId)
+        && isValidId(data.targetUserId)
+        && isValidId(data.targetId)
+        && isValidId(data.targetContextId)
+        && (!('warningId' in data) || isValidId(data.warningId))
+        && (!('reviewerId' in data) || isValidId(data.reviewerId))
         && data.evaluationCriteria is list
         && data.evaluationCriteria.size() <= 6
         && (data.evaluationCriteria.size() < 1 || (data.evaluationCriteria[0] is string && data.evaluationCriteria[0].size() <= 80))
@@ -876,17 +1097,7 @@ service cloud.firestore {
         && (data.evaluationCriteria.size() < 4 || (data.evaluationCriteria[3] is string && data.evaluationCriteria[3].size() <= 80))
         && (data.evaluationCriteria.size() < 5 || (data.evaluationCriteria[4] is string && data.evaluationCriteria[4].size() <= 80))
         && (data.evaluationCriteria.size() < 6 || (data.evaluationCriteria[5] is string && data.evaluationCriteria[5].size() <= 80))
-        && data.gravityLevel in ['aucune', 'moderee', 'grave', 'critique']
-        && data.caseNotes is string && data.caseNotes.size() <= 1000
-        && data.decisionReason is string && data.decisionReason.size() <= 800
-        && data.warningIssued is bool
-        && (!('warningId' in data) || isValidId(data.warningId))
-        && (!('reviewerId' in data) || isValidId(data.reviewerId))
-        && (!('reviewerName' in data) || (data.reviewerName is string && data.reviewerName.size() >= 2 && data.reviewerName.size() <= 60))
-        && (!('reviewedAt' in data) || data.reviewedAt is timestamp)
-        && (!('aiAnalysis' in data) || isValidModerationAiAnalysis(data.aiAnalysis))
-        && data.createdAt is timestamp
-        && data.updatedAt is timestamp;
+        && (!('aiAnalysis' in data) || isValidModerationAiAnalysis(data.aiAnalysis));
     }
 
     function isValidMemberWarning(data) {
@@ -901,34 +1112,35 @@ service cloud.firestore {
           'issuedById', 'issuedByName', 'acknowledged', 'acknowledgedAt',
           'createdAt', 'updatedAt'
         ])
-        && isValidId(data.warningId)
-        && isValidId(data.caseId)
-        && isValidId(data.targetUserId)
-        && data.targetUserName is string && data.targetUserName.size() >= 2 && data.targetUserName.size() <= 60
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && (!('acknowledgedAt' in data) || data.acknowledgedAt is timestamp)
+        && data.acknowledged is bool
+        && data.severity in ['moderee', 'grave', 'critique']
         && data.category in [
           'propos-outrageants', 'harcelement', 'haine-discrimination',
           'contenu-inapproprie', 'usurpation-spam', 'plagiat', 'autre'
         ]
-        && data.severity in ['moderee', 'grave', 'critique']
+        && data.targetUserName is string && data.targetUserName.size() >= 2 && data.targetUserName.size() <= 60
         && data.justification is string && data.justification.size() >= 10 && data.justification.size() <= 800
         && data.excerptSnapshot is string && data.excerptSnapshot.size() <= 1000
-        && isValidId(data.issuedById)
         && data.issuedByName is string && data.issuedByName.size() >= 2 && data.issuedByName.size() <= 60
-        && data.acknowledged is bool
-        && (!('acknowledgedAt' in data) || data.acknowledgedAt is timestamp)
-        && data.createdAt is timestamp
-        && data.updatedAt is timestamp;
+        && isValidId(data.warningId)
+        && isValidId(data.caseId)
+        && isValidId(data.targetUserId)
+        && isValidId(data.issuedById);
     }
 
     function isValidMobileDistributionConfig(data) {
       return data.keys().hasAll(['githubRepoUrl', 'updatedBy', 'updatedAt'])
         && data.keys().hasOnly(['githubRepoUrl', 'updatedBy', 'updatedAt'])
+        && data.updatedAt is timestamp
+        && isValidId(data.updatedBy)
         && data.githubRepoUrl is string
         && data.githubRepoUrl.size() >= 19
         && data.githubRepoUrl.size() <= 200
-        && data.githubRepoUrl.matches('^https://github\\.com/[a-zA-Z0-9_.-]+/[a-zA-Z0-9_.-]+$')
-        && isValidId(data.updatedBy)
-        && data.updatedAt is timestamp;
+        && data.githubRepoUrl[0:19] == 'https://github.com/'
+        && data.githubRepoUrl.matches('^https://github\\.com/[a-zA-Z0-9_.-]+/[a-zA-Z0-9_.-]+$');
     }
 
     function isValidAppAnnouncement(data) {
@@ -942,11 +1154,16 @@ service cloud.firestore {
           'summary', 'highlights', 'authorId', 'authorName',
           'isPinned', 'createdAt', 'updatedAt'
         ])
-        && isValidId(data.announcementId)
-        && data.versionLabel is string && data.versionLabel.size() <= 40
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && data.isPinned is bool
         && data.category in ['nouveaute', 'amelioration', 'correctif', 'annonce']
+        && data.versionLabel is string && data.versionLabel.size() <= 40
         && data.title is string && data.title.size() >= 3 && data.title.size() <= 140
         && data.summary is string && data.summary.size() >= 10 && data.summary.size() <= 2000
+        && data.authorName is string && data.authorName.size() >= 2 && data.authorName.size() <= 60
+        && isValidId(data.announcementId)
+        && isValidId(data.authorId)
         && data.highlights is list && data.highlights.size() <= 8
         && (data.highlights.size() < 1 || (data.highlights[0] is string && data.highlights[0].size() >= 1 && data.highlights[0].size() <= 180))
         && (data.highlights.size() < 2 || (data.highlights[1] is string && data.highlights[1].size() >= 1 && data.highlights[1].size() <= 180))
@@ -955,12 +1172,7 @@ service cloud.firestore {
         && (data.highlights.size() < 5 || (data.highlights[4] is string && data.highlights[4].size() >= 1 && data.highlights[4].size() <= 180))
         && (data.highlights.size() < 6 || (data.highlights[5] is string && data.highlights[5].size() >= 1 && data.highlights[5].size() <= 180))
         && (data.highlights.size() < 7 || (data.highlights[6] is string && data.highlights[6].size() >= 1 && data.highlights[6].size() <= 180))
-        && (data.highlights.size() < 8 || (data.highlights[7] is string && data.highlights[7].size() >= 1 && data.highlights[7].size() <= 180))
-        && isValidId(data.authorId)
-        && data.authorName is string && data.authorName.size() >= 2 && data.authorName.size() <= 60
-        && data.isPinned is bool
-        && data.createdAt is timestamp
-        && data.updatedAt is timestamp;
+        && (data.highlights.size() < 8 || (data.highlights[7] is string && data.highlights[7].size() >= 1 && data.highlights[7].size() <= 180));
     }
 
     function isValidAppFeedbackReport(data) {
@@ -974,19 +1186,19 @@ service cloud.firestore {
           'title', 'description', 'appContext', 'status', 'adminNote',
           'reviewedByName', 'createdAt', 'updatedAt'
         ])
-        && isValidId(data.reportId)
-        && isValidId(data.reporterId)
-        && data.reporterName is string && data.reporterName.size() >= 2 && data.reporterName.size() <= 60
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
         && data.category in ['bug', 'amelioration', 'audio_lecture', 'interface', 'autre']
+        && data.status in ['nouveau', 'en_etude', 'planifie', 'resolu', 'ferme']
+        && data.reporterName is string && data.reporterName.size() >= 2 && data.reporterName.size() <= 60
         && data.area is string && data.area.size() <= 80
         && data.title is string && data.title.size() >= 3 && data.title.size() <= 120
         && data.description is string && data.description.size() >= 10 && data.description.size() <= 2000
         && data.appContext is string && data.appContext.size() <= 180
-        && data.status in ['nouveau', 'en_etude', 'planifie', 'resolu', 'ferme']
         && data.adminNote is string && data.adminNote.size() <= 1000
         && (!('reviewedByName' in data) || (data.reviewedByName is string && data.reviewedByName.size() >= 2 && data.reviewedByName.size() <= 60))
-        && data.createdAt is timestamp
-        && data.updatedAt is timestamp;
+        && isValidId(data.reportId)
+        && isValidId(data.reporterId);
     }
 
     // --- Collection Rules ---
@@ -1001,10 +1213,10 @@ service cloud.firestore {
         && isOwner(userId)
         && isValidPublicProfile(incoming())
         && incoming().userId == request.auth.uid
-        && (!('isAdmin' in incoming()) || incoming().isAdmin == false || isAdminEmail())
-        && (!('badges' in incoming()) || (incoming().badges is list && incoming().badges.size() == 0) || isAdminEmail())
         && incoming().createdAt == request.time
-        && incoming().updatedAt == request.time;
+        && incoming().updatedAt == request.time
+        && (!('isAdmin' in incoming()) || incoming().isAdmin == false || isAdminEmail())
+        && (!('badges' in incoming()) || (incoming().badges is list && incoming().badges.size() == 0) || isAdminEmail());
       allow update: if isVerifiedUser()
         && isValidId(userId)
         && isValidPublicProfile(incoming())
@@ -1015,32 +1227,35 @@ service cloud.firestore {
           (
             isOwner(userId)
             && (
-              (!('isAdmin' in existing()) && !('isAdmin' in incoming()))
-              || ('isAdmin' in existing() && 'isAdmin' in incoming() && incoming().isAdmin == existing().isAdmin)
+              (
+                (
+                  (!('isAdmin' in existing()) && !('isAdmin' in incoming()))
+                  || ('isAdmin' in existing() && 'isAdmin' in incoming() && incoming().isAdmin == existing().isAdmin)
+                )
+                && (
+                  (!('badges' in existing()) && !('badges' in incoming()))
+                  || ('badges' in existing() && 'badges' in incoming() && incoming().badges == existing().badges)
+                )
+                && incoming().diff(existing()).affectedKeys().hasOnly([
+                  'displayName', 'bio', 'listeningNote',
+                  'favoriteTrackTitle', 'favoriteTrackArtist', 'favoriteTrackUrl',
+                  'favoriteNovel', 'interests', 'avatarUrl',
+                  'photoLayout', 'photoAlbumTitle', 'photoAlbumNote',
+                  'discoverable', 'commentsDisabled', 'updatedAt'
+                ])
+              )
+              || (
+                isAdminEmail()
+                && incoming().diff(existing()).affectedKeys().hasOnly([
+                  'displayName', 'bio', 'listeningNote',
+                  'favoriteTrackTitle', 'favoriteTrackArtist', 'favoriteTrackUrl',
+                  'favoriteNovel', 'interests', 'avatarUrl',
+                  'photoLayout', 'photoAlbumTitle', 'photoAlbumNote',
+                  'discoverable', 'commentsDisabled',
+                  'isAdmin', 'badges', 'updatedAt'
+                ])
+              )
             )
-            && (
-              (!('badges' in existing()) && !('badges' in incoming()))
-              || ('badges' in existing() && 'badges' in incoming() && incoming().badges == existing().badges)
-            )
-            && incoming().diff(existing()).affectedKeys().hasOnly([
-              'displayName', 'bio', 'listeningNote',
-              'favoriteTrackTitle', 'favoriteTrackArtist', 'favoriteTrackUrl',
-              'favoriteNovel', 'interests', 'avatarUrl',
-              'photoLayout', 'photoAlbumTitle', 'photoAlbumNote',
-              'discoverable', 'commentsDisabled', 'updatedAt'
-            ])
-          )
-          || (
-            isOwner(userId)
-            && isAdminEmail()
-            && incoming().diff(existing()).affectedKeys().hasOnly([
-              'displayName', 'bio', 'listeningNote',
-              'favoriteTrackTitle', 'favoriteTrackArtist', 'favoriteTrackUrl',
-              'favoriteNovel', 'interests', 'avatarUrl',
-              'photoLayout', 'photoAlbumTitle', 'photoAlbumNote',
-              'discoverable', 'commentsDisabled',
-              'isAdmin', 'badges', 'updatedAt'
-            ])
           )
           || (
             isAdminEmail()
@@ -1136,17 +1351,7 @@ service cloud.firestore {
           && incoming().updatedAt == request.time
           && exists(/databases/$(database)/documents/publicProfiles/$(userId))
           && exists(/databases/$(database)/documents/stories/$(storyId))
-          && canReadStoryData(get(/databases/$(database)/documents/stories/$(storyId)).data)
-          && (
-            incoming().visibility == 'private'
-            || (
-              get(/databases/$(database)/documents/stories/$(storyId)).data.visibility == 'public'
-              && (
-                !('customSalonVisibility' in get(/databases/$(database)/documents/stories/$(storyId)).data)
-                || get(/databases/$(database)/documents/stories/$(storyId)).data.customSalonVisibility != 'private'
-              )
-            )
-          );
+          && canCreateRepostForStory(storyId, incoming().visibility);
         allow update: if isVerifiedUser()
           && isValidId(userId)
           && isValidId(storyId)
@@ -1168,14 +1373,7 @@ service cloud.firestore {
           ])
           && (
             incoming().visibility == 'private'
-            || (
-              exists(/databases/$(database)/documents/stories/$(storyId))
-              && get(/databases/$(database)/documents/stories/$(storyId)).data.visibility == 'public'
-              && (
-                !('customSalonVisibility' in get(/databases/$(database)/documents/stories/$(storyId)).data)
-                || get(/databases/$(database)/documents/stories/$(storyId)).data.customSalonVisibility != 'private'
-              )
-            )
+            || isPublicNonPrivateSalonStory(storyId)
           );
         allow delete: if isVerifiedUser()
           && isValidId(userId)
@@ -1223,8 +1421,7 @@ service cloud.firestore {
         && incoming().userId == request.auth.uid
         && incoming().storyId == storyId
         && incoming().createdAt == request.time
-        && exists(/databases/$(database)/documents/stories/$(storyId))
-        && canReadStoryData(get(/databases/$(database)/documents/stories/$(storyId)).data);
+        && isPublicOrMemberStory(storyId);
       allow update: if false;
       allow delete: if isVerifiedUser()
         && isValidId(userId)
@@ -1245,8 +1442,7 @@ service cloud.firestore {
         && incoming().quoteId == quoteId
         && incoming().userId == request.auth.uid
         && incoming().createdAt == request.time
-        && exists(/databases/$(database)/documents/stories/$(incoming().storyId))
-        && canReadStoryData(get(/databases/$(database)/documents/stories/$(incoming().storyId)).data);
+        && isPublicOrMemberStory(incoming().storyId);
       allow update: if false;
       allow delete: if isVerifiedUser()
         && isValidId(userId)
@@ -1359,10 +1555,9 @@ service cloud.firestore {
       allow create: if isVerifiedUser()
         && isValidId(storyId)
         && isValidStory(incoming())
-        && meetsStoryFormatMinLength(incoming())
-        && incoming().charterAttested == true
         && incoming().storyId == storyId
         && incoming().authorId == request.auth.uid
+        && incoming().charterAttested == true
         && incoming().resonanceCount == 0
         && incoming().echoCount == 0
         && (!('viewCount' in incoming()) || incoming().viewCount == 0)
@@ -1372,27 +1567,8 @@ service cloud.firestore {
         && (!('chapterCount' in incoming()) || incoming().chapterCount <= 1)
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
-        && (
-          !('customSalonId' in incoming())
-          || (
-            'customSalonName' in incoming()
-            && 'customSalonVisibility' in incoming()
-            && exists(/databases/$(database)/documents/customSalons/$(incoming().customSalonId))
-            && incoming().customSalonName == get(/databases/$(database)/documents/customSalons/$(incoming().customSalonId)).data.name
-            && incoming().customSalonVisibility == get(/databases/$(database)/documents/customSalons/$(incoming().customSalonId)).data.visibility
-            && (
-              (incoming().customSalonVisibility == 'public')
-              || (
-                incoming().customSalonVisibility == 'private'
-                && incoming().visibility == 'private'
-                && (
-                  get(/databases/$(database)/documents/customSalons/$(incoming().customSalonId)).data.ownerId == request.auth.uid
-                  || isApprovedCustomSalonMember(incoming().customSalonId)
-                )
-              )
-            )
-          )
-        );
+        && meetsStoryFormatMinLength(incoming())
+        && isValidStoryCustomSalonBinding(incoming());
 
       allow update: if isVerifiedUser()
         && isValidId(storyId)
@@ -1407,17 +1583,13 @@ service cloud.firestore {
             existing().authorId == request.auth.uid
             && incoming().resonanceCount == existing().resonanceCount
             && incoming().echoCount == existing().echoCount
-            && (
-              (!('content' in incoming().diff(existing()).affectedKeys()) && !('storyFormat' in incoming().diff(existing()).affectedKeys()))
-              || meetsStoryFormatMinLength(incoming())
-            )
+            && (!('customSalonVisibility' in existing()) || existing().customSalonVisibility != 'private' || incoming().visibility == 'private')
             && ((!('customSalonId' in existing()) && !('customSalonId' in incoming()))
               || ('customSalonId' in existing() && 'customSalonId' in incoming() && incoming().customSalonId == existing().customSalonId))
             && ((!('customSalonName' in existing()) && !('customSalonName' in incoming()))
               || ('customSalonName' in existing() && 'customSalonName' in incoming() && incoming().customSalonName == existing().customSalonName))
             && ((!('customSalonVisibility' in existing()) && !('customSalonVisibility' in incoming()))
               || ('customSalonVisibility' in existing() && 'customSalonVisibility' in incoming() && incoming().customSalonVisibility == existing().customSalonVisibility))
-            && (!('customSalonVisibility' in existing()) || existing().customSalonVisibility != 'private' || incoming().visibility == 'private')
             && ((!('viewCount' in existing()) && !('viewCount' in incoming()))
               || ('viewCount' in existing() && 'viewCount' in incoming() && incoming().viewCount == existing().viewCount))
             && ((!('lastViewId' in existing()) && !('lastViewId' in incoming()))
@@ -1437,6 +1609,10 @@ service cloud.firestore {
               'riddleAnswerHash', 'promptQuestion', 'visibility', 'isAnonymous',
               'readingMinutes', 'taggedMemberIds', 'taggedMembers', 'updatedAt'
             ])
+            && (
+              (!('content' in incoming().diff(existing()).affectedKeys()) && !('storyFormat' in incoming().diff(existing()).affectedKeys()))
+              || meetsStoryFormatMinLength(incoming())
+            )
           )
           ||
           // Action B: Atomic resonance toggle on a public story
@@ -1462,8 +1638,8 @@ service cloud.firestore {
           (
             existing().visibility == 'public'
             && 'lastEchoId' in incoming()
-            && incoming().diff(existing()).affectedKeys().hasOnly(['echoCount', 'lastEchoId', 'updatedAt'])
             && incoming().echoCount == existing().echoCount + 1
+            && incoming().diff(existing()).affectedKeys().hasOnly(['echoCount', 'lastEchoId', 'updatedAt'])
             && !exists(/databases/$(database)/documents/stories/$(storyId)/echoes/$(incoming().lastEchoId))
             && existsAfter(/databases/$(database)/documents/stories/$(storyId)/echoes/$(incoming().lastEchoId))
           )
@@ -1473,13 +1649,13 @@ service cloud.firestore {
             existing().authorId == request.auth.uid
             && 'lastChapterId' in incoming()
             && 'chapterCount' in incoming()
-            && incoming().diff(existing()).affectedKeys().hasOnly([
-              'chapterCount', 'lastChapterId', 'seriesStatus', 'updatedAt'
-            ])
             && (
               ('chapterCount' in existing() && incoming().chapterCount == existing().chapterCount + 1)
               || (!('chapterCount' in existing()) && incoming().chapterCount == 2)
             )
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'chapterCount', 'lastChapterId', 'seriesStatus', 'updatedAt'
+            ])
             && !exists(/databases/$(database)/documents/stories/$(storyId)/chapters/$(incoming().lastChapterId))
             && existsAfter(/databases/$(database)/documents/stories/$(storyId)/chapters/$(incoming().lastChapterId))
           )
@@ -1488,11 +1664,11 @@ service cloud.firestore {
           (
             existing().visibility == 'public'
             && 'lastViewId' in incoming()
-            && incoming().diff(existing()).affectedKeys().hasOnly(['viewCount', 'lastViewId', 'updatedAt'])
             && (
               ('viewCount' in existing() && incoming().viewCount == existing().viewCount + 1)
               || (!('viewCount' in existing()) && incoming().viewCount == 1)
             )
+            && incoming().diff(existing()).affectedKeys().hasOnly(['viewCount', 'lastViewId', 'updatedAt'])
             && !exists(/databases/$(database)/documents/stories/$(storyId)/views/$(incoming().lastViewId))
             && existsAfter(/databases/$(database)/documents/stories/$(storyId)/views/$(incoming().lastViewId))
           )
@@ -1500,9 +1676,9 @@ service cloud.firestore {
           // Action F: Admin removes an echo and decrements echoCount atomically
           (
             isAdminEmail()
-            && incoming().diff(existing()).affectedKeys().hasOnly(['echoCount', 'updatedAt'])
             && existing().echoCount > 0
             && incoming().echoCount == existing().echoCount - 1
+            && incoming().diff(existing()).affectedKeys().hasOnly(['echoCount', 'updatedAt'])
           )
         );
 
@@ -1515,41 +1691,29 @@ service cloud.firestore {
         allow get: if isValidId(storyId)
           && isValidId(chapterId)
           && (
-            get(/databases/$(database)/documents/stories/$(storyId)).data.visibility == 'public'
-            || (isSignedIn() && existing().authorId == request.auth.uid)
-            || (
-              isSignedIn()
-              && 'customSalonId' in get(/databases/$(database)/documents/stories/$(storyId)).data
-              && get(/databases/$(database)/documents/stories/$(storyId)).data.customSalonVisibility == 'private'
-              && isApprovedCustomSalonMember(get(/databases/$(database)/documents/stories/$(storyId)).data.customSalonId)
-            )
+            (isSignedIn() && existing().authorId == request.auth.uid)
+            || isPublicOrMemberStory(storyId)
           );
         allow list: if resource.data.storyVisibility == 'public'
           || (isSignedIn() && resource.data.authorId == request.auth.uid)
-          || (
-            isSignedIn()
-            && 'customSalonId' in get(/databases/$(database)/documents/stories/$(storyId)).data
-            && get(/databases/$(database)/documents/stories/$(storyId)).data.customSalonVisibility == 'private'
-            && isApprovedCustomSalonMember(get(/databases/$(database)/documents/stories/$(storyId)).data.customSalonId)
-          );
+          || (isSignedIn() && isPrivateStorySalonMember(storyId));
         allow create: if isVerifiedUser()
           && isValidId(storyId)
           && isValidId(chapterId)
           && isValidChapter(incoming())
-          && incoming().content.size() >= 3000
           && incoming().chapterId == chapterId
           && incoming().storyId == storyId
           && incoming().authorId == request.auth.uid
+          && incoming().content.size() >= 3000
           && incoming().createdAt == request.time
           && incoming().updatedAt == request.time
-          && get(/databases/$(database)/documents/stories/$(storyId)).data.authorId == request.auth.uid
-          && incoming().storyVisibility == get(/databases/$(database)/documents/stories/$(storyId)).data.visibility
+          && exists(/databases/$(database)/documents/stories/$(storyId))
+          && matchesChapterParentStory(storyId, incoming())
           && getAfter(/databases/$(database)/documents/stories/$(storyId)).data.lastChapterId == chapterId;
         allow update: if isVerifiedUser()
           && isValidId(storyId)
           && isValidId(chapterId)
           && isValidChapter(incoming())
-          && (!('content' in incoming().diff(existing()).affectedKeys()) || incoming().content.size() >= 3000)
           && existing().authorId == request.auth.uid
           && incoming().chapterId == existing().chapterId
           && incoming().storyId == existing().storyId
@@ -1560,7 +1724,8 @@ service cloud.firestore {
           && incoming().diff(existing()).affectedKeys().hasOnly([
             'title', 'content', 'authorNote', 'themeTrackTitle', 'themeTrackArtist',
             'themeTrackUrl', 'themeTrackSource', 'readingMinutes', 'storyVisibility', 'updatedAt'
-          ]);
+          ])
+          && (!('content' in incoming().diff(existing()).affectedKeys()) || incoming().content.size() >= 3000);
         allow delete: if isVerifiedUser()
           && isValidId(storyId)
           && isValidId(chapterId)
@@ -1572,8 +1737,8 @@ service cloud.firestore {
         allow get: if isValidId(storyId)
           && isValidId(userId)
           && (
-            get(/databases/$(database)/documents/stories/$(storyId)).data.visibility == 'public'
-            || isOwner(userId)
+            isOwner(userId)
+            || isPublicStoryById(storyId)
           );
         allow list: if isSignedIn()
           && resource.data.authorId == request.auth.uid;
@@ -1586,15 +1751,14 @@ service cloud.firestore {
           && incoming().storyId == storyId
           && 'authorId' in incoming()
           && incoming().createdAt == request.time
-          && get(/databases/$(database)/documents/stories/$(storyId)).data.visibility == 'public'
-          && incoming().authorId == get(/databases/$(database)/documents/stories/$(storyId)).data.authorId
-          && getAfter(/databases/$(database)/documents/stories/$(storyId)).data.resonanceCount
-             == get(/databases/$(database)/documents/stories/$(storyId)).data.resonanceCount + 1;
+          && exists(/databases/$(database)/documents/stories/$(storyId))
+          && matchesPublicStoryForResonance(storyId, incoming().authorId);
         allow update: if false;
         allow delete: if isVerifiedUser()
           && isValidId(storyId)
           && isValidId(userId)
           && isOwner(userId)
+          && exists(/databases/$(database)/documents/stories/$(storyId))
           && getAfter(/databases/$(database)/documents/stories/$(storyId)).data.resonanceCount
              == get(/databases/$(database)/documents/stories/$(storyId)).data.resonanceCount - 1;
       }
@@ -1615,9 +1779,8 @@ service cloud.firestore {
           && incoming().storyId == storyId
           && incoming().viewerId == request.auth.uid
           && incoming().createdAt == request.time
-          && get(/databases/$(database)/documents/stories/$(storyId)).data.visibility == 'public'
-          && incoming().authorId == get(/databases/$(database)/documents/stories/$(storyId)).data.authorId
-          && getAfter(/databases/$(database)/documents/stories/$(storyId)).data.lastViewId == viewId;
+          && exists(/databases/$(database)/documents/stories/$(storyId))
+          && matchesPublicStoryForView(storyId, incoming().authorId, viewId);
         allow update: if false;
         allow delete: if false;
       }
@@ -1627,8 +1790,8 @@ service cloud.firestore {
         allow get: if isValidId(storyId)
           && isValidId(echoId)
           && (
-            get(/databases/$(database)/documents/stories/$(storyId)).data.visibility == 'public'
-            || (isSignedIn() && existing().authorId == request.auth.uid)
+            (isSignedIn() && existing().authorId == request.auth.uid)
+            || isPublicStoryById(storyId)
           );
         allow list: if resource.data.storyVisibility == 'public'
           || (isSignedIn() && resource.data.authorId == request.auth.uid);
@@ -1641,13 +1804,8 @@ service cloud.firestore {
           && incoming().authorId == request.auth.uid
           && incoming().storyVisibility == 'public'
           && incoming().createdAt == request.time
-          && get(/databases/$(database)/documents/stories/$(storyId)).data.visibility == 'public'
-          && getAfter(/databases/$(database)/documents/stories/$(storyId)).data.lastEchoId == echoId
-          && (
-            !exists(/databases/$(database)/documents/publicProfiles/$(get(/databases/$(database)/documents/stories/$(storyId)).data.authorId))
-            || !('commentsDisabled' in get(/databases/$(database)/documents/publicProfiles/$(get(/databases/$(database)/documents/stories/$(storyId)).data.authorId)).data)
-            || get(/databases/$(database)/documents/publicProfiles/$(get(/databases/$(database)/documents/stories/$(storyId)).data.authorId)).data.commentsDisabled != true
-          );
+          && isPublicStoryWithCommentsEnabled(storyId)
+          && getAfter(/databases/$(database)/documents/stories/$(storyId)).data.lastEchoId == echoId;
         allow update: if false;
         allow delete: if isVerifiedUser()
           && isValidId(storyId)
@@ -1660,8 +1818,8 @@ service cloud.firestore {
         allow get: if isValidId(storyId)
           && isValidId(reactionId)
           && (
-            get(/databases/$(database)/documents/stories/$(storyId)).data.visibility == 'public'
-            || (isSignedIn() && existing().authorId == request.auth.uid)
+            (isSignedIn() && existing().authorId == request.auth.uid)
+            || isPublicStoryById(storyId)
           );
         allow list: if resource.data.storyVisibility == 'public'
           || (isSignedIn() && resource.data.authorId == request.auth.uid);
@@ -1675,17 +1833,12 @@ service cloud.firestore {
           && incoming().storyVisibility == 'public'
           && incoming().createdAt == request.time
           && incoming().updatedAt == request.time
-          && get(/databases/$(database)/documents/stories/$(storyId)).data.visibility == 'public'
-          && (
-            !exists(/databases/$(database)/documents/publicProfiles/$(get(/databases/$(database)/documents/stories/$(storyId)).data.authorId))
-            || !('commentsDisabled' in get(/databases/$(database)/documents/publicProfiles/$(get(/databases/$(database)/documents/stories/$(storyId)).data.authorId)).data)
-            || get(/databases/$(database)/documents/publicProfiles/$(get(/databases/$(database)/documents/stories/$(storyId)).data.authorId)).data.commentsDisabled != true
-          );
+          && isPublicStoryWithCommentsEnabled(storyId);
         allow update: if isVerifiedUser()
           && isValidId(storyId)
           && isValidId(reactionId)
-          && existing().authorId == request.auth.uid
           && isValidPassageReaction(incoming())
+          && existing().authorId == request.auth.uid
           && incoming().reactionId == existing().reactionId
           && incoming().storyId == existing().storyId
           && incoming().storyVisibility == existing().storyVisibility
@@ -1708,7 +1861,10 @@ service cloud.firestore {
           && isValidId(userId)
           && (
             isOwner(userId)
-            || get(/databases/$(database)/documents/stories/$(storyId)).data.authorId == request.auth.uid
+            || (
+              exists(/databases/$(database)/documents/stories/$(storyId))
+              && get(/databases/$(database)/documents/stories/$(storyId)).data.authorId == request.auth.uid
+            )
           );
         allow list: if isSignedIn()
           && resource.data.reporterId == request.auth.uid;
@@ -1720,8 +1876,8 @@ service cloud.firestore {
           && incoming().storyId == storyId
           && incoming().reporterId == request.auth.uid
           && incoming().createdAt == request.time
-          && get(/databases/$(database)/documents/stories/$(storyId)).data.visibility == 'public'
-          && get(/databases/$(database)/documents/stories/$(storyId)).data.storyFormat == 'roman';
+          && exists(/databases/$(database)/documents/stories/$(storyId))
+          && isPublicNovelStory(storyId);
         allow update: if false;
         allow delete: if false;
       }
@@ -1749,8 +1905,8 @@ service cloud.firestore {
         && isValidId(messageId)
         && (
           existing().senderId == request.auth.uid
-          || isPredefinedSalonModerator(salonId)
           || isAdminEmail()
+          || isPredefinedSalonModerator(salonId)
         );
     }
 
@@ -1796,8 +1952,8 @@ service cloud.firestore {
           ||
           (
             'lastReplyId' in incoming()
-            && incoming().diff(existing()).affectedKeys().hasOnly(['replyCount', 'lastReplyId', 'updatedAt'])
             && incoming().replyCount == existing().replyCount + 1
+            && incoming().diff(existing()).affectedKeys().hasOnly(['replyCount', 'lastReplyId', 'updatedAt'])
             && !exists(/databases/$(database)/documents/salons/$(salonId)/threads/$(threadId)/replies/$(incoming().lastReplyId))
             && existsAfter(/databases/$(database)/documents/salons/$(salonId)/threads/$(threadId)/replies/$(incoming().lastReplyId))
           )
@@ -1807,8 +1963,8 @@ service cloud.firestore {
         && isValidId(threadId)
         && (
           existing().authorId == request.auth.uid
-          || isPredefinedSalonModerator(salonId)
           || isAdminEmail()
+          || isPredefinedSalonModerator(salonId)
         );
 
       match /replies/{replyId} {
@@ -1837,8 +1993,8 @@ service cloud.firestore {
           && isValidId(replyId)
           && (
             existing().authorId == request.auth.uid
-            || isPredefinedSalonModerator(salonId)
             || isAdminEmail()
+            || isPredefinedSalonModerator(salonId)
           );
       }
     }
@@ -1931,30 +2087,18 @@ service cloud.firestore {
           && isValidId(userId)
           && (
             isOwner(userId)
-            || get(/databases/$(database)/documents/customSalons/$(salonId)).data.ownerId == request.auth.uid
             || isAdminEmail()
+            || (existing().status == 'approved' && canAccessCustomSalon(salonId))
+            || isCustomSalonOwner(salonId)
             || isCustomSalonModerator(salonId)
-            || (
-              existing().status == 'approved'
-              && (
-                get(/databases/$(database)/documents/customSalons/$(salonId)).data.visibility == 'public'
-                || isApprovedCustomSalonMember(salonId)
-              )
-            )
           );
         allow list: if isSignedIn()
           && (
             isAdminEmail()
             || resource.data.userId == request.auth.uid
             || resource.data.salonOwnerId == request.auth.uid
+            || (resource.data.status == 'approved' && canAccessCustomSalon(salonId))
             || isCustomSalonModerator(salonId)
-            || (
-              resource.data.status == 'approved'
-              && (
-                get(/databases/$(database)/documents/customSalons/$(salonId)).data.visibility == 'public'
-                || isApprovedCustomSalonMember(salonId)
-              )
-            )
           );
 
         allow create: if isVerifiedUser()
@@ -1978,20 +2122,9 @@ service cloud.firestore {
             // Case 2: Member joins a public salon (instant approved) or requests admission to a private salon (pending)
             (
               incoming().role == 'member'
-              && incoming().salonOwnerId == get(/databases/$(database)/documents/customSalons/$(salonId)).data.ownerId
-              && (
-                (
-                  get(/databases/$(database)/documents/customSalons/$(salonId)).data.visibility == 'public'
-                  && incoming().status == 'approved'
-                  && getAfter(/databases/$(database)/documents/customSalons/$(salonId)).data.memberCount
-                     == get(/databases/$(database)/documents/customSalons/$(salonId)).data.memberCount + 1
-                )
-                ||
-                (
-                  get(/databases/$(database)/documents/customSalons/$(salonId)).data.visibility == 'private'
-                  && incoming().status == 'pending'
-                )
-              )
+              && incoming().status in ['approved', 'pending']
+              && exists(/databases/$(database)/documents/customSalons/$(salonId))
+              && isValidSalonMemberJoin(salonId, incoming())
             )
           );
 
@@ -1999,40 +2132,14 @@ service cloud.firestore {
           && isValidId(salonId)
           && isValidId(userId)
           && isValidSalonMember(incoming())
+          && existing().role != 'owner'
           && incoming().userId == existing().userId
           && incoming().salonId == existing().salonId
           && incoming().salonOwnerId == existing().salonOwnerId
           && incoming().createdAt == existing().createdAt
           && incoming().updatedAt == request.time
-          && existing().role != 'owner'
           && (
-            // Owner, Admin, or Moderator approves or rejects admission request
-            (
-              (
-                get(/databases/$(database)/documents/customSalons/$(salonId)).data.ownerId == request.auth.uid
-                || isAdminEmail()
-                || isCustomSalonModerator(salonId)
-              )
-              && existing().role == 'member'
-              && incoming().role == existing().role
-              && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
-              && incoming().status in ['approved', 'rejected']
-            )
-            ||
-            // Owner or Admin promotes/demotes approved member between 'member' and 'moderator'
-            (
-              (
-                get(/databases/$(database)/documents/customSalons/$(salonId)).data.ownerId == request.auth.uid
-                || isAdminEmail()
-              )
-              && existing().status == 'approved'
-              && incoming().status == 'approved'
-              && existing().role in ['member', 'moderator']
-              && incoming().role in ['member', 'moderator']
-              && incoming().diff(existing()).affectedKeys().hasOnly(['role', 'updatedAt'])
-            )
-            ||
-            // Applicant updates request note / retries admission
+            // Applicant updates request note / retries admission (0 DB reads)
             (
               isOwner(userId)
               && existing().role == 'member'
@@ -2040,6 +2147,32 @@ service cloud.firestore {
               && existing().status != 'approved'
               && incoming().status == 'pending'
               && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'requestNote', 'userName', 'updatedAt'])
+            )
+            ||
+            // Owner, Admin, or Moderator approves or rejects admission request
+            (
+              existing().role == 'member'
+              && incoming().role == existing().role
+              && incoming().status in ['approved', 'rejected']
+              && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+              && (
+                isAdminEmail()
+                || isCustomSalonOwner(salonId)
+                || isCustomSalonModerator(salonId)
+              )
+            )
+            ||
+            // Owner or Admin promotes/demotes approved member between 'member' and 'moderator'
+            (
+              existing().status == 'approved'
+              && incoming().status == 'approved'
+              && existing().role in ['member', 'moderator']
+              && incoming().role in ['member', 'moderator']
+              && incoming().diff(existing()).affectedKeys().hasOnly(['role', 'updatedAt'])
+              && (
+                isAdminEmail()
+                || isCustomSalonOwner(salonId)
+              )
             )
           );
 
@@ -2049,9 +2182,9 @@ service cloud.firestore {
           && existing().role != 'owner'
           && (
             isOwner(userId)
-            || get(/databases/$(database)/documents/customSalons/$(salonId)).data.ownerId == request.auth.uid
             || isAdminEmail()
-            || (isCustomSalonModerator(salonId) && existing().role == 'member')
+            || isCustomSalonOwner(salonId)
+            || (existing().role == 'member' && isCustomSalonModerator(salonId))
           );
       }
 
@@ -2060,18 +2193,10 @@ service cloud.firestore {
         allow get: if isSignedIn()
           && isValidId(salonId)
           && isValidId(messageId)
-          && (
-            get(/databases/$(database)/documents/customSalons/$(salonId)).data.visibility == 'public'
-            || get(/databases/$(database)/documents/customSalons/$(salonId)).data.ownerId == request.auth.uid
-            || isApprovedCustomSalonMember(salonId)
-          );
+          && canAccessCustomSalon(salonId);
         allow list: if isSignedIn()
           && resource.data.salonId == salonId
-          && (
-            get(/databases/$(database)/documents/customSalons/$(salonId)).data.visibility == 'public'
-            || get(/databases/$(database)/documents/customSalons/$(salonId)).data.ownerId == request.auth.uid
-            || isApprovedCustomSalonMember(salonId)
-          );
+          && canAccessCustomSalon(salonId);
         allow create: if isVerifiedUser()
           && isValidId(salonId)
           && isValidId(messageId)
@@ -2080,20 +2205,16 @@ service cloud.firestore {
           && incoming().salonId == salonId
           && incoming().senderId == request.auth.uid
           && incoming().createdAt == request.time
-          && (
-            get(/databases/$(database)/documents/customSalons/$(salonId)).data.visibility == 'public'
-            || get(/databases/$(database)/documents/customSalons/$(salonId)).data.ownerId == request.auth.uid
-            || isApprovedCustomSalonMember(salonId)
-          );
+          && canAccessCustomSalon(salonId);
         allow update: if false;
         allow delete: if isVerifiedUser()
           && isValidId(salonId)
           && isValidId(messageId)
           && (
             existing().senderId == request.auth.uid
-            || get(/databases/$(database)/documents/customSalons/$(salonId)).data.ownerId == request.auth.uid
-            || isCustomSalonModerator(salonId)
             || isAdminEmail()
+            || isCustomSalonOwner(salonId)
+            || isCustomSalonModerator(salonId)
           );
       }
 
@@ -2101,18 +2222,10 @@ service cloud.firestore {
       match /threads/{threadId} {
         allow get: if isValidId(salonId)
           && isValidId(threadId)
-          && (
-            get(/databases/$(database)/documents/customSalons/$(salonId)).data.visibility == 'public'
-            || (isSignedIn() && get(/databases/$(database)/documents/customSalons/$(salonId)).data.ownerId == request.auth.uid)
-            || isApprovedCustomSalonMember(salonId)
-          );
+          && canAccessCustomSalon(salonId);
         allow list: if resource.data.salonScope == 'custom'
           && resource.data.salonId == salonId
-          && (
-            get(/databases/$(database)/documents/customSalons/$(salonId)).data.visibility == 'public'
-            || (isSignedIn() && get(/databases/$(database)/documents/customSalons/$(salonId)).data.ownerId == request.auth.uid)
-            || isApprovedCustomSalonMember(salonId)
-          );
+          && canAccessCustomSalon(salonId);
         allow create: if isVerifiedUser()
           && isValidId(salonId)
           && isValidId(threadId)
@@ -2125,11 +2238,7 @@ service cloud.firestore {
           && !('lastReplyId' in incoming())
           && incoming().createdAt == request.time
           && incoming().updatedAt == request.time
-          && (
-            get(/databases/$(database)/documents/customSalons/$(salonId)).data.visibility == 'public'
-            || get(/databases/$(database)/documents/customSalons/$(salonId)).data.ownerId == request.auth.uid
-            || isApprovedCustomSalonMember(salonId)
-          );
+          && canAccessCustomSalon(salonId);
         allow update: if isVerifiedUser()
           && isValidId(salonId)
           && isValidId(threadId)
@@ -2141,11 +2250,6 @@ service cloud.firestore {
           && incoming().createdAt == existing().createdAt
           && incoming().updatedAt == request.time
           && (
-            get(/databases/$(database)/documents/customSalons/$(salonId)).data.visibility == 'public'
-            || get(/databases/$(database)/documents/customSalons/$(salonId)).data.ownerId == request.auth.uid
-            || isApprovedCustomSalonMember(salonId)
-          )
-          && (
             (
               existing().authorId == request.auth.uid
               && incoming().replyCount == existing().replyCount
@@ -2154,12 +2258,14 @@ service cloud.firestore {
               && incoming().diff(existing()).affectedKeys().hasOnly([
                 'title', 'body', 'minAge', 'isMature', 'matureReason', 'updatedAt'
               ])
+              && canAccessCustomSalon(salonId)
             )
             ||
             (
               'lastReplyId' in incoming()
-              && incoming().diff(existing()).affectedKeys().hasOnly(['replyCount', 'lastReplyId', 'updatedAt'])
               && incoming().replyCount == existing().replyCount + 1
+              && incoming().diff(existing()).affectedKeys().hasOnly(['replyCount', 'lastReplyId', 'updatedAt'])
+              && canAccessCustomSalon(salonId)
               && !exists(/databases/$(database)/documents/customSalons/$(salonId)/threads/$(threadId)/replies/$(incoming().lastReplyId))
               && existsAfter(/databases/$(database)/documents/customSalons/$(salonId)/threads/$(threadId)/replies/$(incoming().lastReplyId))
             )
@@ -2169,28 +2275,20 @@ service cloud.firestore {
           && isValidId(threadId)
           && (
             existing().authorId == request.auth.uid
-            || get(/databases/$(database)/documents/customSalons/$(salonId)).data.ownerId == request.auth.uid
-            || isCustomSalonModerator(salonId)
             || isAdminEmail()
+            || isCustomSalonOwner(salonId)
+            || isCustomSalonModerator(salonId)
           );
 
         match /replies/{replyId} {
           allow get: if isValidId(salonId)
             && isValidId(threadId)
             && isValidId(replyId)
-            && (
-              get(/databases/$(database)/documents/customSalons/$(salonId)).data.visibility == 'public'
-              || (isSignedIn() && get(/databases/$(database)/documents/customSalons/$(salonId)).data.ownerId == request.auth.uid)
-              || isApprovedCustomSalonMember(salonId)
-            );
+            && canAccessCustomSalon(salonId);
           allow list: if isValidId(threadId)
             && resource.data.salonId == salonId
             && resource.data.threadId == threadId
-            && (
-              get(/databases/$(database)/documents/customSalons/$(salonId)).data.visibility == 'public'
-              || (isSignedIn() && get(/databases/$(database)/documents/customSalons/$(salonId)).data.ownerId == request.auth.uid)
-              || isApprovedCustomSalonMember(salonId)
-            );
+            && canAccessCustomSalon(salonId);
           allow create: if isVerifiedUser()
             && isValidId(salonId)
             && isValidId(threadId)
@@ -2201,11 +2299,7 @@ service cloud.firestore {
             && incoming().salonId == salonId
             && incoming().authorId == request.auth.uid
             && incoming().createdAt == request.time
-            && (
-              get(/databases/$(database)/documents/customSalons/$(salonId)).data.visibility == 'public'
-              || get(/databases/$(database)/documents/customSalons/$(salonId)).data.ownerId == request.auth.uid
-              || isApprovedCustomSalonMember(salonId)
-            )
+            && canAccessCustomSalon(salonId)
             && getAfter(/databases/$(database)/documents/customSalons/$(salonId)/threads/$(threadId)).data.lastReplyId == replyId;
           allow update: if false;
           allow delete: if isVerifiedUser()
@@ -2214,9 +2308,9 @@ service cloud.firestore {
             && isValidId(replyId)
             && (
               existing().authorId == request.auth.uid
-              || get(/databases/$(database)/documents/customSalons/$(salonId)).data.ownerId == request.auth.uid
-              || isCustomSalonModerator(salonId)
               || isAdminEmail()
+              || isCustomSalonOwner(salonId)
+              || isCustomSalonModerator(salonId)
             );
         }
       }
@@ -2252,15 +2346,15 @@ service cloud.firestore {
           )
           ||
           (
-            exists(/databases/$(database)/documents/stories/$(incoming().storyId))
-            && get(/databases/$(database)/documents/stories/$(incoming().storyId)).data.visibility == 'public'
+            incoming().storyId != 'direct'
+            && isPublicStoryById(incoming().storyId)
           )
         );
 
       allow update: if isVerifiedUser()
         && isValidId(exchangeId)
-        && request.auth.uid in existing().participantIds
         && isValidExchange(incoming())
+        && request.auth.uid in existing().participantIds
         && incoming().exchangeId == existing().exchangeId
         && incoming().storyId == existing().storyId
         && incoming().storyTitle == existing().storyTitle
@@ -2279,10 +2373,10 @@ service cloud.firestore {
           // Action A: Participant sends a new message
           (
             existing().status == 'active'
-            && !isBlockedBetween(existing().initiatorId, existing().recipientId)
             && incoming().lastSenderId == request.auth.uid
-            && incoming().diff(existing()).affectedKeys().hasOnly(['lastMessagePreview', 'lastSenderId', 'hiddenFor', 'updatedAt'])
             && (!('hiddenFor' in incoming()) || incoming().hiddenFor.size() == 0)
+            && incoming().diff(existing()).affectedKeys().hasOnly(['lastMessagePreview', 'lastSenderId', 'hiddenFor', 'updatedAt'])
+            && !isBlockedBetween(existing().initiatorId, existing().recipientId)
           )
           ||
           // Action B: Participant archives or reopens exchange
@@ -2292,16 +2386,16 @@ service cloud.firestore {
           ||
           // Action C: Participant hides/deletes conversation from their own view
           (
-            incoming().diff(existing()).affectedKeys().hasOnly(['hiddenFor', 'updatedAt'])
-            && 'hiddenFor' in incoming()
+            'hiddenFor' in incoming()
             && request.auth.uid in incoming().hiddenFor
+            && incoming().diff(existing()).affectedKeys().hasOnly(['hiddenFor', 'updatedAt'])
           )
           ||
           // Action D: Participant updates conversation preview after deleting own message
           (
             existing().status == 'active'
-            && incoming().diff(existing()).affectedKeys().hasOnly(['lastMessagePreview', 'lastSenderId', 'updatedAt'])
             && incoming().lastSenderId in existing().participantIds
+            && incoming().diff(existing()).affectedKeys().hasOnly(['lastMessagePreview', 'lastSenderId', 'updatedAt'])
           )
         );
 
@@ -2312,6 +2406,7 @@ service cloud.firestore {
         allow get: if isSignedIn()
           && isValidId(exchangeId)
           && isValidId(messageId)
+          && exists(/databases/$(database)/documents/exchanges/$(exchangeId))
           && request.auth.uid in get(/databases/$(database)/documents/exchanges/$(exchangeId)).data.participantIds;
         allow list: if isSignedIn()
           && request.auth.uid in resource.data.participantIds;
@@ -2322,17 +2417,17 @@ service cloud.firestore {
           && incoming().messageId == messageId
           && incoming().exchangeId == exchangeId
           && incoming().senderId == request.auth.uid
-          && incoming().createdAt == request.time
+          && request.auth.uid in incoming().participantIds
           && (!('hiddenFor' in incoming()) || incoming().hiddenFor.size() == 0)
+          && incoming().createdAt == request.time
           && !isBlockedBetween(incoming().participantIds[0], incoming().participantIds[1])
-          && getAfter(/databases/$(database)/documents/exchanges/$(exchangeId)).data.status == 'active'
-          && request.auth.uid in getAfter(/databases/$(database)/documents/exchanges/$(exchangeId)).data.participantIds
-          && incoming().participantIds == getAfter(/databases/$(database)/documents/exchanges/$(exchangeId)).data.participantIds;
+          && existsAfter(/databases/$(database)/documents/exchanges/$(exchangeId))
+          && matchesActiveExchangeAfter(exchangeId, incoming().participantIds);
         allow update: if isVerifiedUser()
           && isValidId(exchangeId)
           && isValidId(messageId)
-          && request.auth.uid in existing().participantIds
           && isValidMessage(incoming())
+          && request.auth.uid in existing().participantIds
           && incoming().messageId == existing().messageId
           && incoming().exchangeId == existing().exchangeId
           && incoming().senderId == existing().senderId
@@ -2340,9 +2435,9 @@ service cloud.firestore {
           && incoming().participantIds == existing().participantIds
           && incoming().content == existing().content
           && incoming().createdAt == existing().createdAt
-          && incoming().diff(existing()).affectedKeys().hasOnly(['hiddenFor'])
           && 'hiddenFor' in incoming()
-          && request.auth.uid in incoming().hiddenFor;
+          && request.auth.uid in incoming().hiddenFor
+          && incoming().diff(existing()).affectedKeys().hasOnly(['hiddenFor']);
         allow delete: if isVerifiedUser()
           && isValidId(exchangeId)
           && isValidId(messageId)
@@ -2381,6 +2476,7 @@ service cloud.firestore {
       allow update: if isAdminEmail()
         && isValidId(caseId)
         && isValidModerationCase(incoming())
+        && existing().status in ['open', 'under_review']
         && incoming().caseId == existing().caseId
         && incoming().reporterId == existing().reporterId
         && incoming().reporterName == existing().reporterName
@@ -2394,7 +2490,6 @@ service cloud.firestore {
         && incoming().description == existing().description
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
-        && existing().status in ['open', 'under_review']
         && (
           // Action A: Advance structured case-study analysis & notes
           (
@@ -2415,12 +2510,12 @@ service cloud.firestore {
             && 'warningId' in incoming()
             && incoming().gravityLevel in ['moderee', 'grave', 'critique']
             && incoming().decisionReason.size() >= 10
+            && incoming().reviewedAt == request.time
             && incoming().diff(existing()).affectedKeys().hasOnly([
               'status', 'reviewStep', 'evaluationCriteria', 'gravityLevel',
               'caseNotes', 'decisionReason', 'warningIssued', 'warningId',
               'reviewerId', 'reviewerName', 'reviewedAt', 'updatedAt'
             ])
-            && incoming().reviewedAt == request.time
             && existsAfter(/databases/$(database)/documents/warnings/$(incoming().warningId))
           )
           ||
@@ -2431,12 +2526,12 @@ service cloud.firestore {
             && incoming().warningIssued == false
             && !('warningId' in incoming())
             && incoming().decisionReason.size() >= 10
+            && incoming().reviewedAt == request.time
             && incoming().diff(existing()).affectedKeys().hasOnly([
               'status', 'reviewStep', 'evaluationCriteria', 'gravityLevel',
               'caseNotes', 'decisionReason', 'reviewerId', 'reviewerName',
               'reviewedAt', 'updatedAt'
             ])
-            && incoming().reviewedAt == request.time
           )
           ||
           // Action D: Save or refresh AI pre-analysis on an active case
@@ -2472,14 +2567,15 @@ service cloud.firestore {
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
         && exists(/databases/$(database)/documents/moderationCases/$(incoming().caseId))
-        && get(/databases/$(database)/documents/moderationCases/$(incoming().caseId)).data.targetUserId == incoming().targetUserId
-        && getAfter(/databases/$(database)/documents/moderationCases/$(incoming().caseId)).data.status == 'resolved_warned'
-        && getAfter(/databases/$(database)/documents/moderationCases/$(incoming().caseId)).data.warningId == warningId;
+        && existsAfter(/databases/$(database)/documents/moderationCases/$(incoming().caseId))
+        && matchesModerationCaseWarningCreate(incoming().caseId, warningId, incoming().targetUserId);
 
       allow update: if isVerifiedUser()
         && isValidId(warningId)
-        && existing().targetUserId == request.auth.uid
         && isValidMemberWarning(incoming())
+        && existing().targetUserId == request.auth.uid
+        && existing().acknowledged == false
+        && incoming().acknowledged == true
         && incoming().warningId == existing().warningId
         && incoming().caseId == existing().caseId
         && incoming().targetUserId == existing().targetUserId
@@ -2491,8 +2587,6 @@ service cloud.firestore {
         && incoming().issuedById == existing().issuedById
         && incoming().issuedByName == existing().issuedByName
         && incoming().createdAt == existing().createdAt
-        && existing().acknowledged == false
-        && incoming().acknowledged == true
         && incoming().acknowledgedAt == request.time
         && incoming().updatedAt == request.time
         && incoming().diff(existing()).affectedKeys().hasOnly([

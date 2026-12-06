@@ -119,8 +119,12 @@ export function formatFriendlyFirestoreError(
   return err.message || fallback;
 }
 
+function codePointLength(value: string): number {
+  return Array.from(value).length;
+}
+
 function clampString(value: string, max: number): string {
-  return value.trim().slice(0, max);
+  return Array.from(value.trim()).slice(0, max).join('');
 }
 
 function generateSafeId(prefix: string): string {
@@ -829,15 +833,34 @@ function isAllowedPersistedMusicUrl(url: string): boolean {
   return false;
 }
 
-function buildValidatedStoryFields(input: StoryInput, authorName: string, authorId?: string) {
+function assertVerifiedActiveAuthUser(actionLabel: string) {
+  const currentUser = auth.currentUser;
+  if (!currentUser) {
+    throw new Error(`Votre session Google a expiré. Reconnectez-vous pour ${actionLabel}.`);
+  }
+  if (currentUser.emailVerified === false) {
+    throw new Error(
+      `Votre adresse e-mail Google doit être vérifiée pour ${actionLabel}.`
+    );
+  }
+  return currentUser;
+}
+
+function buildValidatedStoryFields(
+  input: StoryInput,
+  authorName: string,
+  authorId?: string,
+  options?: { isCreate?: boolean }
+) {
+  const isCreate = Boolean(options?.isCreate);
   const isAnonymous = Boolean(input.isAnonymous);
   const cleanAuthorName = clampString(authorName, FIELD_LIMITS.displayName.max);
-  if (!isAnonymous && cleanAuthorName.length < FIELD_LIMITS.displayName.min) {
+  if (!isAnonymous && codePointLength(cleanAuthorName) < FIELD_LIMITS.displayName.min) {
     throw new Error('Votre nom d’auteur doit contenir au moins 2 caractères.');
   }
 
   const title = clampString(input.title, FIELD_LIMITS.title.max);
-  if (title.length < FIELD_LIMITS.title.min) {
+  if (codePointLength(title) < FIELD_LIMITS.title.min) {
     throw new Error('Le titre doit contenir au moins 3 caractères.');
   }
 
@@ -881,10 +904,10 @@ function buildValidatedStoryFields(input: StoryInput, authorName: string, author
   }
 
   let excerpt = clampString(input.excerpt, FIELD_LIMITS.excerpt.max);
-  if (excerpt.length < FIELD_LIMITS.excerpt.min) {
+  if (codePointLength(excerpt) < FIELD_LIMITS.excerpt.min) {
     excerpt = clampString(content.replace(/\s+/g, ' '), 180);
-    if (excerpt.length < FIELD_LIMITS.excerpt.min) {
-      excerpt = `${excerpt}...`.slice(0, FIELD_LIMITS.excerpt.max);
+    if (codePointLength(excerpt) < FIELD_LIMITS.excerpt.min) {
+      excerpt = clampString(`${excerpt}...`, FIELD_LIMITS.excerpt.max);
     }
   }
 
@@ -918,10 +941,13 @@ function buildValidatedStoryFields(input: StoryInput, authorName: string, author
     visibility: effectiveVisibility,
     minAge,
     isMature,
-    matureReason,
     charterAttested: true,
     readingMinutes,
   };
+
+  if (!isCreate || matureReason !== '') {
+    result.matureReason = matureReason;
+  }
 
   if (storyFormat === 'roman') {
     if (!isStrictNovelGenre(input.novelGenre)) {
@@ -930,11 +956,14 @@ function buildValidatedStoryFields(input: StoryInput, authorName: string, author
       );
     }
     result.novelGenre = input.novelGenre;
-    result.coverUrl = clampString(input.coverUrl ?? '', FIELD_LIMITS.coverUrl.max);
+    const cleanCoverUrl = clampString(input.coverUrl ?? '', FIELD_LIMITS.coverUrl.max);
+    if (!isCreate || cleanCoverUrl !== '') {
+      result.coverUrl = cleanCoverUrl;
+    }
     if (input.plagiarismAttested !== undefined) {
       result.plagiarismAttested = Boolean(input.plagiarismAttested);
     }
-  } else if (input.coverUrl !== undefined) {
+  } else if (!isCreate && input.coverUrl !== undefined) {
     result.coverUrl = '';
   }
 
@@ -955,15 +984,19 @@ function buildValidatedStoryFields(input: StoryInput, authorName: string, author
       input.themeTrackArtist ?? '',
       FIELD_LIMITS.themeTrackArtist.max
     );
-    result.themeTrackUrl = cleanTrackUrl;
-    result.themeTrackTitle = cleanTrackUrl ? cleanTrackTitle || 'Son à thème' : '';
-    result.themeTrackArtist = cleanTrackUrl ? cleanTrackArtist : '';
-    result.themeTrackSource = input.themeTrackSource === 'device' ? 'device' : 'online';
+    if (!isCreate || cleanTrackUrl !== '') {
+      result.themeTrackUrl = cleanTrackUrl;
+      result.themeTrackTitle = cleanTrackUrl ? cleanTrackTitle || 'Son à thème' : '';
+      result.themeTrackArtist = cleanTrackUrl ? cleanTrackArtist : '';
+      result.themeTrackSource = input.themeTrackSource === 'device' ? 'device' : 'online';
+    }
   }
 
   if (input.capsuleUnlockAt !== undefined) {
     if (input.capsuleUnlockAt === null) {
-      result.capsuleUnlockAt = null;
+      if (!isCreate) {
+        result.capsuleUnlockAt = null;
+      }
     } else if (input.capsuleUnlockAt instanceof Timestamp) {
       result.capsuleUnlockAt = input.capsuleUnlockAt;
     } else if (
@@ -990,7 +1023,7 @@ function buildValidatedStoryFields(input: StoryInput, authorName: string, author
       if (!/^[a-f0-9]{64}$/.test(cleanHash)) {
         throw new Error('Empreinte d’énigme invalide.');
       }
-      if (cleanQuestion.length < FIELD_LIMITS.riddleQuestion.min) {
+      if (codePointLength(cleanQuestion) < FIELD_LIMITS.riddleQuestion.min) {
         throw new Error(
           `La question de l’énigme doit contenir au moins ${FIELD_LIMITS.riddleQuestion.min} caractères.`
         );
@@ -1000,7 +1033,7 @@ function buildValidatedStoryFields(input: StoryInput, authorName: string, author
       result.riddleAnswerHash = cleanHash;
     } else if (cleanQuestion.length > 0) {
       throw new Error('Veuillez saisir une réponse secrète pour verrouiller votre énigme.');
-    } else {
+    } else if (!isCreate) {
       result.riddleQuestion = '';
       result.riddleHint = '';
       result.riddleAnswerHash = '';
@@ -1009,8 +1042,10 @@ function buildValidatedStoryFields(input: StoryInput, authorName: string, author
 
   if (input.taggedMembers !== undefined || storyFormat === 'roman') {
     const sanitizedTags = sanitizeTaggedMembersForStory(input.taggedMembers, authorId, storyFormat);
-    result.taggedMemberIds = sanitizedTags.ids;
-    result.taggedMembers = sanitizedTags.members;
+    if (!isCreate || sanitizedTags.ids.length > 0) {
+      result.taggedMemberIds = sanitizedTags.ids;
+      result.taggedMembers = sanitizedTags.members;
+    }
   }
 
   return result;
@@ -1021,14 +1056,18 @@ export async function createStory(
   authorName: string,
   input: StoryInput
 ): Promise<string> {
-  assertValidId(authorId, 'authorId');
+  const currentUser = assertVerifiedActiveAuthUser('publier ce texte');
+  const effectiveAuthorId = currentUser.uid;
+  assertValidId(effectiveAuthorId, 'authorId');
   const storyId = generateSafeId('story');
-  const fields = buildValidatedStoryFields(input, authorName, authorId);
+  const fields = buildValidatedStoryFields(input, authorName, effectiveAuthorId, {
+    isCreate: true,
+  });
   const path = `stories/${storyId}`;
 
   const docData: Record<string, unknown> = {
     storyId,
-    authorId,
+    authorId: effectiveAuthorId,
     ...fields,
     chapterCount: 1,
     resonanceCount: 0,
@@ -1059,7 +1098,10 @@ export async function updateStory(
   input: StoryInput
 ): Promise<void> {
   assertValidId(storyId, 'storyId');
-  const fields = buildValidatedStoryFields(input, authorName, auth.currentUser?.uid);
+  const currentUser = assertVerifiedActiveAuthUser('modifier ce texte');
+  const fields = buildValidatedStoryFields(input, authorName, currentUser.uid, {
+    isCreate: false,
+  });
   const path = `stories/${storyId}`;
 
   try {
@@ -1257,11 +1299,12 @@ export async function addStoryChapter(params: {
   themeTrackUrl?: string;
   themeTrackSource?: ThemeTrackSource;
 }): Promise<string> {
+  const currentUser = assertVerifiedActiveAuthUser('ajouter ce chapitre');
   assertValidId(params.story.storyId, 'storyId');
-  assertValidId(params.authorId, 'authorId');
+  assertValidId(currentUser.uid, 'authorId');
 
   const title = clampString(params.title, FIELD_LIMITS.chapterTitle.max);
-  if (title.length < FIELD_LIMITS.chapterTitle.min) {
+  if (codePointLength(title) < FIELD_LIMITS.chapterTitle.min) {
     throw new Error('Le titre du chapitre doit contenir au moins 2 caractères.');
   }
   const titleHygiene = checkLocalContentHygiene(title, {
@@ -1317,7 +1360,7 @@ export async function addStoryChapter(params: {
     const chapterData: Record<string, unknown> = {
       chapterId,
       storyId: params.story.storyId,
-      authorId: params.authorId,
+      authorId: currentUser.uid,
       storyVisibility: params.story.visibility,
       chapterNumber: params.chapterNumber,
       title,

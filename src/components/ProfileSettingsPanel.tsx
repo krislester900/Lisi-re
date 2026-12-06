@@ -42,6 +42,7 @@ import {
   Story,
   StoryRepost,
 } from '../types/story';
+import { AccountSwitcherSection } from './AccountSwitcherSection';
 import { AnnouncementsSettingsSection } from './AnnouncementsSettingsSection';
 import { FeedbackReportsSettingsSection } from './FeedbackReportsSettingsSection';
 import { MusicCatalogPicker } from './MusicCatalogPicker';
@@ -535,6 +536,9 @@ export function ProfileSettingsPanel({
           )}
 
           <NotificationPermissionCard variant="full" context="general" />
+
+          <AccountSwitcherSection variant="full" />
+
         {/* Profile Photo Uploader */}
         <div className="p-4 bg-[#FBF9F5] dark:bg-stone-900 border border-stone-200 dark:border-stone-800 rounded-md flex flex-col sm:flex-row sm:items-center gap-4">
           {safeAvatarUrl && !avatarPreviewFailed ? (

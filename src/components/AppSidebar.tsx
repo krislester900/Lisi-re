@@ -22,6 +22,7 @@ import {
 import { ACCENT_TONE_PALETTES, STORY_THEMES } from '../lib/themes';
 import { sanitizeMediaUrl } from '../lib/urlSecurity';
 import { CustomSalon, StoryThemeId } from '../types/story';
+import { AccountSwitcherSection } from './AccountSwitcherSection';
 import {
   AppThemeMusicController,
   AppThemeSidebarControl,
@@ -525,6 +526,12 @@ export function AppSidebar({
                 </button>
               </div>
             ))}
+
+          <AccountSwitcherSection
+            variant="sidebar"
+            compact={isCompact}
+            onActionComplete={isMobileDrawer ? onCloseMobile : undefined}
+          />
         </div>
       </div>
     );

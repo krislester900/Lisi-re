@@ -529,21 +529,47 @@ function SalonApp({ introActive }: { introActive: boolean }) {
     return ids;
   }, [discoverableProfiles, user, isModerationAdmin, profile?.isAdmin]);
 
+  const prevUserIdRef = useRef<string | null>(null);
+
   useEffect(() => {
-    if (!user) {
+    const prevUid = prevUserIdRef.current;
+    const nextUid = user?.uid ?? null;
+    if (prevUid !== nextUid) {
+      prevUserIdRef.current = nextUid;
       setMyStories([]);
       setExchanges([]);
       setBookmarks([]);
       setUserQuotes([]);
       setMyReposts([]);
-      setDiscoverableProfiles([]);
-      setProfilesLoaded(false);
       setUserRelationships([]);
       setMyModerationCases([]);
       setUserWarnings([]);
       setAllModerationCases([]);
       setAllWarnings([]);
       setAppFeedbackReports([]);
+      setSelectedExchangeId(null);
+      setPendingDirectRecipientId(null);
+      setComposerOpen(false);
+      setEditingStory(null);
+      setReadingStory(null);
+      setRepostingStory(null);
+      setSharingStory(null);
+      setCustomSalonModalOpen(false);
+      setEditingCustomSalon(null);
+      setReportDraft(null);
+      setSettingsTabRequest(null);
+      if (prevUid && selectedMemberId === prevUid) {
+        setSelectedMemberId(null);
+      }
+      if (prevUid && nextUid && prevUid !== nextUid) {
+        const nextLabel = user?.displayName || user?.email || 'le nouveau compte';
+        setToastNotice(`Compte actif basculé sur ${nextLabel}.`);
+      }
+    }
+
+    if (!user) {
+      setDiscoverableProfiles([]);
+      setProfilesLoaded(false);
       setLastSeenAnnouncementMs(0);
       return;
     }
