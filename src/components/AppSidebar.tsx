@@ -242,21 +242,16 @@ export function AppSidebar({
           </div>
         ) : (
           <div
-            className={`px-3 pt-3 pb-2 flex items-center ${
-              isCompact ? 'justify-center' : 'justify-between'
+            className={`px-3 pt-3 pb-1 flex ${
+              isCompact ? 'items-center justify-center' : 'justify-end'
             }`}
           >
-            {!isCompact && (
-              <span className="px-2 text-[11px] uppercase tracking-widest text-stone-500 dark:text-slate-400 font-medium">
-                Lire &amp; découvrir
-              </span>
-            )}
             <button
               type="button"
               onClick={onToggleCollapse}
               title={isCompact ? 'Déployer le menu latéral' : 'Réduire le menu latéral'}
               aria-label={isCompact ? 'Déployer le menu latéral' : 'Réduire le menu latéral'}
-              className="min-h-[34px] min-w-[34px] inline-flex items-center justify-center rounded-full text-stone-600 dark:text-slate-400 hover:text-stone-900 dark:hover:text-white hover:bg-stone-900/[0.05] dark:hover:bg-white/[0.07] transition-colors"
+              className="min-h-[34px] min-w-[34px] inline-flex items-center justify-center rounded-full text-stone-500 dark:text-slate-400 hover:text-stone-900 dark:hover:text-white hover:bg-stone-900/[0.05] dark:hover:bg-white/[0.07] transition-colors"
             >
               {isCompact ? (
                 <PanelLeftOpen className="w-4 h-4" />
@@ -290,11 +285,6 @@ export function AppSidebar({
                 aria-label="Communauté et espace personnel"
                 className="pt-3 border-t border-stone-200/60 dark:border-white/[0.06] space-y-0.5"
               >
-                {!isCompact && (
-                  <p className="px-2.5 pb-1 text-[11px] uppercase tracking-widest text-stone-500 dark:text-slate-400 font-medium">
-                    Communauté &amp; espace
-                  </p>
-                )}
                 {personalNavItems.map((item) =>
                   renderNavButton(item, isCompact, isMobileDrawer)
                 )}
@@ -304,14 +294,6 @@ export function AppSidebar({
 
           {/* The 6 Salons */}
           <div className="pt-3 border-t border-stone-200/60 dark:border-white/[0.06] space-y-1">
-            {!isCompact && (
-              <div className="px-2.5 pb-1 flex items-center justify-between gap-2">
-                <span className="text-[11px] uppercase tracking-widest text-stone-500 dark:text-slate-400 font-medium">
-                  Les 6 salons
-                </span>
-              </div>
-            )}
-
             <div className="space-y-0.5" role="group" aria-label="Accès direct aux salons">
               {STORY_THEMES.map((salon) => {
                 const isSelected = activeTab === 'recits' && activeSalonId === salon.id;

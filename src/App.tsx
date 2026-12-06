@@ -1652,7 +1652,7 @@ function SalonApp({ introActive }: { introActive: boolean }) {
                   </p>
                 </div>
 
-                <div className="space-y-8">
+                <div className="space-y-6">
                   <div className="flex flex-wrap items-center gap-3">
                     <button
                       type="button"
@@ -1672,29 +1672,12 @@ function SalonApp({ introActive }: { introActive: boolean }) {
                     </button>
                   </div>
 
-                  {/* Operational strip */}
-                  <div className="grid grid-cols-3 gap-3 sm:gap-6 pt-5 sm:pt-6 border-t border-stone-200/60 dark:border-white/[0.06]">
-                    <div>
-                      <p className="font-display text-2xl font-medium text-stone-900 dark:text-slate-100 tabular-nums">
-                        {STORY_THEMES.length}
-                      </p>
-                      <p className="text-xs text-stone-500 dark:text-slate-400 mt-1">Salons ouverts à la visite</p>
-                    </div>
-                    <div>
-                      <p className="font-display text-2xl font-medium text-stone-900 dark:text-slate-100 tabular-nums">
-                        {publicStories.length}
-                      </p>
-                      <p className="text-xs text-stone-500 dark:text-slate-400 mt-1">Récits de la communauté</p>
-                    </div>
-                    <div>
-                      <p className="font-display text-2xl font-medium text-stone-900 dark:text-slate-100 tabular-nums">
-                        {user ? exchanges.length : '1 à 1'}
-                      </p>
-                      <p className="text-xs text-stone-500 dark:text-slate-400 mt-1">
-                        {user ? 'Passerelles ouvertes' : 'Passerelles privées'}
-                      </p>
-                    </div>
-                  </div>
+                  <p className="text-sm text-stone-500 dark:text-slate-400">
+                    {STORY_THEMES.length} salons · {publicStories.length} récits ·{' '}
+                    {user
+                      ? `${exchanges.length} passerelle${exchanges.length > 1 ? 's' : ''}`
+                      : 'passerelles privées'}
+                  </p>
                 </div>
               </div>
 
