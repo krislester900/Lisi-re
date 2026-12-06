@@ -41,7 +41,6 @@ import {
   Unlock,
   User as UserIcon,
   UserCheck,
-  VolumeX,
   X,
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
@@ -1563,10 +1562,10 @@ export function StoryReaderModal({
 
   const zenFontClass =
     zenFontSize === 'sm'
-      ? 'text-[16px] sm:text-[17px] leading-[1.85]'
+      ? 'text-[16px] sm:text-[17px] leading-[1.92]'
       : zenFontSize === 'lg'
-        ? 'text-[20px] sm:text-[22px] leading-[1.98]'
-        : 'text-[18px] sm:text-[19px] leading-[1.92]';
+        ? 'text-[20px] sm:text-[22px] leading-[2.02]'
+        : 'text-[18px] sm:text-[19px] leading-[1.98]';
 
   const zenTypefaceClass =
     zenFontFamily === 'serif' ? 'font-display tracking-[0.005em]' : 'font-sans';
@@ -2196,38 +2195,26 @@ export function StoryReaderModal({
 
                 <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
                   {audioController.activeTrack && (
-                    <div className="inline-flex items-center gap-1 rounded-md border border-[#1B365D]/30 dark:border-sky-500/40 bg-[#F3F6FA] dark:bg-stone-800 p-0.5 shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => void audioController.togglePlayPause()}
-                        aria-label={
-                          audioController.isPlaying
-                            ? 'Mettre la musique en pause'
-                            : 'Reprendre la musique'
-                        }
-                        title={audioController.isPlaying ? 'Pause' : 'Lecture'}
-                        className="min-h-[34px] min-w-[34px] px-2 rounded text-xs font-medium text-[#1B365D] dark:text-sky-200 hover:bg-white dark:hover:bg-stone-700 inline-flex items-center gap-1.5 transition-colors"
-                      >
-                        {audioController.isPlaying ? (
-                          <Pause className="w-3.5 h-3.5" />
-                        ) : (
-                          <Play className="w-3.5 h-3.5 fill-current" />
-                        )}
-                        <span className="max-w-[100px] truncate hidden md:inline">
-                          {audioController.activeTrack.title}
-                        </span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => void audioController.stopTrack()}
-                        aria-label="Couper la musique"
-                        title="Couper le son"
-                        className="min-h-[34px] px-2 rounded text-xs font-medium text-stone-700 dark:text-stone-300 hover:text-red-700 dark:hover:text-red-300 hover:bg-white dark:hover:bg-stone-700 inline-flex items-center gap-1 transition-colors whitespace-nowrap"
-                      >
-                        <VolumeX className="w-3.5 h-3.5" />
-                        <span className="hidden sm:inline">Couper</span>
-                      </button>
-                    </div>
+                    <button
+                      type="button"
+                      onClick={() => void audioController.togglePlayPause()}
+                      aria-label={
+                        audioController.isPlaying
+                          ? 'Mettre la musique en pause'
+                          : 'Reprendre la musique'
+                      }
+                      title={audioController.isPlaying ? 'Pause' : 'Lecture'}
+                      className="min-h-[38px] px-2.5 py-1.5 rounded-md text-xs font-medium text-[#1B365D] dark:text-sky-200 hover:bg-stone-100 dark:hover:bg-stone-800 inline-flex items-center gap-1.5 transition-colors shrink-0"
+                    >
+                      {audioController.isPlaying ? (
+                        <Pause className="w-3.5 h-3.5" />
+                      ) : (
+                        <Play className="w-3.5 h-3.5 fill-current" />
+                      )}
+                      <span className="max-w-[100px] truncate hidden md:inline">
+                        {audioController.activeTrack.title}
+                      </span>
+                    </button>
                   )}
                   {audioController.isExternalEmbedActive && (
                     <button
@@ -2323,11 +2310,11 @@ export function StoryReaderModal({
           onScroll={handleArticleScroll}
           className={
             zenMode
-              ? 'flex-1 min-h-0 overflow-y-auto px-5 sm:px-12 pt-10 pb-28 sm:pt-16 sm:pb-32'
-              : 'flex-1 min-h-0 overflow-y-auto px-4 sm:px-12 py-6 sm:py-10'
+              ? 'flex-1 min-h-0 overflow-y-auto px-5 sm:px-12 pt-12 pb-32 sm:pt-20 sm:pb-40'
+              : 'flex-1 min-h-0 overflow-y-auto px-4 sm:px-12 pt-8 pb-12 sm:pt-12 sm:pb-16'
           }
         >
-          <article className={zenMode ? 'max-w-[62ch] mx-auto' : 'max-w-prose mx-auto'}>
+          <article className={`mx-auto ${zenMode ? 'max-w-[60ch]' : 'max-w-prose'}`}>
             {(() => {
               const categoryBanner = !zenMode ? (
                 <div
@@ -2532,15 +2519,6 @@ export function StoryReaderModal({
                     )}
                     <span aria-hidden="true">·</span>
                     <span>{formatFrenchDate(story.createdAt?.toDate() ?? null)}</span>
-                    {story.visibility === 'public' && (
-                      <>
-                        <span aria-hidden="true">·</span>
-                        <span className="inline-flex items-center gap-1 tabular-nums text-stone-500 dark:text-stone-400">
-                          <Eye className="w-3.5 h-3.5" />
-                          {story.viewCount ?? 0} vue{(story.viewCount ?? 0) > 1 ? 's' : ''}
-                        </span>
-                      </>
-                    )}
                     {isRoman && (
                       <>
                         <span aria-hidden="true">·</span>
@@ -3396,8 +3374,8 @@ export function StoryReaderModal({
                   onTouchEnd={() => window.setTimeout(inspectSelection, 120)}
                   className={`lisiere-chapter-enter ${
                     zenMode
-                      ? `space-y-6 select-text ${zenTypefaceClass} ${zenFontClass} ${zenBodyTextClass}`
-                      : 'space-y-5 select-text text-base sm:text-[17px] leading-[1.8] text-stone-800 dark:text-stone-200'
+                      ? `space-y-8 select-text ${zenTypefaceClass} ${zenFontClass} ${zenBodyTextClass}`
+                      : 'space-y-6 select-text text-base sm:text-[17px] leading-[1.85] text-stone-800 dark:text-stone-200'
                   }`}
                 >
                   {paragraphs.map((para, idx) => {
@@ -3534,28 +3512,6 @@ export function StoryReaderModal({
               <div className="mt-8 p-4 bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 rounded-md text-sm text-stone-700 dark:text-stone-300 italic">
                 {isAnonymousStory ? 'Note de l’auteur' : `Note de ${story.authorName}`} : «{' '}
                 {activeFollowupChapter.authorNote} »
-              </div>
-            )}
-
-            {!isRoman && !isReadingBlocked && (
-              <div
-                className={`mt-8 pt-4 border-t flex items-center justify-between gap-3 text-xs ${
-                  zenMode && zenTheme === 'night'
-                    ? 'border-slate-800 text-slate-400'
-                    : 'border-stone-200 dark:border-slate-800 text-stone-500 dark:text-slate-400'
-                }`}
-              >
-                <span className="inline-flex items-center gap-1.5 font-medium">
-                  <Feather
-                    className={`w-3.5 h-3.5 shrink-0 ${
-                      zenMode && zenTheme === 'night'
-                        ? 'text-sky-300/90'
-                        : 'text-[#9A3B29] dark:text-rose-300'
-                    }`}
-                  />
-                  <span>Confession · Texte complet en un seul souffle</span>
-                </span>
-                <span className="tabular-nums opacity-75">Sans chapitres</span>
               </div>
             )}
 
