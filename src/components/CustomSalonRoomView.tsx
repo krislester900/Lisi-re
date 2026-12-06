@@ -342,7 +342,7 @@ export function CustomSalonRoomView({
       );
     } catch (err) {
       setActionError(
-        err instanceof Error ? err.message : 'Impossible de traiter votre demande.'
+        formatFriendlyFirestoreError(err, 'Impossible de traiter votre demande.')
       );
     } finally {
       setActionBusy(false);
@@ -366,7 +366,7 @@ export function CustomSalonRoomView({
           : 'Votre demande d’admission a été retirée.'
       );
     } catch (err) {
-      setActionError(err instanceof Error ? err.message : 'Action impossible.');
+      setActionError(formatFriendlyFirestoreError(err, 'Action impossible.'));
     } finally {
       setActionBusy(false);
     }
@@ -385,7 +385,9 @@ export function CustomSalonRoomView({
         previousStatus: target.status,
       });
     } catch (err) {
-      setActionError(err instanceof Error ? err.message : 'Impossible de mettre à jour ce membre.');
+      setActionError(
+        formatFriendlyFirestoreError(err, 'Impossible de mettre à jour ce membre.')
+      );
     }
   };
 
@@ -472,7 +474,7 @@ export function CustomSalonRoomView({
       });
       setChatInput('');
     } catch (err) {
-      setChatError(err instanceof Error ? err.message : 'Envoi impossible.');
+      setChatError(formatFriendlyFirestoreError(err, 'Envoi impossible.'));
     } finally {
       setChatBusy(false);
     }
@@ -484,7 +486,7 @@ export function CustomSalonRoomView({
       await deleteCustomSalon(salon.salonId);
       onBackToSalons();
     } catch (err) {
-      setActionError(err instanceof Error ? err.message : 'Suppression impossible.');
+      setActionError(formatFriendlyFirestoreError(err, 'Suppression impossible.'));
       setDeletingSalon(false);
     }
   };

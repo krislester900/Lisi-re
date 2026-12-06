@@ -526,10 +526,10 @@ export function ModerationCenterView({
     } catch (err) {
       setFeedback({
         kind: 'error',
-        message:
-          err instanceof Error
-            ? err.message
-            : 'Impossible de lancer l’analyse de modération artificielle.',
+        message: formatFriendlyFirestoreError(
+          err,
+          'Impossible de lancer l’analyse de modération artificielle.'
+        ),
       });
     } finally {
       setAiBusy(false);
@@ -560,8 +560,10 @@ export function ModerationCenterView({
         await saveModerationCaseAiAnalysis(item.caseId, analysis);
         analyzedCount += 1;
       } catch (err) {
-        lastErr =
-          err instanceof Error ? err.message : 'Erreur lors du pré-tri IA en lot.';
+        lastErr = formatFriendlyFirestoreError(
+          err,
+          'Erreur lors du pré-tri IA en lot.'
+        );
         break;
       }
     }

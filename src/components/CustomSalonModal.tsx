@@ -14,6 +14,7 @@ import { AGE_RATING_OPTIONS, checkLocalContentHygiene } from '../lib/contentRegu
 import { compressAvatarForProfile } from '../lib/storageService';
 import {
   createCustomSalon,
+  formatFriendlyFirestoreError,
   runAutomatedContentBotGuard,
   updateCustomSalon,
 } from '../lib/storyService';
@@ -216,7 +217,10 @@ export function CustomSalonModal({
       onClose();
     } catch (err) {
       setError(
-        err instanceof Error ? err.message : 'Impossible d’enregistrer le salon pour le moment.'
+        formatFriendlyFirestoreError(
+          err,
+          'Impossible d’enregistrer le salon pour le moment.'
+        )
       );
     } finally {
       setSubmitting(false);

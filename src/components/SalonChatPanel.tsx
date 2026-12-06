@@ -5,6 +5,7 @@ import { checkLocalContentHygiene } from '../lib/contentRegulation';
 import { isModerationAdminEmail } from '../lib/moderationLabels';
 import {
   deleteSalonMessage,
+  formatFriendlyFirestoreError,
   runAutomatedContentBotGuard,
   sendSalonMessage,
   subscribeToSalonMessages,
@@ -122,7 +123,7 @@ export function SalonChatPanel({
       });
       setDraft('');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Impossible d’envoyer ce message.');
+      setError(formatFriendlyFirestoreError(err, 'Impossible d’envoyer ce message.'));
     } finally {
       setSending(false);
     }

@@ -1313,7 +1313,7 @@ export function StoryReaderModal({
       await toggleStoryResonance(story.storyId, user.uid, story.authorId);
     } catch (err) {
       setResonateError(
-        err instanceof Error ? err.message : 'Impossible d’enregistrer cette résonance.'
+        formatFriendlyFirestoreError(err, 'Impossible d’enregistrer cette résonance.')
       );
     } finally {
       setResonateBusy(false);
@@ -1365,12 +1365,13 @@ export function StoryReaderModal({
       await addStoryEcho(story.storyId, user.uid, displayName, 'comment', echoText);
       setEchoText('');
     } catch (err) {
-      const msg = err instanceof Error ? err.message : '';
-      if (msg.toLowerCase().includes('permission-denied') || msg.toLowerCase().includes('insufficient permissions')) {
-        setEchoError('Les commentaires sont désactivés par l’auteur sur son profil.');
-      } else {
-        setEchoError(msg || 'Impossible de publier ce commentaire.');
-      }
+      setEchoError(
+        formatFriendlyFirestoreError(
+          err,
+          'Impossible de publier ce commentaire.',
+          'Les commentaires sont désactivés par l’auteur sur son profil.'
+        )
+      );
     } finally {
       setEchoBusy(false);
     }
@@ -1455,7 +1456,7 @@ export function StoryReaderModal({
       setActiveChapterIdx(nextNum - 1);
     } catch (err) {
       setChapterError(
-        err instanceof Error ? err.message : 'Impossible de publier ce chapitre.'
+        formatFriendlyFirestoreError(err, 'Impossible de publier ce chapitre.')
       );
     } finally {
       setChapterBusy(false);
@@ -1471,7 +1472,7 @@ export function StoryReaderModal({
       await updateNovelSeriesStatus(story.storyId, nextStatus);
     } catch (err) {
       setStatusToggleError(
-        err instanceof Error ? err.message : 'Impossible de modifier le statut du roman.'
+        formatFriendlyFirestoreError(err, 'Impossible de modifier le statut du roman.')
       );
     } finally {
       setStatusToggleBusy(false);
@@ -1505,7 +1506,7 @@ export function StoryReaderModal({
       setReportRefUrl('');
     } catch (err) {
       setReportError(
-        err instanceof Error ? err.message : 'Impossible d’envoyer ce signalement.'
+        formatFriendlyFirestoreError(err, 'Impossible d’envoyer ce signalement.')
       );
     } finally {
       setReportBusy(false);
@@ -1745,7 +1746,7 @@ export function StoryReaderModal({
     } catch (err) {
       showQuoteFeedback(
         'error',
-        err instanceof Error ? err.message : 'Impossible d’enregistrer cette citation.'
+        formatFriendlyFirestoreError(err, 'Impossible d’enregistrer cette citation.')
       );
     } finally {
       setQuoteBusy(false);
@@ -1764,7 +1765,7 @@ export function StoryReaderModal({
     } catch (err) {
       showQuoteFeedback(
         'error',
-        err instanceof Error ? err.message : 'Impossible de retirer ce surlignage.'
+        formatFriendlyFirestoreError(err, 'Impossible de retirer ce surlignage.')
       );
     } finally {
       setQuoteBusy(false);

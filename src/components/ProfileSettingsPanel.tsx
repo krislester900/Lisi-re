@@ -27,6 +27,7 @@ import {
 import { isModerationAdminEmail } from '../lib/moderationLabels';
 import { compressAvatarForProfile } from '../lib/storageService';
 import {
+  formatFriendlyFirestoreError,
   syncUserRepostsVisibility,
   updatePublicProfile,
   updateUserAgeProfile,
@@ -273,7 +274,7 @@ export function ProfileSettingsPanel({
       onSavedSuccess?.();
     } catch (err) {
       setProfileError(
-        err instanceof Error ? err.message : 'Impossible d’enregistrer votre présentation.'
+        formatFriendlyFirestoreError(err, 'Impossible d’enregistrer votre présentation.')
       );
     } finally {
       setSavingProfile(false);

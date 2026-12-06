@@ -45,6 +45,7 @@ import { compressNovelCover } from '../lib/storageService';
 import {
   addStoryChapter,
   createStory,
+  formatFriendlyFirestoreError,
   runAutomatedContentBotGuard,
   updateStory,
 } from '../lib/storyService';
@@ -758,7 +759,10 @@ export function StoryComposerModal({
         onClose();
       } catch (err) {
         setError(
-          err instanceof Error ? err.message : 'Impossible d’ajouter ce chapitre pour le moment.'
+          formatFriendlyFirestoreError(
+            err,
+            'Impossible d’ajouter ce chapitre pour le moment.'
+          )
         );
       } finally {
         setBotCheckBusy(false);
@@ -984,7 +988,10 @@ export function StoryComposerModal({
       onClose();
     } catch (err) {
       setError(
-        err instanceof Error ? err.message : 'Impossible d’enregistrer votre récit pour le moment.'
+        formatFriendlyFirestoreError(
+          err,
+          'Impossible d’enregistrer votre récit pour le moment.'
+        )
       );
     } finally {
       setBotCheckBusy(false);

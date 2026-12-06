@@ -124,11 +124,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         });
     }
 
+    let isDisposed = false;
+    let authRunSeq = 0;
     let unsubProfile: (() => void) | null = null;
     let unsubPrivate: (() => void) | null = null;
     let unsubFavoriteAuthors: (() => void) | null = null;
 
-    const unsubAuth = onAuthStateChanged(auth, async (currentUser) => {
+    const cleanupUserSubs = () => {
       if (unsubProfile) {
         unsubProfile();
         unsubProfile = null;
@@ -141,11 +143,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         unsubFavoriteAuthors();
         unsubFavoriteAuthors = null;
       }
+    };
 
-      setUser(currentUser);
-      setPrivateInfo(null);
-      setPrivateInfoLoaded(false);
-      setFavoriteAuthors([]);
+    const unsubAuth = onAuthStateChanged(auth, async (currentUser) => {
+      const runId = ++authRunSeq;
+      cleanupUserSubs();
 
       logAuthDiagnostic(
         'auth-state',
@@ -157,51 +159,62 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         }
       );
 
-      if (currentUser) {
-        try {
-          const skipped = sessionStorage.getItem(`lisiere_age_skip_${currentUser.uid}`) === '1';
-          setAgeOnboardingDismissed(skipped);
-        } catch {
-          setAgeOnboardingDismissed(false);
-        }
-
-        try {
-          await ensureUserProfiles(currentUser);
-          unsubProfile = subscribeToPublicProfile(currentUser.uid, (loadedProfile) => {
-            setProfile(loadedProfile);
-          });
-          unsubPrivate = subscribeToPrivateInfo(currentUser.uid, (loadedPrivate) => {
-            setPrivateInfo(loadedPrivate);
-            setPrivateInfoLoaded(true);
-          });
-          let followerSyncedForSession = false;
-          unsubFavoriteAuthors = subscribeToFavoriteAuthors(currentUser.uid, (authors) => {
-            setFavoriteAuthors(authors);
-            if (!followerSyncedForSession && currentUser.emailVerified && authors.length > 0) {
-              followerSyncedForSession = true;
-              void syncUserFollowerLinks(currentUser.uid, authors);
-            }
-          });
-        } catch (err) {
-          console.error('Erreur initialisation profil:', err);
-          setPrivateInfoLoaded(true);
-        }
-      } else {
+      if (!currentUser) {
+        if (isDisposed || runId !== authRunSeq) return;
+        setUser(null);
         setProfile(null);
         setPrivateInfo(null);
         setPrivateInfoLoaded(true);
         setFavoriteAuthors([]);
         setAgeOnboardingDismissed(false);
+        setAuthReady(true);
+        return;
       }
+
+      setPrivateInfo(null);
+      setPrivateInfoLoaded(false);
+      setFavoriteAuthors([]);
+
+      try {
+        const skipped = sessionStorage.getItem(`lisiere_age_skip_${currentUser.uid}`) === '1';
+        setAgeOnboardingDismissed(skipped);
+      } catch {
+        setAgeOnboardingDismissed(false);
+      }
+
+      try {
+        await ensureUserProfiles(currentUser);
+      } catch (err) {
+        console.error('Erreur initialisation profil:', err);
+      }
+
+      if (isDisposed || runId !== authRunSeq) return;
+
+      setUser(currentUser);
+
+      unsubProfile = subscribeToPublicProfile(currentUser.uid, (loadedProfile) => {
+        setProfile(loadedProfile);
+      });
+      unsubPrivate = subscribeToPrivateInfo(currentUser.uid, (loadedPrivate) => {
+        setPrivateInfo(loadedPrivate);
+        setPrivateInfoLoaded(true);
+      });
+      let followerSyncedForSession = false;
+      unsubFavoriteAuthors = subscribeToFavoriteAuthors(currentUser.uid, (authors) => {
+        setFavoriteAuthors(authors);
+        if (!followerSyncedForSession && currentUser.emailVerified && authors.length > 0) {
+          followerSyncedForSession = true;
+          void syncUserFollowerLinks(currentUser.uid, authors);
+        }
+      });
 
       setAuthReady(true);
     });
 
     return () => {
+      isDisposed = true;
+      cleanupUserSubs();
       unsubAuth();
-      if (unsubProfile) unsubProfile();
-      if (unsubPrivate) unsubPrivate();
-      if (unsubFavoriteAuthors) unsubFavoriteAuthors();
     };
   }, []);
 

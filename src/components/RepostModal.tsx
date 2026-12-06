@@ -1,7 +1,11 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Check, Globe, Lock, Repeat2, Search, Trash2, UserCheck, Users, X } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
-import { deleteStoryRepost, upsertStoryRepost } from '../lib/storyService';
+import {
+  deleteStoryRepost,
+  formatFriendlyFirestoreError,
+  upsertStoryRepost,
+} from '../lib/storyService';
 import {
   FIELD_LIMITS,
   PublicProfile,
@@ -174,7 +178,10 @@ export function RepostModal({
       onClose();
     } catch (err) {
       setError(
-        err instanceof Error ? err.message : 'Impossible de repartager cette histoire pour le moment.'
+        formatFriendlyFirestoreError(
+          err,
+          'Impossible de repartager cette histoire pour le moment.'
+        )
       );
     } finally {
       setSaving(false);
@@ -191,7 +198,7 @@ export function RepostModal({
       onClose();
     } catch (err) {
       setError(
-        err instanceof Error ? err.message : 'Impossible de retirer ce repartage.'
+        formatFriendlyFirestoreError(err, 'Impossible de retirer ce repartage.')
       );
     } finally {
       setSaving(false);

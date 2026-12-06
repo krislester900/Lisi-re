@@ -394,7 +394,7 @@ export function JournalView({
       await removeStoryBookmark(user.uid, storyId);
     } catch (err) {
       setBookmarkActionError(
-        err instanceof Error ? err.message : 'Impossible de retirer ce favori.'
+        formatFriendlyFirestoreError(err, 'Impossible de retirer ce favori.')
       );
     } finally {
       setBusyBookmarkId(null);
@@ -409,7 +409,7 @@ export function JournalView({
       await deleteStoryQuote(user.uid, quoteId);
     } catch (err) {
       setQuoteActionError(
-        err instanceof Error ? err.message : 'Impossible de retirer cette citation.'
+        formatFriendlyFirestoreError(err, 'Impossible de retirer cette citation.')
       );
     } finally {
       setBusyQuoteId(null);
@@ -443,7 +443,10 @@ export function JournalView({
       );
     } catch (err) {
       setRepostActionError(
-        err instanceof Error ? err.message : 'Impossible de modifier la visibilité de ce repartage.'
+        formatFriendlyFirestoreError(
+          err,
+          'Impossible de modifier la visibilité de ce repartage.'
+        )
       );
     } finally {
       setBusyRepostId(null);
@@ -458,7 +461,7 @@ export function JournalView({
       await deleteStoryRepost(user.uid, storyId);
     } catch (err) {
       setRepostActionError(
-        err instanceof Error ? err.message : 'Impossible de retirer ce repartage.'
+        formatFriendlyFirestoreError(err, 'Impossible de retirer ce repartage.')
       );
     } finally {
       setBusyRepostId(null);
@@ -474,7 +477,7 @@ export function JournalView({
       await updateStoryVisibility(story.storyId, nextVis);
     } catch (err) {
       setStoryActionError(
-        err instanceof Error ? err.message : 'Impossible de modifier la visibilité de ce récit.'
+        formatFriendlyFirestoreError(err, 'Impossible de modifier la visibilité de ce récit.')
       );
     } finally {
       setBusyStoryId(null);
@@ -490,7 +493,7 @@ export function JournalView({
       await updateNovelSeriesStatus(story.storyId, nextStatus);
     } catch (err) {
       setStoryActionError(
-        err instanceof Error ? err.message : 'Impossible de mettre à jour le statut du roman.'
+        formatFriendlyFirestoreError(err, 'Impossible de mettre à jour le statut du roman.')
       );
     } finally {
       setBusyStoryId(null);
@@ -507,7 +510,7 @@ export function JournalView({
       setConfirmClaimId(null);
     } catch (err) {
       setStoryActionError(
-        err instanceof Error ? err.message : 'Impossible de revendiquer cet écrit.'
+        formatFriendlyFirestoreError(err, 'Impossible de revendiquer cet écrit.')
       );
     } finally {
       setBusyStoryId(null);
@@ -523,7 +526,7 @@ export function JournalView({
       setConfirmDeleteId(null);
     } catch (err) {
       setStoryActionError(
-        err instanceof Error ? err.message : 'Impossible de supprimer ce récit.'
+        formatFriendlyFirestoreError(err, 'Impossible de supprimer ce récit.')
       );
     } finally {
       setBusyStoryId(null);

@@ -169,6 +169,10 @@ export async function ensureUserProfiles(user: User): Promise<void> {
         rawName.length >= FIELD_LIMITS.displayName.min
           ? rawName.slice(0, FIELD_LIMITS.displayName.max)
           : 'Auteur';
+      const rawPhotoUrl = (user.photoURL || '').trim();
+      const safePhotoUrl = /^https?:\/\/[^\s<>"'`]+$/i.test(rawPhotoUrl)
+        ? clampString(rawPhotoUrl, FIELD_LIMITS.avatarUrl.max)
+        : '';
       await setDoc(publicRef, {
         userId: user.uid,
         displayName,
@@ -179,7 +183,7 @@ export async function ensureUserProfiles(user: User): Promise<void> {
         favoriteTrackUrl: '',
         favoriteNovel: '',
         interests: '',
-        avatarUrl: clampString(user.photoURL || '', FIELD_LIMITS.avatarUrl.max),
+        avatarUrl: safePhotoUrl,
         discoverable: true,
         ...(shouldBeAdmin ? { isAdmin: true, badges: ['administrateur'] } : {}),
         createdAt: serverTimestamp(),
@@ -190,6 +194,12 @@ export async function ensureUserProfiles(user: User): Promise<void> {
       const patch: Record<string, unknown> = {
         updatedAt: serverTimestamp(),
       };
+      if (typeof data.bio !== 'string') {
+        patch.bio = '';
+      }
+      if (typeof data.listeningNote !== 'string') {
+        patch.listeningNote = '';
+      }
       if (data.discoverable === undefined) {
         patch.discoverable = true;
       }
@@ -1198,10 +1208,14 @@ export function subscribeToStoryChapters(
   storyId: string,
   storyVisibility: StoryVisibility,
   userId: string | null,
-  authorId: string,
+  _authorId: string,
   onData: (chapters: Chapter[]) => void,
   customSalonVisibility?: CustomSalonVisibility
 ): () => void {
+  if (storyVisibility !== 'public' && customSalonVisibility !== 'private' && !userId) {
+    onData([]);
+    return () => {};
+  }
   const path = `stories/${storyId}/chapters`;
   const q =
     storyVisibility === 'public'
@@ -1214,7 +1228,7 @@ export function subscribeToStoryChapters(
         ? query(collection(db, 'stories', storyId, 'chapters'), limit(100))
         : query(
             collection(db, 'stories', storyId, 'chapters'),
-            where('authorId', '==', userId || authorId),
+            where('authorId', '==', userId),
             limit(100)
           );
   return onSnapshot(
