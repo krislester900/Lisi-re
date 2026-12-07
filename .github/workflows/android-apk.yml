@@ -194,7 +194,7 @@ jobs:
         run: |
           mkdir -p ~/.android
           if [ -n "$ANDROID_DEBUG_KEYSTORE_BASE64" ]; then
-            echo "$ANDROID_DEBUG_KEYSTORE_BASE64" | base64 -d > ~/.android/debug.keystore
+            printf '%s' "$ANDROID_DEBUG_KEYSTORE_BASE64" | tr -d '[:space:]' | base64 -d > ~/.android/debug.keystore
             echo "source=secret" >> "$GITHUB_OUTPUT"
             echo "Clé debug restaurée depuis le secret ANDROID_DEBUG_KEYSTORE_BASE64."
           elif [ -f android-signing/debug.keystore ]; then
@@ -215,7 +215,10 @@ jobs:
               -validity 10000 \
               -dname "CN=Android Debug,O=Android,C=US"
             echo "source=generated" >> "$GITHUB_OUTPUT"
-            echo "Nouvelle clé debug générée (sera sauvegardée immédiatement en cache)."
+            echo "Nouvelle clé debug générée (sera sauvegardée en cache temporaire uniquement)."
+          fi
+          if [ -z "$ANDROID_DEBUG_KEYSTORE_BASE64" ] && [ -z "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" ]; then
+            echo "::warning::Aucun secret ANDROID_KEYSTORE_BASE64 ou ANDROID_DEBUG_KEYSTORE_BASE64 n'est configuré. Le cache GitHub expire après 7 jours d'inactivité et une nouvelle clé (nouveau SHA-1) sera alors régénérée."
           fi
 
       - name: Sauvegarder le keystore debug en cache (SHA-1 persistante)
@@ -270,7 +273,11 @@ jobs:
           chmod +x gradlew
           GRADLE_ARGS=(assembleDebug bundleDebug --no-daemon)
           if [ -n "$ANDROID_KEYSTORE_BASE64" ] && [ -n "$ANDROID_KEYSTORE_PASSWORD" ] && [ -n "$ANDROID_KEY_ALIAS" ] && [ -n "$ANDROID_KEY_PASSWORD" ]; then
-            echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > app/release.keystore
+            printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d '[:space:]' | base64 -d > app/release.keystore
+            if [ ! -s app/release.keystore ]; then
+              echo "::error::Le secret ANDROID_KEYSTORE_BASE64 est invalide ou vide après décodage."
+              exit 1
+            fi
             GRADLE_ARGS=(
               assembleRelease
               bundleRelease
@@ -341,10 +348,10 @@ jobs:
               }
               const colonSha1 = apkSha1 ? apkSha1.toUpperCase().match(/.{2}/g).join(":") : "inconnu";
 
-              // Vérifier que default_web_client_id a bien été généré dans les ressources Android
+              // Vérifier que default_web_client_id a bien été généré dans les ressources Android (AGP 8+ utilise processDebugGoogleServices / processReleaseGoogleServices)
               let generatedClientId = "";
-              const genRoot = "android/app/build/generated/res/google-services";
-              if (fs.existsSync(genRoot)) {
+              for (const genRoot of ["android/app/build/generated/res", "android/app/src/main/res"]) {
+                if (!fs.existsSync(genRoot) || generatedClientId) continue;
                 const stack = [genRoot];
                 while (stack.length > 0 && !generatedClientId) {
                   const dir = stack.pop();

@@ -1,0 +1,55 @@
+{
+  "project_info": {
+    "project_number": "719754900457",
+    "project_id": "applied-mind-pv0ns",
+    "storage_bucket": "applied-mind-pv0ns.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:719754900457:android:0b64a0acb908819195d178",
+        "android_client_info": {
+          "package_name": "app.lisiere.recits"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "719754900457-aatlgg5vafmskg4rr1b1m1ic6lvu7jjs.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "app.lisiere.recits",
+            "certificate_hash": "3d7886f7547e296a2ae38f0f7c912a3599d81ad8"
+          }
+        },
+        {
+          "client_id": "719754900457-d1jqrql6kft61tqf3gl5fjmcr61bqf3v.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "app.lisiere.recits",
+            "certificate_hash": "5eba3638a0ef7aaf0b76a4e6a6304fb77abbb9d9"
+          }
+        },
+        {
+          "client_id": "719754900457-k9is7v4v4esip1ctu60i5qpnm3i0f7b2.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyC4VbBHjaOyBJ-uEGzJUWylpTchSmwddiU"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "719754900457-k9is7v4v4esip1ctu60i5qpnm3i0f7b2.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

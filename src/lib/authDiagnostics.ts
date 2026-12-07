@@ -213,7 +213,7 @@ export function getAuthEnvironmentSnapshot(): AuthEnvironmentSnapshot {
     currentUserUid: auth.currentUser?.uid ?? null,
     currentUserEmailVerified: auth.currentUser?.emailVerified ?? null,
     androidPackageName: 'app.lisiere.recits',
-    expectedAndroidSha1: '5E:BA:36:38:A0:EF:7A:AF:0B:76:A4:E6:A6:30:4F:B7:7A:BB:B9:D9',
+    expectedAndroidSha1: '3D:78:86:F7:54:7E:29:6A:2A:E3:8F:0F:7C:91:2A:35:99:D8:1A:D8',
   };
 }
 
