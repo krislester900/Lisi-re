@@ -109,11 +109,25 @@ export function AudioListeningScreen({
   onNextChapter,
   onClose,
 }: AudioListeningScreenProps) {
-  const [nightAmbiance, setNightAmbiance] = useState(true);
+  const [isAppDark, setIsAppDark] = useState<boolean>(() =>
+    typeof document !== 'undefined' && document.documentElement.classList.contains('dark')
+  );
   const [showSetupModal, setShowSetupModal] = useState(false);
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const orbWrapperRef = useRef<HTMLButtonElement | null>(null);
+
+  // Stay strictly synced with the app's active Light / Dark mode
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    const root = document.documentElement;
+    const sync = () => setIsAppDark(root.classList.contains('dark'));
+    sync();
+
+    const observer = new MutationObserver(sync);
+    observer.observe(root, { attributes: true, attributeFilter: ['class'] });
+    return () => observer.disconnect();
+  }, []);
 
   // Sync looping 3D orb video playback strictly with speaking state (respecting reduced motion)
   useEffect(() => {
@@ -164,7 +178,7 @@ export function AudioListeningScreen({
     };
   }, [controller.isSpeakingNow, controller.getAudioLevel]);
 
-  // Keep screen awake on compatible mobile browsers during car listening
+  // Keep screen awake on compatible mobile browsers during listening
   useEffect(() => {
     let sentinel: { release: () => Promise<void> } | null = null;
     let cancelled = false;
@@ -224,13 +238,7 @@ export function AudioListeningScreen({
     return (
       <>
         <span>{before}</span>
-        <span
-          className={
-            nightAmbiance
-              ? 'text-white font-medium'
-              : 'text-[#1B365D] font-semibold'
-          }
-        >
+        <span className="text-stone-900 dark:text-white font-medium transition-colors duration-150">
           {word}
         </span>
         <span>{after}</span>
@@ -240,50 +248,30 @@ export function AudioListeningScreen({
     controller.activeChunkText,
     controller.activeWordStart,
     controller.activeWordLength,
-    nightAmbiance,
   ]);
-
-  const isAdFormat = controller.audioFormat === 'audiodescription';
-
-  const rootSurface = nightAmbiance
-    ? isAdFormat
-      ? 'bg-[#07110E] text-[#E6F2EC]'
-      : 'bg-[#07090E] text-[#EAEFF7]'
-    : isAdFormat
-      ? 'bg-[#EFF6F2] text-[#112621]'
-      : 'bg-[#FAF8F5] text-stone-900';
-
-  const ghostBtn = nightAmbiance
-    ? 'text-slate-300/70 hover:text-white hover:bg-white/[0.06]'
-    : 'text-stone-600 hover:text-stone-900 hover:bg-stone-900/[0.05]';
-
-  const playCircleBtn = nightAmbiance
-    ? isAdFormat
-      ? 'bg-emerald-300 text-stone-950 hover:bg-emerald-200'
-      : 'bg-white text-slate-950 hover:bg-slate-100'
-    : isAdFormat
-      ? 'bg-[#145344] text-white hover:bg-[#0F4236]'
-      : 'bg-stone-900 text-white hover:bg-stone-800';
 
   const currentParaDisplay =
     controller.activeParagraphIndex !== null
       ? controller.activeParagraphIndex + 1
       : 1;
 
+  const ghostIconBtn =
+    'min-h-[44px] min-w-[44px] rounded-full inline-flex items-center justify-center text-stone-500 dark:text-slate-400 hover:text-stone-900 dark:hover:text-white hover:bg-stone-900/[0.05] dark:hover:bg-white/[0.06] transition-colors';
+
   return (
     <div
       role="dialog"
       aria-modal="true"
       aria-label={`Écran d’écoute audio : ${title}`}
-      className={`fixed inset-0 z-[70] flex flex-col overflow-hidden transition-colors duration-300 ${rootSurface}`}
+      className="fixed inset-0 z-[70] flex flex-col overflow-hidden bg-[#FAF8F5] dark:bg-[#080A0F] text-stone-900 dark:text-slate-100 transition-colors duration-300"
     >
-      {/* Borderless Whisper-Quiet Top Bar */}
-      <header className="px-5 sm:px-8 pt-[max(1rem,env(safe-area-inset-top))] pb-2 flex items-center justify-between gap-4 shrink-0">
+      {/* Whisper-Quiet Top Bar */}
+      <header className="px-6 sm:px-10 pt-[max(1.1rem,env(safe-area-inset-top))] pb-2 flex items-center justify-between gap-4 shrink-0">
         <div className="min-w-0 flex-1">
-          <h2 className="font-display text-base sm:text-lg font-medium truncate opacity-90">
+          <h2 className="font-display text-base sm:text-lg font-medium tracking-tight text-stone-900 dark:text-slate-100 truncate">
             {title}
           </h2>
-          <p className="text-xs opacity-45 truncate mt-0.5">
+          <p className="text-xs text-stone-400 dark:text-slate-500 truncate mt-0.5">
             {authorLabel}
             {chapterTitle
               ? ` · ${chapterTitle}`
@@ -299,21 +287,22 @@ export function AudioListeningScreen({
             onClick={() => setShowSetupModal(true)}
             aria-label="Réglages audio"
             title="Réglages audio"
-            className={`min-h-[44px] min-w-[44px] rounded-full inline-flex items-center justify-center transition-colors ${ghostBtn}`}
+            className={ghostIconBtn}
           >
-            <SlidersHorizontal className="w-[18px] h-[18px]" />
+            <SlidersHorizontal className="w-[18px] h-[18px]" strokeWidth={1.75} />
           </button>
 
           <button
             type="button"
-            onClick={() => setNightAmbiance((prev) => !prev)}
-            aria-label={nightAmbiance ? 'Ambiance jour' : 'Ambiance nuit'}
-            className={`min-h-[44px] min-w-[44px] rounded-full inline-flex items-center justify-center transition-colors ${ghostBtn}`}
+            onClick={() => window.dispatchEvent(new CustomEvent('lisiere:toggle-theme'))}
+            aria-label={isAppDark ? 'Passer en mode diurne' : 'Passer en mode nocturne'}
+            title={isAppDark ? 'Mode diurne' : 'Mode nocturne'}
+            className={ghostIconBtn}
           >
-            {nightAmbiance ? (
-              <Sun className="w-[18px] h-[18px]" />
+            {isAppDark ? (
+              <Sun className="w-[18px] h-[18px]" strokeWidth={1.75} />
             ) : (
-              <Moon className="w-[18px] h-[18px]" />
+              <Moon className="w-[18px] h-[18px]" strokeWidth={1.75} />
             )}
           </button>
 
@@ -321,23 +310,24 @@ export function AudioListeningScreen({
             type="button"
             onClick={onClose}
             aria-label="Revenir au texte"
-            className={`min-h-[44px] min-w-[44px] rounded-full inline-flex items-center justify-center transition-colors ${ghostBtn}`}
+            title="Revenir au texte"
+            className={ghostIconBtn}
           >
-            <X className="w-5 h-5" />
+            <X className="w-5 h-5" strokeWidth={1.75} />
           </button>
         </div>
       </header>
 
       {/* Open Minimalist Center Sanctuary */}
       <main className="flex-1 flex flex-col items-center justify-center px-6 sm:px-10 py-4 overflow-y-auto">
-        <div className="w-full max-w-xl mx-auto flex flex-col items-center text-center space-y-8">
-          {/* Seamless Floating Blue 3D Orb (feathered edge mask removes pale backdrop ring) */}
+        <div className="w-full max-w-lg mx-auto flex flex-col items-center text-center space-y-10">
+          {/* Feathered Floating Orb */}
           <div className="relative flex items-center justify-center">
             <div
               aria-hidden="true"
-              className={`absolute w-64 h-64 sm:w-72 sm:h-72 rounded-full blur-3xl transition-opacity duration-700 pointer-events-none ${
-                nightAmbiance ? 'bg-blue-600/25' : 'bg-blue-500/15'
-              } ${controller.isSpeakingNow ? 'opacity-100' : 'opacity-45'}`}
+              className={`absolute w-64 h-64 sm:w-72 sm:h-72 rounded-full blur-3xl transition-opacity duration-700 pointer-events-none bg-[#1B365D]/[0.07] dark:bg-[#93B4E2]/[0.11] ${
+                controller.isSpeakingNow ? 'opacity-100' : 'opacity-45'
+              }`}
             />
 
             <button
@@ -351,11 +341,11 @@ export function AudioListeningScreen({
               }
               style={{
                 maskImage:
-                  'radial-gradient(circle closest-side, #000 68%, rgba(0,0,0,0.6) 85%, transparent 100%)',
+                  'radial-gradient(circle closest-side, #000 56%, rgba(0,0,0,0.48) 78%, transparent 100%)',
                 WebkitMaskImage:
-                  'radial-gradient(circle closest-side, #000 68%, rgba(0,0,0,0.6) 85%, transparent 100%)',
+                  'radial-gradient(circle closest-side, #000 56%, rgba(0,0,0,0.48) 78%, transparent 100%)',
               }}
-              className="relative z-10 w-52 h-52 sm:w-60 sm:h-60 rounded-full overflow-hidden shrink-0 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/70"
+              className="relative z-10 w-48 h-48 sm:w-56 sm:h-56 rounded-full overflow-hidden shrink-0 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-stone-400 dark:focus-visible:ring-white/40"
             >
               <video
                 ref={videoRef}
@@ -376,29 +366,25 @@ export function AudioListeningScreen({
             </button>
           </div>
 
-          {/* Unboxed Calm Caption / Subtle State */}
-          <div className="w-full max-w-md min-h-[4.75rem] flex flex-col items-center justify-center space-y-3">
+          {/* Unboxed Literary Caption */}
+          <div className="w-full max-w-md min-h-[5.25rem] flex flex-col items-center justify-center space-y-3">
             {controller.isLoadingAudio ? (
-              <div className="inline-flex items-center gap-2 text-xs opacity-60">
+              <div className="inline-flex items-center gap-2 text-xs text-stone-400 dark:text-slate-500">
                 <Loader2 className="w-3.5 h-3.5 animate-spin" />
                 <span>Préparation de la voix…</span>
               </div>
             ) : controller.activeChunkText ? (
-              <p
-                className={`font-display text-lg sm:text-xl leading-relaxed line-clamp-3 transition-opacity duration-300 ${
-                  nightAmbiance ? 'text-slate-300/65' : 'text-stone-600/80'
-                }`}
-              >
+              <p className="font-display text-lg sm:text-[21px] leading-[1.55] tracking-[-0.01em] line-clamp-3 text-stone-400 dark:text-slate-500 transition-opacity duration-300">
                 {highlightedCaption}
               </p>
             ) : (
-              <p className="text-xs tracking-wide opacity-45">
-                Toucher l’animation pour écouter
+              <p className="text-xs tracking-wide text-stone-400 dark:text-slate-500">
+                Toucher l’orbe pour écouter
               </p>
             )}
 
             {controller.voiceError && (
-              <div className="w-full rounded-xl bg-rose-500/10 px-4 py-2 text-xs text-rose-700 dark:text-rose-200 flex items-center justify-between gap-3 text-left">
+              <div className="w-full rounded-xl border border-rose-300/70 dark:border-rose-500/30 bg-rose-50 dark:bg-rose-950/30 px-4 py-2.5 text-xs text-rose-800 dark:text-rose-200 flex items-center justify-between gap-3 text-left">
                 <div className="flex items-start gap-2 min-w-0">
                   <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
                   <span>{controller.voiceError}</span>
@@ -418,48 +404,39 @@ export function AudioListeningScreen({
         </div>
       </main>
 
-      {/* Borderless Minimal Bottom Transport */}
-      <footer className="px-6 sm:px-10 pt-2 pb-[max(1.25rem,env(safe-area-inset-bottom))] shrink-0">
-        <div className="max-w-sm mx-auto space-y-4">
+      {/* Hairline Minimal Bottom Transport */}
+      <footer className="px-6 sm:px-10 pt-2 pb-[max(1.5rem,env(safe-area-inset-bottom))] shrink-0">
+        <div className="max-w-xs sm:max-w-sm mx-auto space-y-5">
           {/* Hairline Progress */}
-          <div className="space-y-1.5">
+          <div className="space-y-2">
             <div
               aria-hidden="true"
-              className={`h-[2px] w-full rounded-full overflow-hidden ${
-                nightAmbiance ? 'bg-white/10' : 'bg-stone-900/10'
-              }`}
+              className="h-[2px] w-full rounded-full overflow-hidden bg-stone-200 dark:bg-white/[0.08]"
             >
               <div
                 style={{ width: `${controller.progressPercent}%` }}
-                className={`h-full transition-[width] duration-300 ${
-                  nightAmbiance
-                    ? isAdFormat
-                      ? 'bg-emerald-300'
-                      : 'bg-sky-400'
-                    : isAdFormat
-                      ? 'bg-[#145344]'
-                      : 'bg-[#1B365D]'
-                }`}
+                className="h-full bg-stone-900 dark:bg-white transition-[width] duration-300"
               />
             </div>
-            <div className="flex items-center justify-between text-[11px] opacity-40 tabular-nums">
+            <div className="flex items-center justify-between text-[11px] text-stone-400 dark:text-slate-500 tabular-nums">
               <span>
                 {currentParaDisplay} / {Math.max(1, controller.totalParagraphs)}
               </span>
+              <span>{controller.speechRate}×</span>
               <span>~{controller.remainingMinutes} min</span>
             </div>
           </div>
 
-          {/* Pure 3-Control Transport */}
+          {/* Sculptural 3-Control Transport */}
           <div className="flex items-center justify-center gap-8">
             <button
               type="button"
               disabled={controller.totalParagraphs === 0}
               onClick={() => controller.stepParagraph(-1)}
               aria-label="Paragraphe précédent"
-              className={`min-h-[48px] min-w-[48px] rounded-full inline-flex items-center justify-center disabled:opacity-30 transition-colors ${ghostBtn}`}
+              className={`${ghostIconBtn} min-h-[48px] min-w-[48px] disabled:opacity-25`}
             >
-              <SkipBack className="w-5 h-5" />
+              <SkipBack className="w-5 h-5" strokeWidth={1.75} />
             </button>
 
             <button
@@ -470,12 +447,12 @@ export function AudioListeningScreen({
                   ? 'Mettre en pause'
                   : 'Écouter'
               }
-              className={`w-14 h-14 rounded-full inline-flex items-center justify-center transition-transform active:scale-95 ${playCircleBtn}`}
+              className="w-14 h-14 rounded-full inline-flex items-center justify-center bg-stone-900 dark:bg-white text-white dark:text-stone-950 hover:opacity-90 active:scale-95 shadow-sm transition-all"
             >
               {controller.isPlaying && !controller.isPaused ? (
-                <Pause className="w-6 h-6 fill-current" />
+                <Pause className="w-5 h-5 fill-current" />
               ) : (
-                <Play className="w-6 h-6 fill-current translate-x-0.5" />
+                <Play className="w-5 h-5 fill-current translate-x-0.5" />
               )}
             </button>
 
@@ -484,21 +461,21 @@ export function AudioListeningScreen({
               disabled={controller.totalParagraphs === 0}
               onClick={() => controller.stepParagraph(1)}
               aria-label="Paragraphe suivant"
-              className={`min-h-[48px] min-w-[48px] rounded-full inline-flex items-center justify-center disabled:opacity-30 transition-colors ${ghostBtn}`}
+              className={`${ghostIconBtn} min-h-[48px] min-w-[48px] disabled:opacity-25`}
             >
-              <SkipForward className="w-5 h-5" />
+              <SkipForward className="w-5 h-5" strokeWidth={1.75} />
             </button>
           </div>
 
-          {/* Quiet Multi-Chapter Switcher (Only when Roman > 1 chapter) */}
+          {/* Quiet Multi-Chapter Switcher */}
           {isRoman && totalChapters > 1 && (
-            <div className="flex items-center justify-center gap-6 pt-0.5">
+            <div className="flex items-center justify-center gap-6">
               <button
                 type="button"
                 disabled={currentChapterNumber <= 1}
                 onClick={onPrevChapter}
                 aria-label="Chapitre précédent"
-                className="min-h-[36px] px-2 text-[11px] opacity-50 hover:opacity-90 disabled:opacity-20 inline-flex items-center gap-1 transition-opacity"
+                className="min-h-[40px] px-2 text-[11px] text-stone-400 dark:text-slate-500 hover:text-stone-900 dark:hover:text-white disabled:opacity-25 inline-flex items-center gap-1 transition-colors"
               >
                 <ChevronLeft className="w-3.5 h-3.5" />
                 <span>Ch. préc.</span>
@@ -508,7 +485,7 @@ export function AudioListeningScreen({
                 disabled={currentChapterNumber >= totalChapters}
                 onClick={onNextChapter}
                 aria-label="Chapitre suivant"
-                className="min-h-[36px] px-2 text-[11px] opacity-50 hover:opacity-90 disabled:opacity-20 inline-flex items-center gap-1 transition-opacity"
+                className="min-h-[40px] px-2 text-[11px] text-stone-400 dark:text-slate-500 hover:text-stone-900 dark:hover:text-white disabled:opacity-25 inline-flex items-center gap-1 transition-colors"
               >
                 <span>Ch. suiv.</span>
                 <ChevronRight className="w-3.5 h-3.5" />
@@ -517,6 +494,7 @@ export function AudioListeningScreen({
           )}
         </div>
       </footer>
+
       <AudioReadingSetupModal
         open={showSetupModal}
         onClose={() => setShowSetupModal(false)}

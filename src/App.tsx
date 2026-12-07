@@ -398,6 +398,13 @@ function SalonApp({ introActive }: { introActive: boolean }) {
       themeMeta.content = isDark ? '#12100E' : '#FBF9F5';
     }
   }, [themeMode]);
+  useEffect(() => {
+    const handleToggleTheme = () => {
+      setThemeMode((prev) => (prev === 'dark' ? 'light' : 'dark'));
+    };
+    window.addEventListener('lisiere:toggle-theme', handleToggleTheme);
+    return () => window.removeEventListener('lisiere:toggle-theme', handleToggleTheme);
+  }, []);
   const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {
     try {
       return window.localStorage.getItem('lisiere_sidebar_collapsed') === 'true';

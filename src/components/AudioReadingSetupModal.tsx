@@ -7,6 +7,7 @@ import {
   Check,
   Headphones,
   Loader2,
+  Play,
   RotateCcw,
   Sparkles,
   Square,
@@ -22,89 +23,6 @@ import {
   VoiceEngineMode,
   VoiceProfileId,
 } from './ReadingAudioDescriptionBar';
-
-interface AudioThemePalette {
-  kicker: string;
-  canvasClass: string;
-  headerClass: string;
-  footerClass: string;
-  kickerClass: string;
-  titleClass: string;
-  closeBtnClass: string;
-  cardIdleClass: string;
-  cardActiveClass: string;
-  primaryBtnClass: string;
-  secondaryBtnClass: string;
-  badgeBoxClass: string;
-}
-
-const FORMAT_THEMES: Record<AudioReadingFormat, AudioThemePalette> = {
-  story: {
-    kicker: 'Livre audio',
-    canvasClass: 'bg-[#0F172A] text-slate-100 border-[#24344D]',
-    headerClass: 'bg-[#152036] border-[#24344D]',
-    footerClass: 'bg-[#152036] border-[#24344D]',
-    kickerClass: 'text-sky-300',
-    titleClass: 'text-white',
-    closeBtnClass:
-      'border-[#2D4160] bg-[#1C2A45] text-slate-200 hover:text-white hover:border-sky-400/60',
-    cardIdleClass:
-      'bg-[#17233B]/80 border-[#283B5C] text-slate-100 hover:border-sky-400/50',
-    cardActiveClass:
-      'bg-[#1E3256] border-sky-400 text-white ring-1 ring-sky-400',
-    primaryBtnClass:
-      'bg-sky-400 text-slate-950 border-sky-400 hover:bg-sky-300 font-semibold',
-    secondaryBtnClass:
-      'bg-[#1A2742] text-slate-100 border-[#2E4266] hover:border-sky-400/60',
-    badgeBoxClass: 'bg-sky-400/15 text-sky-300 border border-sky-400/30',
-  },
-  complete: {
-    kicker: 'Lecture complète',
-    canvasClass:
-      'bg-[#FBF9F5] dark:bg-[#1A1714] text-stone-900 dark:text-stone-100 border-stone-200 dark:border-stone-800',
-    headerClass:
-      'bg-white dark:bg-[#141210] border-stone-200 dark:border-stone-800',
-    footerClass:
-      'bg-white dark:bg-[#141210] border-stone-200 dark:border-stone-800',
-    kickerClass: 'text-[#1B365D] dark:text-sky-300',
-    titleClass: 'text-stone-900 dark:text-stone-100',
-    closeBtnClass:
-      'border-stone-200 dark:border-stone-700 bg-[#FBF9F5] dark:bg-stone-900 text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-white',
-    cardIdleClass:
-      'bg-white dark:bg-stone-900/90 border-stone-200 dark:border-stone-800 text-stone-900 dark:text-stone-100 hover:border-[#1B365D]/60 dark:hover:border-sky-400/60',
-    cardActiveClass:
-      'bg-[#F3F6FA] dark:bg-[#1E2A3C] border-[#1B365D] dark:border-sky-400 text-stone-900 dark:text-white ring-1 ring-[#1B365D] dark:ring-sky-400',
-    primaryBtnClass:
-      'bg-[#1B365D] dark:bg-sky-500 text-white dark:text-slate-950 border-[#1B365D] dark:border-sky-400 hover:bg-[#132744] dark:hover:bg-sky-400 font-semibold',
-    secondaryBtnClass:
-      'bg-white dark:bg-stone-900 text-stone-800 dark:text-stone-200 border-stone-200 dark:border-stone-700 hover:border-[#1B365D]',
-    badgeBoxClass:
-      'bg-[#F3F6FA] dark:bg-stone-800 text-[#1B365D] dark:text-sky-300 border border-[#CBD6E6] dark:border-stone-700',
-  },
-  audiodescription: {
-    kicker: 'Audiodescription',
-    canvasClass:
-      'bg-[#EDF5F1] dark:bg-[#0F211C] text-[#112621] dark:text-[#E5F2ED] border-[#C6DDD2] dark:border-[#1E3B33]',
-    headerClass:
-      'bg-[#F7FBF9] dark:bg-[#122822] border-[#C6DDD2] dark:border-[#1E3B33]',
-    footerClass:
-      'bg-[#F7FBF9] dark:bg-[#122822] border-[#C6DDD2] dark:border-[#1E3B33]',
-    kickerClass: 'text-[#135D4B] dark:text-emerald-300',
-    titleClass: 'text-[#0E241E] dark:text-emerald-50',
-    closeBtnClass:
-      'border-[#BDD6CA] dark:border-[#24483E] bg-white/80 dark:bg-[#17332B] text-[#134E40] dark:text-emerald-100 hover:border-[#135D4B]',
-    cardIdleClass:
-      'bg-white/90 dark:bg-[#142D26] border-[#C6DDD2] dark:border-[#214239] text-[#112621] dark:text-emerald-50 hover:border-[#145344] dark:hover:border-emerald-300',
-    cardActiveClass:
-      'bg-[#DCEEE5] dark:bg-[#1A3B32] border-[#145344] dark:border-emerald-300 text-[#0C201B] dark:text-white ring-1 ring-[#145344] dark:ring-emerald-300',
-    primaryBtnClass:
-      'bg-[#145344] dark:bg-emerald-300 text-white dark:text-stone-950 border-[#145344] dark:border-emerald-300 hover:bg-[#0F4236] dark:hover:bg-emerald-200 font-semibold',
-    secondaryBtnClass:
-      'bg-white dark:bg-[#163129] text-[#112621] dark:text-emerald-100 border-[#BDD6CA] dark:border-[#24483E] hover:border-[#145344]',
-    badgeBoxClass:
-      'bg-[#DCEEE5] dark:bg-[#1A3B32] text-[#135D4B] dark:text-emerald-300 border border-[#B7D6C7] dark:border-[#275447]',
-  },
-};
 
 const FORMAT_ICONS: Record<
   AudioReadingFormat,
@@ -173,9 +91,6 @@ export function AudioReadingSetupModal({
     defaultOpenListeningScreen,
   ]);
 
-  const theme = FORMAT_THEMES[draftFormat];
-  const HeaderIcon = FORMAT_ICONS[draftFormat];
-
   const handleSelectFormat = (fmt: AudioReadingFormat) => {
     setDraftFormat(fmt);
     if (fmt === 'story') {
@@ -202,18 +117,20 @@ export function AudioReadingSetupModal({
     });
   };
 
+  const isUpdating = isUpdatingActiveSession && controller.isPlaying;
+
   const footerContent = (
-    <div className="flex flex-wrap items-center justify-between gap-2.5">
-      <div className="flex items-center gap-2">
+    <div className="flex items-center justify-between gap-3">
+      <div className="flex items-center gap-1">
         <button
           type="button"
           onClick={onClose}
-          className={`min-h-[44px] px-4 py-2 rounded-xl border text-xs font-medium transition-colors whitespace-nowrap ${theme.secondaryBtnClass}`}
+          className="min-h-[44px] px-3.5 rounded-full text-xs font-medium text-stone-500 dark:text-slate-400 hover:text-stone-900 dark:hover:text-white hover:bg-stone-900/[0.05] dark:hover:bg-white/[0.06] transition-colors whitespace-nowrap"
         >
           Annuler
         </button>
 
-        {isUpdatingActiveSession && controller.isPlaying && (
+        {isUpdating && (
           <>
             <button
               type="button"
@@ -223,7 +140,7 @@ export function AudioReadingSetupModal({
               }}
               aria-label="Reprendre depuis le début"
               title="Reprendre depuis le début"
-              className={`min-h-[44px] px-3 py-2 rounded-xl border text-xs font-medium inline-flex items-center gap-1.5 transition-colors whitespace-nowrap ${theme.secondaryBtnClass}`}
+              className="min-h-[44px] min-w-[44px] sm:px-3 rounded-full text-xs font-medium text-stone-500 dark:text-slate-400 hover:text-stone-900 dark:hover:text-white hover:bg-stone-900/[0.05] dark:hover:bg-white/[0.06] inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
             >
               <RotateCcw className="w-3.5 h-3.5" />
               <span className="hidden sm:inline">Début</span>
@@ -236,9 +153,9 @@ export function AudioReadingSetupModal({
               }}
               aria-label="Arrêter la lecture audio"
               title="Arrêter la lecture audio"
-              className={`min-h-[44px] px-3 py-2 rounded-xl border text-xs font-medium inline-flex items-center gap-1.5 transition-colors whitespace-nowrap ${theme.secondaryBtnClass}`}
+              className="min-h-[44px] min-w-[44px] sm:px-3 rounded-full text-xs font-medium text-stone-500 dark:text-slate-400 hover:text-stone-900 dark:hover:text-white hover:bg-stone-900/[0.05] dark:hover:bg-white/[0.06] inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
             >
-              <Square className="w-3.5 h-3.5 fill-current" />
+              <Square className="w-3 h-3 fill-current" />
               <span className="hidden sm:inline">Arrêter</span>
             </button>
           </>
@@ -249,10 +166,14 @@ export function AudioReadingSetupModal({
         type="button"
         disabled={!controller.isSupported}
         onClick={handleConfirmOk}
-        className={`min-h-[44px] px-5 py-2 rounded-xl border text-xs sm:text-sm inline-flex items-center gap-2 transition-colors whitespace-nowrap disabled:opacity-50 ${theme.primaryBtnClass}`}
+        className="min-h-[44px] px-6 rounded-full bg-stone-900 dark:bg-white text-white dark:text-stone-950 text-xs sm:text-sm font-medium hover:opacity-90 active:scale-[0.98] transition-all inline-flex items-center gap-2 whitespace-nowrap disabled:opacity-40 shrink-0"
       >
-        <Check className="w-4 h-4 shrink-0" />
-        <span>OK</span>
+        {isUpdating ? (
+          <Check className="w-4 h-4 shrink-0" />
+        ) : (
+          <Play className="w-3.5 h-3.5 fill-current shrink-0" />
+        )}
+        <span>{isUpdating ? 'Appliquer' : 'Écouter'}</span>
       </button>
     </div>
   );
@@ -264,34 +185,30 @@ export function AudioReadingSetupModal({
       size="md"
       zIndexClass="z-[80]"
       titleId="audio-reading-setup-title"
-      kicker={theme.kicker}
+      kicker="Lecture audio"
       title={storyTitle}
-      iconSlot={
-        <div
-          className={`w-9 h-9 rounded-xl flex items-center justify-center ${theme.badgeBoxClass}`}
-        >
-          <HeaderIcon className="w-4 h-4" />
-        </div>
-      }
       footer={footerContent}
-      canvasClassName={theme.canvasClass}
-      headerClassName={theme.headerClass}
-      footerClassName={theme.footerClass}
-      kickerClassName={theme.kickerClass}
-      titleClassName={theme.titleClass}
-      closeButtonClassName={theme.closeBtnClass}
+      canvasClassName="bg-[#FAF8F5] dark:bg-[#0D1017] text-stone-900 dark:text-slate-100 border-stone-200/80 dark:border-white/[0.08]"
+      headerClassName="bg-[#FAF8F5] dark:bg-[#0D1017] border-stone-200/70 dark:border-white/[0.07]"
+      footerClassName="bg-[#FAF8F5] dark:bg-[#0D1017] border-stone-200/70 dark:border-white/[0.07]"
+      bodyClassName="px-5 sm:px-6 py-5 space-y-6"
+      kickerClassName="text-stone-400 dark:text-slate-500"
+      titleClassName="text-stone-900 dark:text-slate-100"
+      closeButtonClassName="border-transparent bg-transparent text-stone-400 dark:text-slate-500 hover:text-stone-900 dark:hover:text-white hover:bg-stone-900/[0.05] dark:hover:bg-white/[0.06]"
       closeLabel="Fermer"
     >
       {!controller.isSupported ? (
-        <div className={`p-4 rounded-xl border text-sm leading-relaxed ${theme.cardIdleClass}`}>
+        <div className="p-4 rounded-2xl border border-stone-200/80 dark:border-white/[0.08] bg-white dark:bg-[#121621] text-sm text-stone-600 dark:text-slate-300 leading-relaxed">
           Synthèse vocale indisponible sur ce navigateur.
         </div>
       ) : (
-        <div className="space-y-4">
-          {/* Format */}
-          <div className="space-y-2">
-            <span className="block text-xs font-semibold">Format</span>
-            <div className="grid grid-cols-1 gap-2">
+        <div className="space-y-6">
+          {/* Format de lecture */}
+          <section className="space-y-2.5">
+            <span className="block text-[11px] uppercase tracking-[0.14em] font-medium text-stone-400 dark:text-slate-500">
+              Format
+            </span>
+            <div className="rounded-2xl bg-white dark:bg-[#121621] border border-stone-200/75 dark:border-white/[0.07] divide-y divide-stone-200/60 dark:divide-white/[0.06] overflow-hidden">
               {AUDIO_READING_FORMATS.map((fmt) => {
                 const active = draftFormat === fmt.id;
                 const Icon = FORMAT_ICONS[fmt.id];
@@ -301,32 +218,55 @@ export function AudioReadingSetupModal({
                     type="button"
                     aria-pressed={active}
                     onClick={() => handleSelectFormat(fmt.id)}
-                    className={`w-full px-3.5 py-2.5 rounded-xl border text-left transition-all flex items-center gap-3 ${
-                      active ? theme.cardActiveClass : theme.cardIdleClass
+                    className={`w-full min-h-[56px] px-4 py-3 text-left transition-colors flex items-center gap-3.5 ${
+                      active
+                        ? 'bg-stone-900/[0.03] dark:bg-white/[0.04]'
+                        : 'hover:bg-stone-900/[0.02] dark:hover:bg-white/[0.02]'
                     }`}
                   >
-                    <div
-                      className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 ${
-                        active ? theme.primaryBtnClass : theme.badgeBoxClass
+                    <Icon
+                      className={`w-4 h-4 shrink-0 transition-colors ${
+                        active
+                          ? 'text-stone-900 dark:text-white'
+                          : 'text-stone-400 dark:text-slate-500'
+                      }`}
+                    />
+                    <div className="min-w-0 flex-1">
+                      <span
+                        className={`block text-sm font-medium transition-colors ${
+                          active
+                            ? 'text-stone-900 dark:text-white'
+                            : 'text-stone-700 dark:text-slate-300'
+                        }`}
+                      >
+                        {fmt.shortLabel}
+                      </span>
+                      <span className="block text-xs text-stone-500 dark:text-slate-400 truncate mt-0.5">
+                        {fmt.description}
+                      </span>
+                    </div>
+                    <span
+                      aria-hidden="true"
+                      className={`w-5 h-5 rounded-full flex items-center justify-center shrink-0 transition-colors ${
+                        active
+                          ? 'bg-stone-900 dark:bg-white text-white dark:text-stone-950'
+                          : 'border border-stone-300 dark:border-white/20'
                       }`}
                     >
-                      <Icon className="w-4 h-4" />
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <span className="block text-sm font-semibold">{fmt.shortLabel}</span>
-                      <span className="block text-xs opacity-75 truncate">{fmt.description}</span>
-                    </div>
-                    {active && <Check className="w-4 h-4 shrink-0" />}
+                      {active && <Check className="w-3 h-3" strokeWidth={2.5} />}
+                    </span>
                   </button>
                 );
               })}
             </div>
-          </div>
+          </section>
 
-          {/* Voice Engine + Profile + Speed */}
-          <div className="space-y-2.5 pt-3 border-t border-current/15">
+          {/* Voix & Rythme */}
+          <section className="space-y-3.5">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-semibold">Voix</span>
+              <span className="text-[11px] uppercase tracking-[0.14em] font-medium text-stone-400 dark:text-slate-500">
+                Voix &amp; rythme
+              </span>
               <button
                 type="button"
                 disabled={controller.isLoadingAudio}
@@ -338,7 +278,7 @@ export function AudioReadingSetupModal({
                     draftRate
                   )
                 }
-                className={`min-h-[34px] px-2.5 py-1 rounded-lg border text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap transition-colors disabled:opacity-60 ${theme.secondaryBtnClass}`}
+                className="min-h-[34px] px-2.5 -mr-1.5 rounded-full text-xs font-medium text-stone-600 dark:text-slate-300 hover:text-stone-900 dark:hover:text-white hover:bg-stone-900/[0.05] dark:hover:bg-white/[0.06] inline-flex items-center gap-1.5 whitespace-nowrap transition-colors disabled:opacity-50"
               >
                 {controller.isLoadingAudio ? (
                   <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -355,8 +295,8 @@ export function AudioReadingSetupModal({
               </button>
             </div>
 
-            {/* Voice Quality Engine */}
-            <div className="grid grid-cols-2 gap-2">
+            {/* Moteur vocal */}
+            <div className="p-1 rounded-xl bg-stone-200/55 dark:bg-white/[0.05] grid grid-cols-2 gap-1">
               <button
                 type="button"
                 aria-pressed={draftVoiceEngine === 'neural'}
@@ -364,17 +304,14 @@ export function AudioReadingSetupModal({
                   controller.clearVoiceError();
                   setDraftVoiceEngine('neural');
                 }}
-                className={`min-h-[44px] px-3 py-2 rounded-xl border text-left transition-all flex items-center gap-2 ${
-                  draftVoiceEngine === 'neural' ? theme.cardActiveClass : theme.cardIdleClass
+                className={`min-h-[42px] px-3 rounded-lg text-xs font-medium transition-all flex items-center justify-center gap-2 whitespace-nowrap ${
+                  draftVoiceEngine === 'neural'
+                    ? 'bg-white dark:bg-[#1C2232] text-stone-900 dark:text-white shadow-xs'
+                    : 'text-stone-500 dark:text-slate-400 hover:text-stone-900 dark:hover:text-slate-200'
                 }`}
               >
                 <Sparkles className="w-3.5 h-3.5 shrink-0" />
-                <div className="min-w-0">
-                  <span className="block text-xs font-semibold truncate">Voix humaine IA</span>
-                  <span className="block text-[11px] opacity-75 truncate">
-                    Naturelle & expressive
-                  </span>
-                </div>
+                <span>Voix humaine IA</span>
               </button>
 
               <button
@@ -385,22 +322,19 @@ export function AudioReadingSetupModal({
                   controller.clearVoiceError();
                   setDraftVoiceEngine('browser');
                 }}
-                className={`min-h-[44px] px-3 py-2 rounded-xl border text-left transition-all flex items-center gap-2 disabled:opacity-40 ${
-                  draftVoiceEngine === 'browser' ? theme.cardActiveClass : theme.cardIdleClass
+                className={`min-h-[42px] px-3 rounded-lg text-xs font-medium transition-all flex items-center justify-center gap-2 whitespace-nowrap disabled:opacity-40 ${
+                  draftVoiceEngine === 'browser'
+                    ? 'bg-white dark:bg-[#1C2232] text-stone-900 dark:text-white shadow-xs'
+                    : 'text-stone-500 dark:text-slate-400 hover:text-stone-900 dark:hover:text-slate-200'
                 }`}
               >
                 <Volume2 className="w-3.5 h-3.5 shrink-0" />
-                <div className="min-w-0">
-                  <span className="block text-xs font-semibold truncate">Voix appareil</span>
-                  <span className="block text-[11px] opacity-75 truncate">
-                    Locale & hors ligne
-                  </span>
-                </div>
+                <span>Voix appareil</span>
               </button>
             </div>
 
             {controller.voiceError && (
-              <div className="rounded-xl border border-rose-400/40 bg-rose-500/10 px-3 py-2 text-xs text-rose-700 dark:text-rose-200 flex items-start justify-between gap-2">
+              <div className="rounded-xl border border-rose-300/70 dark:border-rose-500/30 bg-rose-50 dark:bg-rose-950/30 px-3.5 py-2.5 text-xs text-rose-800 dark:text-rose-200 flex items-start justify-between gap-2">
                 <div className="flex items-start gap-2 min-w-0">
                   <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
                   <span className="leading-snug">{controller.voiceError}</span>
@@ -421,7 +355,8 @@ export function AudioReadingSetupModal({
               </div>
             )}
 
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+            {/* Profil de voix */}
+            <div className="p-1 rounded-xl bg-stone-200/45 dark:bg-white/[0.04] grid grid-cols-2 sm:grid-cols-4 gap-1">
               {VOICE_PROFILES.map((voiceProfile) => {
                 const active = draftVoiceId === voiceProfile.id;
                 return (
@@ -430,12 +365,14 @@ export function AudioReadingSetupModal({
                     type="button"
                     aria-pressed={active}
                     onClick={() => setDraftVoiceId(voiceProfile.id)}
-                    className={`min-h-[44px] px-3 py-2 rounded-xl border text-center transition-all ${
-                      active ? theme.cardActiveClass : theme.cardIdleClass
+                    className={`min-h-[44px] px-2.5 py-1.5 rounded-lg text-center transition-all ${
+                      active
+                        ? 'bg-white dark:bg-[#1C2232] text-stone-900 dark:text-white shadow-xs'
+                        : 'text-stone-500 dark:text-slate-400 hover:text-stone-900 dark:hover:text-slate-200'
                     }`}
                   >
-                    <span className="block text-xs font-semibold">{voiceProfile.label}</span>
-                    <span className="block text-[10px] opacity-70">{voiceProfile.tone}</span>
+                    <span className="block text-xs font-medium">{voiceProfile.label}</span>
+                    <span className="block text-[10px] opacity-65">{voiceProfile.tone}</span>
                   </button>
                 );
               })}
@@ -446,7 +383,7 @@ export function AudioReadingSetupModal({
                 aria-label="Voix système"
                 value={draftVoiceURI}
                 onChange={(e) => setDraftVoiceURI(e.target.value)}
-                className={`min-h-[38px] w-full px-3 py-1.5 rounded-xl border text-xs ${theme.secondaryBtnClass}`}
+                className="min-h-[42px] w-full px-3.5 py-1.5 rounded-xl border border-stone-200/80 dark:border-white/[0.08] bg-white dark:bg-[#121621] text-xs text-stone-800 dark:text-slate-200"
               >
                 <option value="">Voix système : Automatique</option>
                 {controller.frenchVoices.map((voice) => (
@@ -457,44 +394,71 @@ export function AudioReadingSetupModal({
               </select>
             )}
 
-            <div className="grid grid-cols-4 gap-2 pt-1">
-              {SPEECH_RATES.map((rateOpt) => {
-                const active = draftRate === rateOpt.value;
-                return (
-                  <button
-                    key={rateOpt.value}
-                    type="button"
-                    aria-pressed={active}
-                    onClick={() => setDraftRate(rateOpt.value)}
-                    className={`min-h-[40px] px-2 py-1.5 rounded-xl border text-xs font-semibold tabular-nums transition-colors ${
-                      active ? theme.cardActiveClass : theme.cardIdleClass
-                    }`}
-                  >
-                    {rateOpt.label}
-                  </button>
-                );
-              })}
+            {/* Rythme de lecture */}
+            <div className="flex items-center gap-3 pt-0.5">
+              <span className="text-xs text-stone-500 dark:text-slate-400 shrink-0">
+                Vitesse
+              </span>
+              <div className="flex-1 p-1 rounded-xl bg-stone-200/45 dark:bg-white/[0.04] grid grid-cols-4 gap-1">
+                {SPEECH_RATES.map((rateOpt) => {
+                  const active = draftRate === rateOpt.value;
+                  return (
+                    <button
+                      key={rateOpt.value}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => setDraftRate(rateOpt.value)}
+                      className={`min-h-[36px] px-2 rounded-lg text-xs font-medium tabular-nums transition-all ${
+                        active
+                          ? 'bg-white dark:bg-white text-stone-900 dark:text-stone-950 shadow-xs'
+                          : 'text-stone-500 dark:text-slate-400 hover:text-stone-900 dark:hover:text-white'
+                      }`}
+                    >
+                      {rateOpt.label}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
-          </div>
+          </section>
 
-          {/* Car / Listening Screen toggle */}
-          <button
-            type="button"
-            role="switch"
-            aria-checked={draftOpenScreen}
-            onClick={() => setDraftOpenScreen((prev) => !prev)}
-            className={`w-full min-h-[44px] px-3.5 py-2 rounded-xl border text-left flex items-center justify-between gap-3 transition-colors ${
-              draftOpenScreen ? theme.cardActiveClass : theme.cardIdleClass
-            }`}
-          >
-            <span className="flex items-center gap-2 min-w-0">
-              <Headphones className="w-4 h-4 shrink-0" />
-              <span className="text-xs font-medium">Écran d’écoute (voiture)</span>
-            </span>
-            <span className="text-[11px] font-semibold whitespace-nowrap shrink-0">
-              {draftOpenScreen ? 'Activé' : 'Désactivé'}
-            </span>
-          </button>
+          {/* Écran d'écoute plein écran */}
+          <div className="pt-4 border-t border-stone-200/70 dark:border-white/[0.07]">
+            <button
+              type="button"
+              role="switch"
+              aria-checked={draftOpenScreen}
+              onClick={() => setDraftOpenScreen((prev) => !prev)}
+              className="w-full min-h-[44px] py-1 text-left flex items-center justify-between gap-4 group"
+            >
+              <span className="flex items-center gap-3 min-w-0">
+                <Headphones className="w-4 h-4 text-stone-400 dark:text-slate-500 shrink-0" />
+                <span className="min-w-0">
+                  <span className="block text-xs sm:text-sm font-medium text-stone-800 dark:text-slate-200">
+                    Écran d’écoute épuré
+                  </span>
+                  <span className="block text-[11px] text-stone-400 dark:text-slate-500 truncate">
+                    Lecture immersive plein écran
+                  </span>
+                </span>
+              </span>
+
+              <span
+                aria-hidden="true"
+                className={`w-10 h-6 rounded-full p-0.5 transition-colors shrink-0 inline-flex items-center ${
+                  draftOpenScreen
+                    ? 'bg-stone-900 dark:bg-white'
+                    : 'bg-stone-300/80 dark:bg-white/15'
+                }`}
+              >
+                <span
+                  className={`w-5 h-5 rounded-full bg-white dark:bg-stone-950 shadow-xs transition-transform ${
+                    draftOpenScreen ? 'translate-x-4' : 'translate-x-0'
+                  }`}
+                />
+              </span>
+            </button>
+          </div>
         </div>
       )}
     </AppModal>
