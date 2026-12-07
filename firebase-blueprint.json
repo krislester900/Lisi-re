@@ -2007,6 +2007,58 @@
         "updatedAt"
       ]
     },
+    "MemberWelcome": {
+      "title": "MemberWelcome",
+      "description": "Public welcome announcement automatically published when a new member joins Lisière.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 60
+        },
+        "avatarUrl": {
+          "type": "string",
+          "maxLength": 60000
+        },
+        "headline": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 140
+        },
+        "message": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 400
+        },
+        "isPublic": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "userId",
+        "displayName",
+        "avatarUrl",
+        "headline",
+        "message",
+        "isPublic",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
     "AppFeedbackReport": {
       "title": "AppFeedbackReport",
       "description": "User-submitted bug report, improvement idea, audio/reading issue, or design feedback to help improve the application.",
@@ -2273,6 +2325,12 @@
         "$ref": "#/entities/AppAnnouncement"
       },
       "description": "Official platform updates, release notes, bug fixes, and feature announcements managed by admins."
+    },
+    "/memberWelcomes/{userId}": {
+      "schema": {
+        "$ref": "#/entities/MemberWelcome"
+      },
+      "description": "Public welcome announcements generated when new members join the community."
     },
     "/appReports/{reportId}": {
       "schema": {

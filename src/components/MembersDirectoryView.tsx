@@ -12,6 +12,7 @@ import {
   Users,
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
+import { getWelcomeTimestampMs } from '../lib/announcementsService';
 import {
   buildCommonConnectionSuggestions,
   loadCommonSalonPeers,
@@ -27,7 +28,7 @@ import {
 } from '../lib/memberBadges';
 import { isModerationAdminEmail } from '../lib/moderationLabels';
 import { toggleFavoriteAuthor } from '../lib/storyService';
-import { STORY_THEMES, THEME_MAP } from '../lib/themes';
+import { formatFrenchDate, STORY_THEMES, THEME_MAP } from '../lib/themes';
 import { sanitizeMediaUrl } from '../lib/urlSecurity';
 import {
   AppAnnouncement,
@@ -36,6 +37,7 @@ import {
   EngagementBadgeId,
   Exchange,
   MemberBadgeId,
+  MemberWelcome,
   PredefinedSalonModerator,
   PublicProfile,
   Story,
@@ -76,9 +78,11 @@ interface MembersDirectoryViewProps {
   themeMode?: 'light' | 'dark';
   onToggleTheme?: () => void;
   announcements?: AppAnnouncement[];
+  memberWelcomes?: MemberWelcome[];
   unreadAnnouncementsCount?: number;
   lastSeenAnnouncementMs?: number;
   onMarkAnnouncementsSeen?: () => void;
+  onGreetMember?: (welcome: MemberWelcome) => void;
   appFeedbackReports?: AppFeedbackReport[];
   unreadFeedbackCount?: number;
   initialSettingsTab?:
@@ -114,9 +118,11 @@ export function MembersDirectoryView({
   themeMode = 'light',
   onToggleTheme,
   announcements = [],
+  memberWelcomes = [],
   unreadAnnouncementsCount = 0,
   lastSeenAnnouncementMs = 0,
   onMarkAnnouncementsSeen,
+  onGreetMember,
   appFeedbackReports = [],
   unreadFeedbackCount = 0,
   initialSettingsTab = null,
@@ -200,6 +206,19 @@ export function MembersDirectoryView({
     () => profiles.filter((p) => p.userId !== user?.uid && !hiddenMemberIds.has(p.userId)),
     [profiles, hiddenMemberIds, user?.uid]
   );
+
+  const recentCommunityWelcomes = useMemo(() => {
+    const maxAgeMs = 14 * 24 * 60 * 60 * 1000;
+    const nowMs = Date.now();
+    return memberWelcomes
+      .filter((w) => {
+        if (user?.uid && w.userId === user.uid) return false;
+        if (hiddenMemberIds.has(w.userId)) return false;
+        const ts = getWelcomeTimestampMs(w);
+        return ts === 0 || nowMs - ts <= maxAgeMs;
+      })
+      .slice(0, 6);
+  }, [memberWelcomes, user?.uid, hiddenMemberIds]);
 
   const moderatedSalonsByUser = useMemo(() => {
     const map: Record<string, string[]> = {};
@@ -508,6 +527,110 @@ export function MembersDirectoryView({
             )}
           </div>
 
+          {/* Recent Member Welcomes Strip */}
+          {!searchQuery.trim() &&
+            badgeFilter === 'all' &&
+            !showOnlyFollowed &&
+            recentCommunityWelcomes.length > 0 && (
+              <section
+                aria-label="Nouveaux arrivants à accueillir"
+                className="bg-white/95 dark:bg-[#10131C]/95 border border-stone-200/80 dark:border-white/[0.08] rounded-xl p-4 sm:p-5 space-y-3"
+              >
+                <div className="space-y-0.5">
+                  <p className="text-xs font-semibold text-stone-900 dark:text-slate-100 inline-flex items-center gap-1.5">
+                    <Sparkles className="w-3.5 h-3.5 text-stone-700 dark:text-slate-300" />
+                    <span>Nouveaux arrivants · Bienvenue sur Lisière</span>
+                  </p>
+                  <p className="text-[11px] text-stone-500 dark:text-slate-400">
+                    Les derniers membres venus rejoindre la communauté. Envoyez un mot d’accueil ou visitez leur profil.
+                  </p>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                  {recentCommunityWelcomes.map((welcome) => {
+                    const safeUrl = sanitizeMediaUrl(welcome.avatarUrl || '');
+                    const dateLabel = formatFrenchDate(
+                      (welcome.createdAt || welcome.updatedAt)?.toDate() ?? null
+                    );
+                    const handleGreet = () => {
+                      if (onGreetMember) {
+                        onGreetMember(welcome);
+                        return;
+                      }
+                      const matched = profiles.find((p) => p.userId === welcome.userId);
+                      onStartDirectChat(
+                        matched ?? {
+                          userId: welcome.userId,
+                          displayName: welcome.displayName,
+                          avatarUrl: welcome.avatarUrl ?? '',
+                          bio: '',
+                          listeningNote: '',
+                          discoverable: true,
+                          createdAt: welcome.createdAt,
+                          updatedAt: welcome.updatedAt,
+                        }
+                      );
+                    };
+
+                    return (
+                      <div
+                        key={welcome.userId}
+                        className="bg-[#FAF8F4] dark:bg-stone-900/70 border border-stone-200/80 dark:border-white/[0.07] rounded-lg p-3.5 flex flex-col justify-between gap-3"
+                      >
+                        <div className="flex items-start gap-2.5 min-w-0">
+                          {safeUrl && !failedAvatars[`welcome-${welcome.userId}`] ? (
+                            <img
+                              src={safeUrl}
+                              alt=""
+                              referrerPolicy="no-referrer"
+                              onError={() =>
+                                setFailedAvatars((prev) => ({
+                                  ...prev,
+                                  [`welcome-${welcome.userId}`]: true,
+                                }))
+                              }
+                              className="w-9 h-9 rounded-full object-cover border border-stone-200 dark:border-stone-700 shrink-0"
+                            />
+                          ) : (
+                            <div className="w-9 h-9 rounded-full bg-stone-900/[0.06] dark:bg-white/[0.08] flex items-center justify-center text-stone-800 dark:text-slate-100 font-display text-sm shrink-0">
+                              {welcome.displayName.slice(0, 1).toUpperCase()}
+                            </div>
+                          )}
+                          <div className="min-w-0 flex-1">
+                            <p className="text-sm font-medium text-stone-900 dark:text-slate-100 truncate">
+                              {welcome.displayName}
+                            </p>
+                            <p className="text-[11px] text-stone-500 dark:text-slate-400">
+                              Arrivé · {dateLabel}
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center justify-between gap-2 pt-2 border-t border-stone-200/60 dark:border-white/[0.06]">
+                          <button
+                            type="button"
+                            onClick={() => onSelectMember(welcome.userId)}
+                            className="text-xs font-medium text-stone-700 dark:text-slate-300 hover:text-stone-950 dark:hover:text-white inline-flex items-center gap-1 whitespace-nowrap"
+                          >
+                            <span>Voir le profil</span>
+                            <ArrowRight className="w-3 h-3" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={handleGreet}
+                            className="min-h-[30px] px-2.5 py-1 text-[11px] font-medium text-white dark:text-stone-950 bg-stone-900 dark:bg-white rounded-full hover:opacity-90 inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition-opacity"
+                          >
+                            <MessageCircle className="w-3 h-3" />
+                            <span>Accueillir</span>
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </section>
+            )}
+
           {/* Privacy-preserving Common Suggestions (strictly non-follow signals) */}
           {!searchQuery.trim() &&
             badgeFilter === 'all' &&
@@ -806,9 +929,13 @@ export function MembersDirectoryView({
           themeMode={themeMode}
           onToggleTheme={onToggleTheme}
           announcements={announcements}
+          memberWelcomes={memberWelcomes}
+          hiddenMemberIds={hiddenMemberIds}
           unreadAnnouncementsCount={unreadAnnouncementsCount}
           lastSeenAnnouncementMs={lastSeenAnnouncementMs}
           onMarkAnnouncementsSeen={onMarkAnnouncementsSeen}
+          onGreetMember={onGreetMember}
+          onOpenMemberProfile={(uid) => onSelectMember(uid)}
           appFeedbackReports={appFeedbackReports}
           unreadFeedbackCount={unreadFeedbackCount}
           defaultFeedbackArea={defaultFeedbackArea}

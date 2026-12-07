@@ -191,5 +191,14 @@ export const dirtyDozenCases: SecurityTestCase[] = [
     description: 'Reject creating /appReports with status other than nouveau or pre-filled adminNote.',
     payload: { status: 'planifie', adminNote: 'Spoofed' },
   },
+  {
+    id: 22,
+    name: 'Member Welcome Spoofing Forbidden',
+    collection: '/memberWelcomes/userB',
+    operation: 'create',
+    expected: 'PERMISSION_DENIED',
+    description: 'Reject userA creating or editing a welcome announcement on behalf of userB.',
+    payload: { userId: 'userB', displayName: 'Spoof', isPublic: true },
+  },
 ];
 

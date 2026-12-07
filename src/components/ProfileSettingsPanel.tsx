@@ -39,6 +39,7 @@ import {
   EngagementBadgeId,
   Exchange,
   FIELD_LIMITS,
+  MemberWelcome,
   Story,
   StoryRepost,
 } from '../types/story';
@@ -59,9 +60,13 @@ interface ProfileSettingsPanelProps {
   onToggleTheme?: () => void;
   onSavedSuccess?: () => void;
   announcements?: AppAnnouncement[];
+  memberWelcomes?: MemberWelcome[];
+  hiddenMemberIds?: Set<string>;
   unreadAnnouncementsCount?: number;
   lastSeenAnnouncementMs?: number;
   onMarkAnnouncementsSeen?: () => void;
+  onGreetMember?: (welcome: MemberWelcome) => void;
+  onOpenMemberProfile?: (userId: string) => void;
   appFeedbackReports?: AppFeedbackReport[];
   unreadFeedbackCount?: number;
   defaultFeedbackArea?: string;
@@ -96,9 +101,13 @@ export function ProfileSettingsPanel({
   onToggleTheme,
   onSavedSuccess,
   announcements = [],
+  memberWelcomes = [],
+  hiddenMemberIds,
   unreadAnnouncementsCount = 0,
   lastSeenAnnouncementMs = 0,
   onMarkAnnouncementsSeen,
+  onGreetMember,
+  onOpenMemberProfile,
   appFeedbackReports = [],
   unreadFeedbackCount = 0,
   defaultFeedbackArea = 'Général',
@@ -383,12 +392,16 @@ export function ProfileSettingsPanel({
       {settingsTab === 'announcements' ? (
         <AnnouncementsSettingsSection
           announcements={announcements}
+          memberWelcomes={memberWelcomes}
+          hiddenMemberIds={hiddenMemberIds}
           unreadCutoffMs={announcementCutoffMs}
           hasUnread={unreadAnnouncementsCount > 0}
           onMarkAllRead={() => {
             setAnnouncementCutoffMs(Date.now());
             onMarkAnnouncementsSeen?.();
           }}
+          onGreetMember={onGreetMember}
+          onOpenMemberProfile={onOpenMemberProfile}
         />
       ) : settingsTab === 'feedback' ? (
         <FeedbackReportsSettingsSection

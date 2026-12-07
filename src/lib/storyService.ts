@@ -174,10 +174,12 @@ export async function ensureUserProfiles(user: User): Promise<void> {
           ? rawName.slice(0, FIELD_LIMITS.displayName.max)
           : 'Auteur';
       const rawPhotoUrl = (user.photoURL || '').trim();
-      const safePhotoUrl = /^https?:\/\/[^\s<>"'`]+$/i.test(rawPhotoUrl)
-        ? clampString(rawPhotoUrl, FIELD_LIMITS.avatarUrl.max)
-        : '';
-      await setDoc(publicRef, {
+      const safePhotoUrl =
+        rawPhotoUrl.length >= 8 && /^https?:\/\/[^\s<>"'`]+$/i.test(rawPhotoUrl)
+          ? clampString(rawPhotoUrl, FIELD_LIMITS.avatarUrl.max)
+          : '';
+      const batch = writeBatch(db);
+      batch.set(publicRef, {
         userId: user.uid,
         displayName,
         bio: '',
@@ -193,6 +195,27 @@ export async function ensureUserProfiles(user: User): Promise<void> {
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       });
+      if (user.emailVerified !== false) {
+        const welcomeHeadline = clampString(
+          `Bienvenue sur Lisière, ${displayName}`,
+          FIELD_LIMITS.welcomeHeadline.max
+        );
+        const welcomeMessage = clampString(
+          `${displayName} vient de rejoindre les salons de Lisière. Souhaitez-lui la bienvenue ou invitez-le à découvrir vos récits.`,
+          FIELD_LIMITS.welcomeMessage.max
+        );
+        batch.set(doc(db, 'memberWelcomes', user.uid), {
+          userId: user.uid,
+          displayName,
+          avatarUrl: safePhotoUrl,
+          headline: welcomeHeadline,
+          message: welcomeMessage,
+          isPublic: true,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      }
+      await batch.commit();
     } else {
       const data = publicSnap.data() as Partial<PublicProfile>;
       const patch: Record<string, unknown> = {
@@ -482,6 +505,34 @@ export async function updatePublicProfile(
     await updateDoc(doc(db, 'publicProfiles', userId), updateFields);
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+
+  try {
+    const welcomeRef = doc(db, 'memberWelcomes', userId);
+    const welcomeSnap = await getDoc(welcomeRef);
+    if (welcomeSnap.exists()) {
+      const welcomePatch: Record<string, unknown> = {
+        displayName,
+        headline: clampString(
+          `Bienvenue sur Lisière, ${displayName}`,
+          FIELD_LIMITS.welcomeHeadline.max
+        ),
+        message: clampString(
+          `${displayName} vient de rejoindre les salons de Lisière. Souhaitez-lui la bienvenue ou invitez-le à découvrir vos récits.`,
+          FIELD_LIMITS.welcomeMessage.max
+        ),
+        updatedAt: serverTimestamp(),
+      };
+      if (payload.avatarUrl !== undefined) {
+        welcomePatch.avatarUrl = updateFields.avatarUrl;
+      }
+      if (payload.discoverable !== undefined) {
+        welcomePatch.isPublic = Boolean(payload.discoverable);
+      }
+      await updateDoc(welcomeRef, welcomePatch);
+    }
+  } catch (err) {
+    console.warn('Synchronisation annonce de bienvenue ignorée:', err);
   }
 }
 

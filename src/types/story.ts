@@ -584,6 +584,17 @@ export interface AppAnnouncement {
   updatedAt: Timestamp | null;
 }
 
+export interface MemberWelcome {
+  userId: string;
+  displayName: string;
+  avatarUrl: string;
+  headline: string;
+  message: string;
+  isPublic: boolean;
+  createdAt: Timestamp | null;
+  updatedAt: Timestamp | null;
+}
+
 export type AppFeedbackCategory =
   | 'bug'
   | 'amelioration'
@@ -681,6 +692,8 @@ export const FIELD_LIMITS = {
   announcementSummary: { min: 10, max: 2000 },
   announcementHighlightMaxLen: 180,
   announcementHighlightsMax: 8,
+  welcomeHeadline: { min: 3, max: 140 },
+  welcomeMessage: { min: 10, max: 400 },
   feedbackArea: { max: 80 },
   feedbackTitle: { min: 3, max: 120 },
   feedbackDescription: { min: 10, max: 2000 },

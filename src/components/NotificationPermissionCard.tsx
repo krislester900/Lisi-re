@@ -75,7 +75,7 @@ export function NotificationPermissionCard({
             <span className="truncate">
               {context === 'messages'
                 ? 'Alertes actives : vous êtes prévenu dès qu’un message privé arrive.'
-                : 'Notifications activées pour les annonces, nouveautés et correctifs.'}
+                : 'Notifications activées pour les annonces, nouveautés et arrivées de membres.'}
             </span>
           </div>
           {onDismiss && (
@@ -100,12 +100,12 @@ export function NotificationPermissionCard({
             <p className="text-xs font-semibold text-stone-900 dark:text-slate-100">
               {context === 'messages'
                 ? 'Recevoir une notification à chaque nouveau message'
-                : 'Recevoir les annonces et correctifs en direct'}
+                : 'Recevoir les annonces et bienvenues en direct'}
             </p>
             <p className="text-[11px] text-stone-600 dark:text-slate-400 leading-relaxed mt-0.5">
               {context === 'messages'
                 ? 'Soyez prévenu dès qu’un membre vous écrit dans une passerelle, même lorsque Lisière est en arrière-plan.'
-                : 'Autorisez les notifications pour être informé des nouveautés, mises à jour et correctifs publiés.'}
+                : 'Autorisez les notifications pour être informé des nouveautés, correctifs et nouveaux membres à accueillir.'}
             </p>
           </div>
         </div>
@@ -241,10 +241,10 @@ export function NotificationPermissionCard({
             <div className="min-w-0">
               <p className="text-xs font-medium text-stone-900 dark:text-stone-100 inline-flex items-center gap-1.5">
                 <Sparkles className="w-3.5 h-3.5 text-[#1B365D] dark:text-sky-300" />
-                <span>Annonces &amp; correctifs</span>
+                <span>Annonces, bienvenues &amp; correctifs</span>
               </p>
               <p className="text-[11px] text-stone-500 dark:text-stone-400">
-                Alerte lors des nouvelles annonces, mises à jour et correctifs.
+                Alerte lors des nouvelles annonces, bienvenues de membres et correctifs.
               </p>
             </div>
           </label>

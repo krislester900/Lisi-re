@@ -18,6 +18,7 @@ import {
   AppAnnouncement,
   FIELD_LIMITS,
   ID_PATTERN,
+  MemberWelcome,
 } from '../types/story';
 
 const ANNOUNCEMENT_CATEGORIES: AnnouncementCategory[] = [
@@ -243,11 +244,63 @@ export function getAnnouncementTimestampMs(item: AppAnnouncement): number {
 
 export function getUnreadAnnouncementsCount(
   announcements: AppAnnouncement[],
-  lastSeenMs: number
+  lastSeenMs: number,
+  welcomes: MemberWelcome[] = []
 ): number {
-  if (announcements.length === 0) return 0;
-  return announcements.filter((a) => {
-    const ts = getAnnouncementTimestampMs(a);
-    return ts > lastSeenMs;
-  }).length;
+  const unreadAnn = announcements.filter(
+    (a) => getAnnouncementTimestampMs(a) > lastSeenMs
+  ).length;
+  const unreadWelcomes = welcomes.filter(
+    (w) => getWelcomeTimestampMs(w) > lastSeenMs
+  ).length;
+  return unreadAnn + unreadWelcomes;
+}
+
+export function getWelcomeTimestampMs(item: MemberWelcome): number {
+  return Math.max(toMs(item.createdAt), toMs(item.updatedAt));
+}
+
+export function subscribeToMemberWelcomes(
+  onData: (welcomes: MemberWelcome[]) => void
+): () => void {
+  const path = 'memberWelcomes';
+  const q = query(
+    collection(db, path),
+    where('isPublic', '==', true),
+    limit(30)
+  );
+  return onSnapshot(
+    q,
+    (snapshot) => {
+      const list = snapshot.docs.map((d) => d.data() as MemberWelcome);
+      list.sort((a, b) => toMs(b.createdAt || b.updatedAt) - toMs(a.createdAt || a.updatedAt));
+      onData(list);
+    },
+    (error) => {
+      handleFirestoreError(error, OperationType.LIST, path);
+    }
+  );
+}
+
+const DISMISSED_WELCOME_PREFIX = 'lisiere_dismissed_welcome_';
+
+export function readDismissedWelcomeKey(viewerId?: string | null): string {
+  if (typeof window === 'undefined') return '';
+  try {
+    return window.localStorage.getItem(`${DISMISSED_WELCOME_PREFIX}${viewerId || 'guest'}`) || '';
+  } catch {
+    return '';
+  }
+}
+
+export function writeDismissedWelcomeKey(
+  viewerId: string | null | undefined,
+  welcomeKey: string
+): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(`${DISMISSED_WELCOME_PREFIX}${viewerId || 'guest'}`, welcomeKey);
+  } catch {
+    // Ignore storage errors
+  }
 }

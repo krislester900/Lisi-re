@@ -10,6 +10,7 @@ export interface NotificationPreferences {
 
 const PREFS_KEY_PREFIX = 'lisiere_notification_prefs_';
 const LAST_NOTIFIED_ANN_PREFIX = 'lisiere_last_notified_ann_ms_';
+const LAST_NOTIFIED_WELCOME_PREFIX = 'lisiere_last_notified_welcome_ms_';
 const PASSERELLES_PROMPT_DISMISSED_KEY = 'lisiere_notif_passerelles_dismissed';
 const PREFS_EVENT = 'lisiere-notification-prefs-changed';
 
@@ -78,6 +79,35 @@ export function writeLastNotifiedAnnouncementMs(
   if (!userId || typeof window === 'undefined') return;
   try {
     window.localStorage.setItem(`${LAST_NOTIFIED_ANN_PREFIX}${userId}`, String(ms));
+  } catch {
+    // Ignore storage restrictions
+  }
+}
+
+export function readLastNotifiedWelcomeMs(userId?: string | null): number {
+  if (typeof window === 'undefined') return 0;
+  try {
+    const raw = window.localStorage.getItem(
+      `${LAST_NOTIFIED_WELCOME_PREFIX}${userId || 'guest'}`
+    );
+    if (!raw) return 0;
+    const parsed = Number(raw);
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
+  } catch {
+    return 0;
+  }
+}
+
+export function writeLastNotifiedWelcomeMs(
+  userId: string | null | undefined,
+  ms: number
+): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(
+      `${LAST_NOTIFIED_WELCOME_PREFIX}${userId || 'guest'}`,
+      String(ms)
+    );
   } catch {
     // Ignore storage restrictions
   }
@@ -177,7 +207,7 @@ export async function requestLisiereNotifications(
       });
       void dispatchBrowserNotification({
         title: 'Notifications activées sur Lisière',
-        body: 'Vous recevrez les alertes pour vos nouveaux messages privés, annonces et correctifs.',
+        body: 'Vous recevrez les alertes pour vos nouveaux messages privés, annonces et arrivées de membres.',
         tag: 'lisiere-notif-enabled',
         url: '/',
       });

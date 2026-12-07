@@ -65,13 +65,16 @@ import { StoryFormatKicker } from './components/StoryFormatKicker';
 import { StoryReaderModal } from './components/StoryReaderModal';
 import { TaggedMembersRow } from './components/TaggedMembersRow';
 import { ThemesView } from './components/ThemesView';
+import { WelcomeAnnouncementBanner } from './components/WelcomeAnnouncementBanner';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
 import {
   getAnnouncementTimestampMs,
   getUnreadAnnouncementsCount,
+  getWelcomeTimestampMs,
   markAnnouncementsSeenNow,
   readLastSeenAnnouncementMs,
   subscribeToAppAnnouncements,
+  subscribeToMemberWelcomes,
 } from './lib/announcementsService';
 import {
   subscribeToAllAppFeedbackReports,
@@ -88,8 +91,10 @@ import {
   dispatchBrowserNotification,
   getBrowserNotificationPermission,
   readLastNotifiedAnnouncementMs,
+  readLastNotifiedWelcomeMs,
   readNotificationPreferences,
   writeLastNotifiedAnnouncementMs,
+  writeLastNotifiedWelcomeMs,
 } from './lib/notificationsService';
 import {
   createDefaultStoryFilterState,
@@ -131,6 +136,7 @@ import {
   CustomSalon,
   Exchange,
   MemberWarning,
+  MemberWelcome,
   ModerationCase,
   NovelGenre,
   PredefinedSalonModerator,
@@ -461,6 +467,7 @@ function SalonApp({ introActive }: { introActive: boolean }) {
     nonce: number;
   } | null>(null);
   const [appAnnouncements, setAppAnnouncements] = useState<AppAnnouncement[]>([]);
+  const [memberWelcomes, setMemberWelcomes] = useState<MemberWelcome[]>([]);
   const [lastSeenAnnouncementMs, setLastSeenAnnouncementMs] = useState<number>(0);
   const [appFeedbackReports, setAppFeedbackReports] = useState<AppFeedbackReport[]>([]);
   const [settingsTabRequest, setSettingsTabRequest] = useState<{
@@ -515,11 +522,13 @@ function SalonApp({ introActive }: { introActive: boolean }) {
       setPredefinedSalonModerators
     );
     const unsubAnnouncements = subscribeToAppAnnouncements(setAppAnnouncements);
+    const unsubWelcomes = subscribeToMemberWelcomes(setMemberWelcomes);
     return () => {
       unsubStories();
       unsubSalons();
       unsubSalonMods();
       unsubAnnouncements();
+      unsubWelcomes();
     };
   }, []);
 
@@ -637,6 +646,8 @@ function SalonApp({ introActive }: { introActive: boolean }) {
   const exchangesHydratedForUserRef = useRef<string | null>(null);
   const notifiedAnnouncementIdsRef = useRef<Set<string>>(new Set());
   const announcementsHydratedRef = useRef(false);
+  const notifiedWelcomeIdsRef = useRef<Set<string>>(new Set());
+  const memberWelcomesHydratedRef = useRef(false);
 
   // Real-time browser/PWA notifications for newly arriving private messages
   useEffect(() => {
@@ -779,6 +790,91 @@ function SalonApp({ introActive }: { introActive: boolean }) {
     }
   }, [appAnnouncements, user?.uid]);
 
+  // Real-time browser/PWA notifications for newly arriving member welcomes
+  useEffect(() => {
+    if (memberWelcomes.length === 0) return;
+
+    const prefs = readNotificationPreferences(user?.uid);
+    const canNotify =
+      getBrowserNotificationPermission() === 'granted' &&
+      prefs.enabled &&
+      prefs.announcements;
+
+    const hiddenSet = new Set(userRelationships.map((r) => r.targetUserId));
+    const newestMs = memberWelcomes.reduce(
+      (max, item) => Math.max(max, getWelcomeTimestampMs(item)),
+      0
+    );
+
+    if (!memberWelcomesHydratedRef.current) {
+      memberWelcomesHydratedRef.current = true;
+      const storedWatermark = readLastNotifiedWelcomeMs(user?.uid);
+      if (storedWatermark === 0 && newestMs > 0) {
+        writeLastNotifiedWelcomeMs(user?.uid, newestMs);
+        for (const item of memberWelcomes) {
+          notifiedWelcomeIdsRef.current.add(item.userId);
+        }
+        return;
+      }
+      if (!canNotify) {
+        for (const item of memberWelcomes) {
+          notifiedWelcomeIdsRef.current.add(item.userId);
+        }
+        return;
+      }
+    }
+
+    const lastNotifiedMs = readLastNotifiedWelcomeMs(user?.uid);
+    let maxDispatchedMs = lastNotifiedMs;
+
+    for (const item of memberWelcomes) {
+      const itemMs = getWelcomeTimestampMs(item);
+      if (notifiedWelcomeIdsRef.current.has(item.userId)) continue;
+      if (itemMs <= lastNotifiedMs) {
+        notifiedWelcomeIdsRef.current.add(item.userId);
+        continue;
+      }
+
+      notifiedWelcomeIdsRef.current.add(item.userId);
+      if (!canNotify) continue;
+
+      const isOwnWelcome = Boolean(user?.uid && item.userId === user.uid);
+      if (!isOwnWelcome && hiddenSet.has(item.userId)) continue;
+
+      maxDispatchedMs = Math.max(maxDispatchedMs, itemMs);
+      if (isOwnWelcome) {
+        void dispatchBrowserNotification({
+          title: `Bienvenue sur Lisière, ${item.displayName} !`,
+          body: 'Votre annonce de bienvenue est en ligne. Installez-vous dans les salons ou explorez les profils.',
+          tag: `lisiere-welcome-self-${item.userId}`,
+          url: '/?view=nouveautes',
+          onNavigate: () => {
+            void handleOpenSettingsTab('announcements');
+          },
+        });
+      } else {
+        void dispatchBrowserNotification({
+          title: 'Nouveau membre sur Lisière',
+          body: `Bienvenue à ${item.displayName} qui vient de nous rejoindre !`,
+          tag: `lisiere-welcome-${item.userId}`,
+          url: `/membres/${encodeURIComponent(item.userId)}`,
+          onNavigate: () => {
+            navigateTo('membres', null, item.userId);
+          },
+        });
+      }
+    }
+
+    if (maxDispatchedMs > lastNotifiedMs) {
+      writeLastNotifiedWelcomeMs(user?.uid, maxDispatchedMs);
+    }
+  }, [memberWelcomes, user?.uid, userRelationships]);
+
+  const hiddenMemberIds = useMemo(
+    () => new Set(userRelationships.map((r) => r.targetUserId)),
+    [userRelationships]
+  );
+
   const bookmarkedStoryIds = useMemo(
     () => new Set(bookmarks.map((b) => b.storyId)),
     [bookmarks]
@@ -790,8 +886,11 @@ function SalonApp({ introActive }: { introActive: boolean }) {
   );
 
   const unreadAnnouncementsCount = useMemo(
-    () => (user ? getUnreadAnnouncementsCount(appAnnouncements, lastSeenAnnouncementMs) : 0),
-    [user, appAnnouncements, lastSeenAnnouncementMs]
+    () =>
+      user
+        ? getUnreadAnnouncementsCount(appAnnouncements, lastSeenAnnouncementMs, memberWelcomes)
+        : 0,
+    [user, appAnnouncements, lastSeenAnnouncementMs, memberWelcomes]
   );
 
   const newFeedbackCount = useMemo(
@@ -804,13 +903,17 @@ function SalonApp({ introActive }: { introActive: boolean }) {
 
   const handleMarkAnnouncementsSeen = useCallback(() => {
     if (!user) return;
-    const latestMs = appAnnouncements.reduce(
+    const latestAnnMs = appAnnouncements.reduce(
       (max, item) => Math.max(max, getAnnouncementTimestampMs(item)),
       0
     );
-    const nextMs = markAnnouncementsSeenNow(user.uid, latestMs);
+    const latestWelcomeMs = memberWelcomes.reduce(
+      (max, item) => Math.max(max, getWelcomeTimestampMs(item)),
+      0
+    );
+    const nextMs = markAnnouncementsSeenNow(user.uid, Math.max(latestAnnMs, latestWelcomeMs));
     setLastSeenAnnouncementMs(nextMs);
-  }, [user, appAnnouncements]);
+  }, [user, appAnnouncements, memberWelcomes]);
 
   const handleToggleBookmark = async (story: Story) => {
     if (!user) {
@@ -1382,6 +1485,22 @@ function SalonApp({ introActive }: { introActive: boolean }) {
     navigateTo('passerelles');
   };
 
+  const handleGreetWelcomeMember = (welcome: MemberWelcome) => {
+    const existing = discoverableProfiles.find((p) => p.userId === welcome.userId);
+    handleStartDirectChat(
+      existing ?? {
+        userId: welcome.userId,
+        displayName: welcome.displayName,
+        avatarUrl: welcome.avatarUrl ?? '',
+        bio: '',
+        listeningNote: '',
+        discoverable: true,
+        createdAt: welcome.createdAt,
+        updatedAt: welcome.updatedAt,
+      }
+    );
+  };
+
   const handleAckBannerWarning = async (warningId: string) => {
     if (ackBannerBusyId) return;
     setAckBannerBusyId(warningId);
@@ -1840,9 +1959,11 @@ function SalonApp({ introActive }: { introActive: boolean }) {
             onStartDirectChat={handleStartDirectChat}
             onOpenReport={setReportDraft}
             announcements={appAnnouncements}
+            memberWelcomes={memberWelcomes}
             unreadAnnouncementsCount={unreadAnnouncementsCount}
             lastSeenAnnouncementMs={lastSeenAnnouncementMs}
             onMarkAnnouncementsSeen={handleMarkAnnouncementsSeen}
+            onGreetMember={handleGreetWelcomeMember}
             appFeedbackReports={appFeedbackReports}
             unreadFeedbackCount={newFeedbackCount}
             initialSettingsTab={settingsTabRequest}
@@ -1882,6 +2003,16 @@ function SalonApp({ introActive }: { introActive: boolean }) {
                   void openComposer();
                 }
               }}
+            />
+
+            <WelcomeAnnouncementBanner
+              welcomes={memberWelcomes}
+              currentUserId={user?.uid ?? null}
+              currentUserName={profile?.displayName ?? user?.displayName ?? null}
+              hiddenMemberIds={hiddenMemberIds}
+              onOpenProfile={(memberId) => navigateTo('membres', null, memberId)}
+              onGreetMember={handleGreetWelcomeMember}
+              onOpenAnnouncements={() => void handleOpenSettingsTab('announcements')}
             />
 
             {/* Predefined Salons Animated Slide Showcase */}

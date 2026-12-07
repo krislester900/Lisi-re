@@ -1175,6 +1175,28 @@ service cloud.firestore {
         && (data.highlights.size() < 8 || (data.highlights[7] is string && data.highlights[7].size() >= 1 && data.highlights[7].size() <= 180));
     }
 
+    function isValidMemberWelcome(data) {
+      return data.keys().hasAll([
+          'userId', 'displayName', 'avatarUrl',
+          'headline', 'message', 'isPublic',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId', 'displayName', 'avatarUrl',
+          'headline', 'message', 'isPublic',
+          'createdAt', 'updatedAt'
+        ])
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && data.isPublic is bool
+        && isValidId(data.userId)
+        && data.displayName is string && data.displayName.size() >= 2 && data.displayName.size() <= 60
+        && data.headline is string && data.headline.size() >= 3 && data.headline.size() <= 140
+        && data.message is string && data.message.size() >= 10 && data.message.size() <= 400
+        && data.avatarUrl is string && data.avatarUrl.size() <= 60000
+        && isValidSafeImageUrl(data.avatarUrl);
+    }
+
     function isValidAppFeedbackReport(data) {
       return data.keys().hasAll([
           'reportId', 'reporterId', 'reporterName', 'category', 'area',
@@ -2646,6 +2668,44 @@ service cloud.firestore {
         ]);
 
       allow delete: if isAdminEmail() && isValidId(announcementId);
+    }
+
+    // Community welcome announcements generated for each new member (public read, owner/admin write)
+    match /memberWelcomes/{userId} {
+      allow get: if isValidId(userId)
+        && (
+          existing().isPublic == true
+          || isOwner(userId)
+          || isAdminEmail()
+        );
+      allow list: if resource.data.isPublic == true
+        || (isSignedIn() && resource.data.userId == request.auth.uid)
+        || isAdminEmail();
+
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidMemberWelcome(incoming())
+        && incoming().userId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          exists(/databases/$(database)/documents/publicProfiles/$(userId))
+          || existsAfter(/databases/$(database)/documents/publicProfiles/$(userId))
+        );
+
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && isValidMemberWelcome(incoming())
+        && (isOwner(userId) || isAdminEmail())
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'displayName', 'avatarUrl', 'headline', 'message', 'isPublic', 'updatedAt'
+        ]);
+
+      allow delete: if isValidId(userId) && (isOwner(userId) || isAdminEmail());
     }
 
     // User-submitted app improvement reports & bug feedback (reporter + verified admin access)

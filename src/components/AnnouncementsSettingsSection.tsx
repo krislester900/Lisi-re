@@ -5,11 +5,13 @@ import {
   CheckCircle2,
   Edit3,
   Megaphone,
+  MessageCircle,
   Pin,
   Plus,
   Rocket,
   Sparkles,
   Trash2,
+  User as UserIcon,
   Wrench,
   X,
 } from 'lucide-react';
@@ -19,20 +21,31 @@ import {
   createAppAnnouncement,
   deleteAppAnnouncement,
   getAnnouncementTimestampMs,
+  getWelcomeTimestampMs,
   sanitizeAnnouncementHighlights,
   updateAppAnnouncement,
 } from '../lib/announcementsService';
 import { isModerationAdminEmail } from '../lib/moderationLabels';
 import { formatFriendlyFirestoreError } from '../lib/storyService';
 import { formatFrenchDate } from '../lib/themes';
-import { AnnouncementCategory, AppAnnouncement, FIELD_LIMITS } from '../types/story';
+import { sanitizeMediaUrl } from '../lib/urlSecurity';
+import {
+  AnnouncementCategory,
+  AppAnnouncement,
+  FIELD_LIMITS,
+  MemberWelcome,
+} from '../types/story';
 import { NotificationPermissionCard } from './NotificationPermissionCard';
 
 interface AnnouncementsSettingsSectionProps {
   announcements: AppAnnouncement[];
+  memberWelcomes?: MemberWelcome[];
+  hiddenMemberIds?: Set<string>;
   unreadCutoffMs: number;
   onMarkAllRead?: () => void;
   hasUnread?: boolean;
+  onGreetMember?: (welcome: MemberWelcome) => void;
+  onOpenMemberProfile?: (userId: string) => void;
 }
 
 const LATEST_UPDATE_PRESET = {
@@ -64,14 +77,25 @@ function getCategoryIcon(category: AnnouncementCategory) {
   }
 }
 
+type UnifiedFeedEntry =
+  | { kind: 'announcement'; item: AppAnnouncement; tsMs: number }
+  | { kind: 'welcome'; item: MemberWelcome; tsMs: number };
+
 export function AnnouncementsSettingsSection({
   announcements,
+  memberWelcomes = [],
+  hiddenMemberIds,
   unreadCutoffMs,
   onMarkAllRead,
   hasUnread = false,
+  onGreetMember,
+  onOpenMemberProfile,
 }: AnnouncementsSettingsSectionProps) {
   const { user, profile } = useAuth();
-  const [categoryFilter, setCategoryFilter] = useState<'all' | AnnouncementCategory>('all');
+  const [categoryFilter, setCategoryFilter] = useState<'all' | AnnouncementCategory | 'bienvenue'>(
+    'all'
+  );
+  const [failedWelcomeAvatars, setFailedWelcomeAvatars] = useState<Record<string, boolean>>({});
 
   const canManageAnnouncements = Boolean(
     user?.email && isModerationAdminEmail(user.email)
@@ -91,10 +115,60 @@ export function AnnouncementsSettingsSection({
   const [feedbackError, setFeedbackError] = useState<string | null>(null);
   const [feedbackSuccess, setFeedbackSuccess] = useState<string | null>(null);
 
-  const filteredAnnouncements = useMemo(() => {
-    if (categoryFilter === 'all') return announcements;
-    return announcements.filter((a) => a.category === categoryFilter);
-  }, [announcements, categoryFilter]);
+  const visibleWelcomes = useMemo(
+    () =>
+      memberWelcomes.filter(
+        (w) => !hiddenMemberIds?.has(w.userId) || (user?.uid && w.userId === user.uid)
+      ),
+    [memberWelcomes, hiddenMemberIds, user?.uid]
+  );
+
+  const feedItems = useMemo<UnifiedFeedEntry[]>(() => {
+    if (categoryFilter === 'bienvenue') {
+      return visibleWelcomes
+        .map((w) => ({
+          kind: 'welcome' as const,
+          item: w,
+          tsMs: getWelcomeTimestampMs(w),
+        }))
+        .sort((a, b) => b.tsMs - a.tsMs);
+    }
+
+    if (categoryFilter !== 'all') {
+      return announcements
+        .filter((a) => a.category === categoryFilter)
+        .map((a) => ({
+          kind: 'announcement' as const,
+          item: a,
+          tsMs: getAnnouncementTimestampMs(a),
+        }));
+    }
+
+    const pinnedAnnouncements = announcements
+      .filter((a) => Boolean(a.isPinned))
+      .map((a) => ({
+        kind: 'announcement' as const,
+        item: a,
+        tsMs: getAnnouncementTimestampMs(a),
+      }));
+
+    const unpinnedTimeline: UnifiedFeedEntry[] = [
+      ...announcements
+        .filter((a) => !a.isPinned)
+        .map((a) => ({
+          kind: 'announcement' as const,
+          item: a,
+          tsMs: getAnnouncementTimestampMs(a),
+        })),
+      ...visibleWelcomes.map((w) => ({
+        kind: 'welcome' as const,
+        item: w,
+        tsMs: getWelcomeTimestampMs(w),
+      })),
+    ].sort((a, b) => b.tsMs - a.tsMs);
+
+    return [...pinnedAnnouncements, ...unpinnedTimeline];
+  }, [announcements, visibleWelcomes, categoryFilter]);
 
   const countsByCategory = useMemo(() => {
     const counts: Record<AnnouncementCategory, number> = {
@@ -464,11 +538,14 @@ export function AnnouncementsSettingsSection({
       )}
 
       {/* Category filters */}
-      {announcements.length > 0 && (
+      {(announcements.length > 0 || visibleWelcomes.length > 0) && (
         <div className="flex flex-wrap items-center gap-1.5">
           {(
             [
-              { id: 'all', label: `Tout (${announcements.length})` },
+              { id: 'all', label: `Tout (${announcements.length + visibleWelcomes.length})` },
+              ...(visibleWelcomes.length > 0
+                ? [{ id: 'bienvenue' as const, label: `Bienvenue (${visibleWelcomes.length})` }]
+                : []),
               ...(Object.keys(ANNOUNCEMENT_CATEGORY_META) as AnnouncementCategory[])
                 .filter((cat) => countsByCategory[cat] > 0)
                 .map((cat) => ({
@@ -493,25 +570,127 @@ export function AnnouncementsSettingsSection({
         </div>
       )}
 
-      {/* Announcements List */}
-      {filteredAnnouncements.length === 0 ? (
+      {/* Announcements & Welcomes List */}
+      {feedItems.length === 0 ? (
         <div className="bg-[#FBF9F5] dark:bg-stone-900 border border-stone-200 dark:border-stone-800 rounded-lg p-8 text-center space-y-2.5">
           <Bell className="w-6 h-6 text-stone-400 dark:text-stone-500 mx-auto" />
           <p className="font-display text-lg text-stone-900 dark:text-stone-100">
-            Aucune annonce de mise à jour publiée pour le moment
+            {categoryFilter === 'bienvenue'
+              ? 'Aucune arrivée récente enregistrée'
+              : 'Aucune annonce de mise à jour publiée pour le moment'}
           </p>
           <p className="text-xs text-stone-600 dark:text-stone-400 max-w-md mx-auto leading-relaxed">
             {canManageAnnouncements
               ? 'Publiez ici vos notes de version, nouveautés et correctifs pour informer toute la communauté.'
-              : 'Les prochaines nouveautés, améliorations et correctifs publiés apparaîtront automatiquement dans cet espace.'}
+              : 'Les prochaines arrivées de membres, nouveautés et correctifs apparaîtront automatiquement dans cet espace.'}
           </p>
         </div>
       ) : (
         <div className="space-y-4">
-          {filteredAnnouncements.map((item) => {
+          {feedItems.map((entry) => {
+            if (entry.kind === 'welcome') {
+              const welcome = entry.item;
+              const isItemNew =
+                unreadCutoffMs > 0 ? entry.tsMs > unreadCutoffMs : entry.tsMs > 0;
+              const isSelf = Boolean(user?.uid && welcome.userId === user.uid);
+              const safeAvatarUrl = sanitizeMediaUrl(welcome.avatarUrl || '');
+              const dateLabel = formatFrenchDate(
+                (welcome.createdAt || welcome.updatedAt)?.toDate() ?? null
+              );
+
+              return (
+                <article
+                  key={`welcome-${welcome.userId}`}
+                  className="rounded-lg border border-stone-200/80 dark:border-stone-800 bg-[#FAF8F4] dark:bg-stone-900/85 p-4 sm:p-5 space-y-3"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.14em] text-[#1B365D] dark:text-sky-300">
+                        <Sparkles className="w-3.5 h-3.5" />
+                        <span>{isSelf ? 'Votre arrivée' : 'Bienvenue'}</span>
+                      </span>
+                      {isItemNew && (
+                        <span className="text-[10px] font-semibold uppercase tracking-widest text-emerald-700 dark:text-emerald-400">
+                          · Nouveau
+                        </span>
+                      )}
+                    </div>
+
+                    <span className="text-[11px] text-stone-500 dark:text-stone-400">
+                      {dateLabel}
+                    </span>
+                  </div>
+
+                  <div className="flex items-start gap-3">
+                    {safeAvatarUrl && !failedWelcomeAvatars[welcome.userId] ? (
+                      <img
+                        src={safeAvatarUrl}
+                        alt=""
+                        referrerPolicy="no-referrer"
+                        onError={() =>
+                          setFailedWelcomeAvatars((prev) => ({
+                            ...prev,
+                            [welcome.userId]: true,
+                          }))
+                        }
+                        className="w-10 h-10 rounded-full object-cover border border-stone-200 dark:border-stone-700 shrink-0 mt-0.5"
+                      />
+                    ) : (
+                      <div className="w-10 h-10 rounded-full bg-stone-900/[0.06] dark:bg-white/[0.08] flex items-center justify-center text-stone-800 dark:text-slate-100 font-display text-base shrink-0 mt-0.5">
+                        {welcome.displayName.slice(0, 1).toUpperCase()}
+                      </div>
+                    )}
+
+                    <div className="min-w-0 flex-1 space-y-1.5">
+                      <h4 className="font-display text-xl font-medium text-stone-900 dark:text-stone-100 leading-snug">
+                        {welcome.headline}
+                      </h4>
+                      <p className="text-sm text-stone-700 dark:text-stone-300 leading-relaxed whitespace-pre-line">
+                        {welcome.message}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="pt-2.5 border-t border-stone-200/60 dark:border-stone-800/80 flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <span className="text-[11px] text-stone-500 dark:text-stone-400">
+                      {isSelf
+                        ? 'Annonce automatique publiée lors de votre inscription'
+                        : `Nouveau membre · ${welcome.displayName}`}
+                    </span>
+
+                    {!isSelf && (onGreetMember || onOpenMemberProfile) && (
+                      <div className="flex flex-wrap items-center gap-2">
+                        {onOpenMemberProfile && (
+                          <button
+                            type="button"
+                            onClick={() => onOpenMemberProfile(welcome.userId)}
+                            className="min-h-[32px] px-2.5 py-1 rounded border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-800 text-xs font-medium text-stone-700 dark:text-stone-200 hover:border-stone-400 inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                          >
+                            <UserIcon className="w-3.5 h-3.5" />
+                            <span>Voir le profil</span>
+                          </button>
+                        )}
+                        {onGreetMember && (
+                          <button
+                            type="button"
+                            onClick={() => onGreetMember(welcome)}
+                            className="min-h-[32px] px-3 py-1 rounded bg-stone-900 dark:bg-white text-xs font-medium text-white dark:text-stone-950 hover:opacity-90 inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-opacity"
+                          >
+                            <MessageCircle className="w-3.5 h-3.5" />
+                            <span>Souhaiter la bienvenue</span>
+                          </button>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                </article>
+              );
+            }
+
+            const item = entry.item;
             const meta = ANNOUNCEMENT_CATEGORY_META[item.category] ?? ANNOUNCEMENT_CATEGORY_META.annonce;
             const CategoryIcon = getCategoryIcon(item.category);
-            const itemMs = getAnnouncementTimestampMs(item);
+            const itemMs = entry.tsMs;
             const isItemNew = unreadCutoffMs > 0 ? itemMs > unreadCutoffMs : itemMs > 0;
             const isBusy = busyId === item.announcementId;
             const isConfirmDelete = confirmDeleteId === item.announcementId;
