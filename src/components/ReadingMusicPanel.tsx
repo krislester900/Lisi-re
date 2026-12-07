@@ -151,6 +151,8 @@ export function useReadingAudioEngine(storyOpen: boolean): ReadingAudioControlle
   isLoopingRef.current = isLooping;
   const isMutedRef = useRef(isMuted);
   isMutedRef.current = isMuted;
+  const activeTrackRef = useRef(activeTrack);
+  activeTrackRef.current = activeTrack;
 
   const [localTracks, setLocalTracks] = useState<ReadingTrack[]>([]);
   const [localBusy, setLocalBusy] = useState(false);
@@ -360,6 +362,31 @@ export function useReadingAudioEngine(storyOpen: boolean): ReadingAudioControlle
           event?: string;
           info?: number | { playerState?: number };
         };
+        if (payload.event === 'onError') {
+          const current = activeTrackRef.current;
+          if (current?.source === 'youtube' && current.streamUrl && audioElementRef.current) {
+            setActiveTrack({ ...current, source: 'audius', externalUrl: undefined });
+            audioElementRef.current.src = current.streamUrl;
+            void audioElementRef.current.play().then(
+              () => {
+                setPlaybackError(null);
+                setIsPlaying(true);
+              },
+              () => {
+                setIsPlaying(false);
+                setPlaybackError(
+                  'Lecture YouTube bloquée sur ce lecteur. Choisissez un titre Audius ou un fichier de votre appareil pour l’écoute complète.'
+                );
+              }
+            );
+            return;
+          }
+          setIsPlaying(false);
+          setPlaybackError(
+            'Lecture YouTube bloquée sur ce lecteur. Choisissez un titre Audius ou un fichier de votre appareil pour l’écoute complète.'
+          );
+          return;
+        }
         const playerState =
           typeof payload.info === 'number'
             ? payload.info
@@ -729,6 +756,17 @@ export function useReadingAudioEngine(storyOpen: boolean): ReadingAudioControlle
           onLoadedMetadata={(e) => setDurationMs((e.currentTarget.duration || 0) * 1000)}
           onEnded={() => setIsPlaying(false)}
           onError={() => {
+            const el = audioElementRef.current;
+            const currentSrc = el?.getAttribute('src') || '';
+            const audiusMatch = currentSrc.match(/^\/api\/music\/audius\/stream\/([a-zA-Z0-9_%-]+)$/i);
+            if (el && audiusMatch) {
+              el.src = `https://api.audius.co/v1/tracks/${audiusMatch[1]}/stream?app_name=Lisiere`;
+              void el.play().catch(() => {
+                setPlaybackError('Lecture audio indisponible pour ce lien.');
+                setIsPlaying(false);
+              });
+              return;
+            }
             if (activeTrack?.streamUrl || activeTrack?.externalUrl) {
               setPlaybackError('Lecture audio indisponible pour ce lien.');
               setIsPlaying(false);
@@ -1364,11 +1402,10 @@ export function ReadingMusicPanel({
       <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="Application musicale">
         {(
           [
-            { id: 'audius', label: 'Musique gratuite' },
+            { id: 'audius', label: 'Musique complète gratuite' },
             { id: 'youtube', label: 'YouTube' },
             { id: 'local', label: 'Mon téléphone' },
             { id: 'spotify', label: 'Spotify' },
-            { id: 'deezer', label: 'Deezer' },
             { id: 'link', label: 'SoundCloud / Lien' },
           ] as const
         ).map((tab) => (
@@ -1380,7 +1417,7 @@ export function ReadingMusicPanel({
             onClick={() => {
               setProviderTab(tab.id);
               setSearchError(null);
-              if (tab.id === 'youtube' || tab.id === 'audius' || tab.id === 'deezer') {
+              if (tab.id === 'youtube' || tab.id === 'audius') {
                 void runSearch(searchInput.trim() || 'piano ambient', tab.id);
               }
             }}
@@ -1639,9 +1676,7 @@ export function ReadingMusicPanel({
                     ? 'Chercher un titre ou un artiste sur Spotify…'
                     : providerTab === 'youtube'
                       ? 'Chercher une musique, bande-son ou ambiance sur YouTube…'
-                      : providerTab === 'deezer'
-                        ? 'Chercher sur Deezer…'
-                        : 'Chercher un morceau pour accompagner votre lecture…'
+                      : 'Chercher un morceau complet pour accompagner votre lecture…'
                 }
                 aria-label="Rechercher une musique pour la lecture"
                 className="w-full min-h-[40px] pl-8 pr-3 py-1.5 bg-[#FBF9F5] dark:bg-stone-800 border border-stone-200 dark:border-stone-700 rounded-md text-xs text-stone-900 dark:text-stone-100 placeholder:text-stone-400 dark:placeholder:text-stone-500 focus:outline-none focus:border-[#1B365D] dark:focus:border-[#6088C2]"

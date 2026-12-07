@@ -202,7 +202,7 @@ export function MusicCatalogPicker({
       const e = err as Error;
       if (e.message === 'SPOTIFY_NOT_CONFIGURED') {
         setAuthNotice(
-          'Les clés Spotify ne sont pas encore configurées sur le serveur. Audius (gratuit, morceaux complets) et Deezer fonctionnent déjà sans compte.'
+          'Les clés Spotify ne sont pas encore configurées sur le serveur. Audius (gratuit, morceaux complets) et YouTube fonctionnent déjà sans compte.'
         );
       } else {
         setAuthNotice(e.message || 'Impossible de lancer la connexion Spotify.');
@@ -266,9 +266,20 @@ export function MusicCatalogPicker({
           setPreviewTrackId(null);
         }}
         onError={() => {
+          const el = previewAudioRef.current;
+          const currentSrc = el?.getAttribute('src') || '';
+          const audiusMatch = currentSrc.match(/^\/api\/music\/audius\/stream\/([a-zA-Z0-9_%-]+)$/i);
+          if (el && audiusMatch) {
+            el.src = `https://api.audius.co/v1/tracks/${audiusMatch[1]}/stream?app_name=Lisiere`;
+            void el.play().catch(() => {
+              setPreviewPlaying(false);
+              setPreviewTrackId(null);
+            });
+            return;
+          }
           setPreviewPlaying(false);
           setPreviewTrackId(null);
-          setAuthNotice('Ce morceau ne répond plus chez le fournisseur. Essayez un autre titre ou passez sur Deezer.');
+          setAuthNotice('Ce morceau ne répond plus chez le fournisseur. Essayez un autre titre sur Audius ou YouTube.');
         }}
         className="hidden"
       />
@@ -277,10 +288,9 @@ export function MusicCatalogPicker({
       <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="Catalogue musical">
         {(
           [
-            { id: 'audius', label: 'Audius · Gratuit' },
+            { id: 'audius', label: 'Audius · Complet' },
             { id: 'youtube', label: 'YouTube' },
             { id: 'spotify', label: 'Spotify' },
-            { id: 'deezer', label: 'Deezer' },
             { id: 'link', label: 'SoundCloud / Lien' },
           ] as const
         ).map((tab) => (
@@ -352,20 +362,15 @@ export function MusicCatalogPicker({
         </div>
       )}
 
-      {/* Audius / YouTube / Deezer info note */}
+      {/* Audius / YouTube info note */}
       {providerTab === 'audius' && (
         <p className="text-[11px] text-stone-600 dark:text-stone-400">
-          Audius est ouvert sans clé ni abonnement : chaque morceau se lit en entier directement sur votre mur et en mode zen.
+          Audius est ouvert sans clé ni abonnement : chaque morceau se lit en entier (jamais d’extrait) directement sur votre mur et en mode zen.
         </p>
       )}
       {providerTab === 'youtube' && (
         <p className="text-[11px] text-stone-600 dark:text-stone-400">
-          Recherchez directement n’importe quelle musique, bande-son ou ambiance sur YouTube pour l’épingler sur votre mur.
-        </p>
-      )}
-      {providerTab === 'deezer' && (
-        <p className="text-[11px] text-stone-600 dark:text-stone-400">
-          Recherche dans le catalogue Deezer avec extrait audio lisible directement sur votre mur.
+          Recherchez directement n’importe quelle musique complète, bande-son ou ambiance sur YouTube pour l’épingler sur votre mur.
         </p>
       )}
 
@@ -425,9 +430,7 @@ export function MusicCatalogPicker({
                     ? 'Chercher un titre ou artiste sur Spotify…'
                     : providerTab === 'youtube'
                       ? 'Chercher une musique ou ambiance sur YouTube…'
-                      : providerTab === 'deezer'
-                        ? 'Chercher sur Deezer…'
-                        : 'Chercher un morceau ou un artiste sur Audius…'
+                      : 'Chercher un morceau complet ou un artiste sur Audius…'
                 }
                 aria-label="Rechercher une musique pour votre mur"
                 className="w-full min-h-[38px] pl-8 pr-3 py-1.5 bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-700 rounded-md text-xs text-stone-900 dark:text-stone-100 placeholder:text-stone-400 dark:placeholder:text-stone-500 focus:outline-none focus:border-[#1B365D] dark:focus:border-[#6088C2]"

@@ -401,7 +401,9 @@ export function ChapterMusicThemePicker({
             </div>
           ) : (
             <div className="space-y-3">
-              {APP_THEME_TRACKS.filter((themeTrack) => value?.mediaUrl !== themeTrack.youtubeUrl).map(
+              {APP_THEME_TRACKS.filter(
+                (themeTrack) => value?.mediaUrl !== toAppThemeChapterSelection(themeTrack).mediaUrl
+              ).map(
                 (themeTrack, idx) => (
                   <div
                     key={themeTrack.id}

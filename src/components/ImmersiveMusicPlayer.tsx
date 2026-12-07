@@ -277,6 +277,20 @@ export function ImmersiveMusicPlayer({
             }}
             onEnded={onTogglePlay}
             onError={() => {
+              const el = audioRef.current;
+              const currentSrc = el?.getAttribute('src') || '';
+              const audiusMatch = currentSrc.match(/^\/api\/music\/audius\/stream\/([a-zA-Z0-9_%-]+)$/i);
+              if (el && audiusMatch) {
+                el.src = `https://api.audius.co/v1/tracks/${audiusMatch[1]}/stream?app_name=Lisiere`;
+                lastSrcRef.current = el.src;
+                if (isActive) {
+                  void el.play().catch(() => {
+                    setAudioLoading(false);
+                    setAudioFailed(true);
+                  });
+                }
+                return;
+              }
               setAudioLoading(false);
               setAudioFailed(true);
             }}

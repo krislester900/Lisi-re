@@ -1,3 +1,4 @@
+import { Capacitor } from '@capacitor/core';
 import type { ChapterThemeMusicSelection } from '../components/ChapterMusicThemePicker';
 import type { ReadingTrack } from './musicService';
 
@@ -6,10 +7,38 @@ export interface AppThemeTrackDefinition {
   title: string;
   artist: string;
   album: string;
-  youtubeVideoId: string;
-  youtubeUrl: string;
-  deezerStreamUrl: string;
+  youtubeVideoId?: string;
+  youtubeFallbackVideoIds?: readonly string[];
+  youtubeUrl?: string;
+  audiusTrackId?: string;
+  audiusExternalUrl?: string;
   coverUrl: string;
+}
+
+export function resolveDirectAudiusStreamUrl(audiusTrackId: string): string {
+  return `https://api.audius.co/v1/tracks/${encodeURIComponent(audiusTrackId)}/stream?app_name=Lisiere`;
+}
+
+export function resolveAudiusStreamUrl(audiusTrackId: string): string {
+  if (typeof window !== 'undefined' && Capacitor.isNativePlatform()) {
+    return resolveDirectAudiusStreamUrl(audiusTrackId);
+  }
+  return `/api/music/audius/stream/${encodeURIComponent(audiusTrackId)}`;
+}
+
+export function getAppThemeYouTubeCandidateIds(track: AppThemeTrackDefinition): string[] {
+  const candidates: string[] = [];
+  if (track.youtubeVideoId) {
+    candidates.push(track.youtubeVideoId);
+  }
+  if (track.youtubeFallbackVideoIds) {
+    for (const id of track.youtubeFallbackVideoIds) {
+      if (id && !candidates.includes(id)) {
+        candidates.push(id);
+      }
+    }
+  }
+  return candidates;
 }
 
 export const APP_THEME_TRACKS: readonly AppThemeTrackDefinition[] = [
@@ -19,8 +48,8 @@ export const APP_THEME_TRACKS: readonly AppThemeTrackDefinition[] = [
     artist: 'Daniel Pemberton',
     album: 'Materialists (Original Soundtrack)',
     youtubeVideoId: 'mUM3W-Lr7D0',
+    youtubeFallbackVideoIds: ['2ekDUyRmS50', 'NgAhE9PjVAQ'],
     youtubeUrl: 'https://www.youtube.com/watch?v=mUM3W-Lr7D0',
-    deezerStreamUrl: '/api/music/deezer/stream/4144403042',
     coverUrl:
       'https://cdn-images.dzcdn.net/images/cover/fb9edab65a3472ddd7d0ed5ef933f587/250x250-000000-80-0-0.jpg',
   },
@@ -30,8 +59,8 @@ export const APP_THEME_TRACKS: readonly AppThemeTrackDefinition[] = [
     artist: 'TV Girl',
     album: 'French Exit',
     youtubeVideoId: '5Z0KqZuqprI',
+    youtubeFallbackVideoIds: ['8HaH3pqp6XY', 'BzWpHOFxa9Y', 'qMwRRV_mFQE'],
     youtubeUrl: 'https://www.youtube.com/watch?v=5Z0KqZuqprI',
-    deezerStreamUrl: '/api/music/deezer/stream/1751425967',
     coverUrl:
       'https://cdn-images.dzcdn.net/images/cover/b7fbbf269348650cee5dd6c5e3df4127/250x250-000000-80-0-0.jpg',
   },
@@ -41,8 +70,8 @@ export const APP_THEME_TRACKS: readonly AppThemeTrackDefinition[] = [
     artist: 'Jeune Lion',
     album: 'BEFORE BABYLONE BURNT',
     youtubeVideoId: 'dmV7yeudmeQ',
+    youtubeFallbackVideoIds: ['ze4qYPDSUi8', 'Cg0l_SvYru0', 'EO_jNy3ULzI'],
     youtubeUrl: 'https://www.youtube.com/watch?v=dmV7yeudmeQ',
-    deezerStreamUrl: '/api/music/deezer/stream/2506045081',
     coverUrl:
       'https://cdn-images.dzcdn.net/images/cover/6521a668740b74782eea6c11d086775f/250x250-000000-80-0-0.jpg',
   },
@@ -52,8 +81,10 @@ export const APP_THEME_TRACKS: readonly AppThemeTrackDefinition[] = [
     artist: 'Doja Cat',
     album: 'Scarlet',
     youtubeVideoId: 'YHH4giJHWB8',
+    youtubeFallbackVideoIds: ['7Vd6K6i51WQ', '0c66ksfigtU'],
     youtubeUrl: 'https://www.youtube.com/watch?v=YHH4giJHWB8',
-    deezerStreamUrl: '/api/music/deezer/stream/2459517745',
+    audiusTrackId: '87wNz7m',
+    audiusExternalUrl: 'https://audius.co/zax/doja-cat-agora-hills-zax-remix',
     coverUrl:
       'https://cdn-images.dzcdn.net/images/cover/57ea185ecde0635f7b02f245b9d67c96/250x250-000000-80-0-0.jpg',
   },
@@ -63,8 +94,10 @@ export const APP_THEME_TRACKS: readonly AppThemeTrackDefinition[] = [
     artist: 'Akeboshi',
     album: 'Akeboshi',
     youtubeVideoId: 'WqGOaOHu5uY',
+    youtubeFallbackVideoIds: ['lmqT4HnypIk', '6Bosj_gedCA', 'ev8G3y0tHQE'],
     youtubeUrl: 'https://www.youtube.com/watch?v=WqGOaOHu5uY',
-    deezerStreamUrl: '/api/music/deezer/stream/1124198222',
+    audiusTrackId: 'jb0Ro',
+    audiusExternalUrl: 'https://audius.co/gh0st_lol/wind-akeboshi-381433',
     coverUrl:
       'https://cdn-images.dzcdn.net/images/cover/9de951b266a85cc0e8b38dc95ffcd1b8/250x250-000000-80-0-0.jpg',
   },
@@ -74,8 +107,8 @@ export const APP_THEME_TRACKS: readonly AppThemeTrackDefinition[] = [
     artist: 'Jeune Lion',
     album: 'BEFORE BABYLONE BURNT',
     youtubeVideoId: 'HnOffpEN9UE',
+    youtubeFallbackVideoIds: ['OYOnSXt3-jI'],
     youtubeUrl: 'https://www.youtube.com/watch?v=HnOffpEN9UE',
-    deezerStreamUrl: '/api/music/deezer/stream/2506045111',
     coverUrl:
       'https://cdn-images.dzcdn.net/images/cover/6521a668740b74782eea6c11d086775f/250x250-000000-80-0-0.jpg',
   },
@@ -85,10 +118,40 @@ export const APP_THEME_TRACKS: readonly AppThemeTrackDefinition[] = [
     artist: 'Makala',
     album: 'YAMOTO',
     youtubeVideoId: 'L1MqSJVx3XI',
+    youtubeFallbackVideoIds: ['IGMoAKQP38M', 'GJRsRCyU978'],
     youtubeUrl: 'https://www.youtube.com/watch?v=L1MqSJVx3XI',
-    deezerStreamUrl: '/api/music/deezer/stream/3777137462',
     coverUrl:
       'https://cdn-images.dzcdn.net/images/cover/501200205a5843042b7a7e42c22d7912/250x250-000000-80-0-0.jpg',
+  },
+  {
+    id: 'lisiere_app_theme_nocturno_piano',
+    title: 'Nocturno en FaMenor',
+    artist: 'José Luna-Patiño',
+    album: 'Piano Nocturne',
+    audiusTrackId: 'kGJPRaN',
+    audiusExternalUrl: 'https://audius.co/josel_1p/nocturno-en-famenor',
+    coverUrl:
+      'https://audius-creator-8.theblueprint.xyz/content/QmXwF1kzzM6veajBGzxNFvmELT9Y3LntcCW9v4qCSD29D1/150x150.jpg',
+  },
+  {
+    id: 'lisiere_app_theme_lofi_chill_beat',
+    title: 'Lofi Instrumental Chill Beat',
+    artist: 'Lofi Army',
+    album: 'Late Night Reading',
+    audiusTrackId: '2RlV2',
+    audiusExternalUrl: 'https://audius.co/LofiArmy/lofi-instrumental-hip-hop-chill-beat',
+    coverUrl:
+      'https://audius-content-8.figment.io/content/QmUaZHeW38c99zhLtR3oMdUuDnSwUmC2EGV8NhwNhcwi79/150x150.jpg',
+  },
+  {
+    id: 'lisiere_app_theme_midnight_groove',
+    title: 'Midnight Groove Session',
+    artist: 'Myth',
+    album: 'Nocturne Jazz',
+    audiusTrackId: '12WM4E',
+    audiusExternalUrl: 'https://audius.co/mythroath/midnight-groove-session',
+    coverUrl:
+      'https://v.monophonic.digital/content/01K5ENJ4FFM0MV9K2KJA9HVNPF/150x150.jpg',
   },
 ] as const;
 
@@ -163,15 +226,33 @@ export function writeStoredAppThemeMuted(muted: boolean): void {
 export function toAppThemeReadingTrack(
   track: AppThemeTrackDefinition = APP_THEME_TRACK
 ): ReadingTrack {
+  const audiusStream = track.audiusTrackId
+    ? resolveAudiusStreamUrl(track.audiusTrackId)
+    : undefined;
+
+  if (track.youtubeUrl) {
+    return {
+      id: track.id,
+      title: track.title,
+      artist: track.artist,
+      album: track.album,
+      coverUrl: track.coverUrl,
+      source: 'youtube',
+      externalUrl: track.youtubeUrl,
+      streamUrl: audiusStream,
+      isPreview: false,
+    };
+  }
+
   return {
     id: track.id,
     title: track.title,
     artist: track.artist,
     album: track.album,
     coverUrl: track.coverUrl,
-    source: 'youtube',
-    externalUrl: track.youtubeUrl,
-    streamUrl: track.deezerStreamUrl,
+    source: 'audius',
+    streamUrl: audiusStream,
+    externalUrl: track.audiusExternalUrl,
     isPreview: false,
   };
 }
@@ -179,10 +260,14 @@ export function toAppThemeReadingTrack(
 export function toAppThemeChapterSelection(
   track: AppThemeTrackDefinition = APP_THEME_TRACK
 ): ChapterThemeMusicSelection {
+  const mediaUrl =
+    track.youtubeUrl ||
+    (track.audiusTrackId ? `/api/music/audius/stream/${encodeURIComponent(track.audiusTrackId)}` : '');
+
   return {
     title: track.title,
     artist: track.artist,
-    mediaUrl: track.youtubeUrl,
+    mediaUrl,
     source: 'online',
   };
 }

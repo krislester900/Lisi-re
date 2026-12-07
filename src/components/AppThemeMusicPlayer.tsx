@@ -12,9 +12,12 @@ import {
   APP_THEME_TRACKS,
   AppThemeTrackDefinition,
   getAppThemeTrackById,
+  getAppThemeYouTubeCandidateIds,
   readStoredAppThemeEnabled,
   readStoredAppThemeMuted,
   readStoredAppThemeTrackId,
+  resolveAudiusStreamUrl,
+  resolveDirectAudiusStreamUrl,
   writeStoredAppThemeEnabled,
   writeStoredAppThemeMuted,
   writeStoredAppThemeTrackId,
@@ -47,9 +50,18 @@ export function useAppThemeMusic({
   const [activeTrackId, setActiveTrackId] = useState<string>(() => readStoredAppThemeTrackId());
   const [hasInteracted, setHasInteracted] = useState(false);
   const [isPlaying, setIsPlaying] = useState(false);
-  const [useAudioFallback, setUseAudioFallback] = useState(false);
 
   const activeTrack = getAppThemeTrackById(activeTrackId);
+  const ytCandidates = getAppThemeYouTubeCandidateIds(activeTrack);
+
+  const [ytCandidateIdx, setYtCandidateIdx] = useState(0);
+  const [useAudiusAudio, setUseAudiusAudio] = useState<boolean>(
+    () => ytCandidates.length === 0 && Boolean(activeTrack.audiusTrackId)
+  );
+  const [audiusDirectFallback, setAudiusDirectFallback] = useState(false);
+
+  const activeYtVideoId = ytCandidates[ytCandidateIdx] ?? '';
+  const activeAudiusId = activeTrack.audiusTrackId ?? '';
 
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
@@ -63,8 +75,14 @@ export function useAppThemeMusic({
   isMutedRef.current = isMuted;
   const pausedByReaderRef = useRef(pausedByReader);
   pausedByReaderRef.current = pausedByReader;
-  const useAudioFallbackRef = useRef(useAudioFallback);
-  useAudioFallbackRef.current = useAudioFallback;
+  const useAudiusAudioRef = useRef(useAudiusAudio);
+  useAudiusAudioRef.current = useAudiusAudio;
+  const ytCandidateIdxRef = useRef(ytCandidateIdx);
+  ytCandidateIdxRef.current = ytCandidateIdx;
+  const ytCandidateCountRef = useRef(ytCandidates.length);
+  ytCandidateCountRef.current = ytCandidates.length;
+  const activeAudiusIdRef = useRef(activeAudiusId);
+  activeAudiusIdRef.current = activeAudiusId;
 
   const sendYouTubeCommand = useCallback((func: string, args: unknown[] = []) => {
     const win = iframeRef.current?.contentWindow;
@@ -81,7 +99,7 @@ export function useAppThemeMusic({
 
   const syncPlaybackNow = useCallback(
     (shouldPlay: boolean, muted: boolean) => {
-      if (useAudioFallbackRef.current) {
+      if (useAudiusAudioRef.current) {
         const el = audioRef.current;
         if (!el) return;
         el.muted = muted;
@@ -114,6 +132,31 @@ export function useAppThemeMusic({
     [sendYouTubeCommand]
   );
 
+  const handleYouTubeUnavailable = useCallback(() => {
+    ytReadyRef.current = false;
+    setIsPlaying(false);
+
+    if (ytCandidateIdxRef.current + 1 < ytCandidateCountRef.current) {
+      setYtCandidateIdx((prev) => prev + 1);
+      return;
+    }
+
+    if (activeAudiusIdRef.current) {
+      setAudiusDirectFallback(false);
+      setUseAudiusAudio(true);
+      return;
+    }
+
+    if (
+      enabledRef.current &&
+      !pausedByReaderRef.current &&
+      errorAdvanceCountRef.current < APP_THEME_TRACKS.length - 1
+    ) {
+      errorAdvanceCountRef.current += 1;
+      cycleTrackRef.current();
+    }
+  }, []);
+
   // Unlock autoplay immediately inside the user's first pointer, touch, click, or key gesture
   useEffect(() => {
     if (hasInteracted) return;
@@ -135,7 +178,7 @@ export function useAppThemeMusic({
     };
   }, [hasInteracted, syncPlaybackNow]);
 
-  // Listen to YouTube player state & errors, advancing playlist automatically when a track ends
+  // Listen to YouTube player state & errors, falling back only to full-length tracks (never 30s previews)
   useEffect(() => {
     const onMessage = (event: MessageEvent) => {
       if (
@@ -152,7 +195,7 @@ export function useAppThemeMusic({
         };
 
         if (payload.event === 'onError') {
-          setUseAudioFallback(true);
+          handleYouTubeUnavailable();
           return;
         }
 
@@ -197,7 +240,30 @@ export function useAppThemeMusic({
 
     window.addEventListener('message', onMessage);
     return () => window.removeEventListener('message', onMessage);
-  }, [sendYouTubeCommand, syncPlaybackNow]);
+  }, [handleYouTubeUnavailable, sendYouTubeCommand, syncPlaybackNow]);
+
+  // If YouTube embed stalls completely in a restricted WebView without firing onError after user interaction,
+  // switch cleanly to full-length fallback (alternate YouTube / Audius / next playable track).
+  useEffect(() => {
+    if (useAudiusAudio || !activeYtVideoId || !enabled || !hasInteracted || pausedByReader || isPlaying) {
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      if (!ytReadyRef.current && enabledRef.current && !pausedByReaderRef.current) {
+        handleYouTubeUnavailable();
+      }
+    }, 8500);
+    return () => window.clearTimeout(timer);
+  }, [
+    useAudiusAudio,
+    activeYtVideoId,
+    ytCandidateIdx,
+    enabled,
+    hasInteracted,
+    pausedByReader,
+    isPlaying,
+    handleYouTubeUnavailable,
+  ]);
 
   // Sync play/pause & mute whenever state changes
   useEffect(() => {
@@ -209,8 +275,10 @@ export function useAppThemeMusic({
     isMuted,
     pausedByReader,
     hasInteracted,
-    useAudioFallback,
+    useAudiusAudio,
+    audiusDirectFallback,
     activeTrack.id,
+    ytCandidateIdx,
     syncPlaybackNow,
   ]);
 
@@ -253,6 +321,7 @@ export function useAppThemeMusic({
   const selectTrack = useCallback(
     (trackId: string, options?: { preserveMute?: boolean }) => {
       const resolved = getAppThemeTrackById(trackId);
+      const nextYtCandidates = getAppThemeYouTubeCandidateIds(resolved);
       if (!options?.preserveMute) {
         errorAdvanceCountRef.current = 0;
         setHasInteracted(true);
@@ -264,7 +333,9 @@ export function useAppThemeMusic({
       setActiveTrackId(resolved.id);
       writeStoredAppThemeTrackId(resolved.id);
       ytReadyRef.current = false;
-      setUseAudioFallback(false);
+      setYtCandidateIdx(0);
+      setAudiusDirectFallback(false);
+      setUseAudiusAudio(nextYtCandidates.length === 0 && Boolean(resolved.audiusTrackId));
       setIsPlaying(false);
       if (!enabledRef.current) {
         setEnabled(true);
@@ -290,23 +361,34 @@ export function useAppThemeMusic({
     selectTrack(nextTrack.id);
   }, [activeTrack.id, selectTrack]);
 
-  const originParam =
-    typeof window !== 'undefined' && window.location?.origin
-      ? `&origin=${encodeURIComponent(window.location.origin)}`
-      : '';
+  const rawOrigin = typeof window !== 'undefined' ? window.location?.origin || '' : '';
+  const isPublicHttpsOrigin =
+    Boolean(rawOrigin) &&
+    rawOrigin.startsWith('https://') &&
+    !/^https:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(rawOrigin);
+  const originParam = isPublicHttpsOrigin ? `&origin=${encodeURIComponent(rawOrigin)}` : '';
 
-  // Single-track loop removed so YouTube fires ENDED (0) and the playlist auto-switches seamlessly
-  const embedUrl = `https://www.youtube.com/embed/${activeTrack.youtubeVideoId}?autoplay=1&playsinline=1&rel=0&modestbranding=1&enablejsapi=1${originParam}`;
+  const embedUrl = activeYtVideoId
+    ? `https://www.youtube.com/embed/${encodeURIComponent(
+        activeYtVideoId
+      )}?autoplay=1&playsinline=1&rel=0&modestbranding=1&enablejsapi=1${originParam}`
+    : '';
+
+  const activeAudiusSrc = activeAudiusId
+    ? audiusDirectFallback
+      ? resolveDirectAudiusStreamUrl(activeAudiusId)
+      : resolveAudiusStreamUrl(activeAudiusId)
+    : '';
 
   const renderPlayer = useCallback(() => {
     if (!enabled && !hasInteracted) return null;
 
-    if (useAudioFallback) {
+    if ((useAudiusAudio || !embedUrl) && activeAudiusSrc) {
       return (
         <audio
-          key={`audio-${activeTrack.id}`}
+          key={`audius-${activeTrack.id}-${audiusDirectFallback ? 'direct' : 'proxy'}`}
           ref={audioRef}
-          src={activeTrack.deezerStreamUrl}
+          src={activeAudiusSrc}
           preload="auto"
           muted={isMuted}
           onPlay={() => {
@@ -323,6 +405,10 @@ export function useAppThemeMusic({
           }}
           onError={() => {
             setIsPlaying(false);
+            if (!audiusDirectFallback && activeAudiusSrc.startsWith('/api/')) {
+              setAudiusDirectFallback(true);
+              return;
+            }
             if (
               enabledRef.current &&
               !pausedByReaderRef.current &&
@@ -337,13 +423,17 @@ export function useAppThemeMusic({
       );
     }
 
+    if (!embedUrl) {
+      return null;
+    }
+
     return (
       <div
         aria-hidden="true"
-        className="fixed bottom-0 right-0 w-[200px] h-[120px] pointer-events-none opacity-[0.001] overflow-hidden -z-10"
+        className="fixed bottom-0 right-0 z-0 w-[200px] h-[120px] pointer-events-none opacity-[0.01] overflow-hidden"
       >
         <iframe
-          key={`yt-${activeTrack.id}`}
+          key={`yt-${activeTrack.id}-${activeYtVideoId}`}
           ref={iframeRef}
           title={`Thème musical de Lisière : ${activeTrack.artist} — ${activeTrack.title}`}
           src={embedUrl}
@@ -377,16 +467,18 @@ export function useAppThemeMusic({
       </div>
     );
   }, [
-    activeTrack.deezerStreamUrl,
-    activeTrack.id,
+    activeAudiusSrc,
     activeTrack.artist,
+    activeTrack.id,
     activeTrack.title,
+    activeYtVideoId,
+    audiusDirectFallback,
     embedUrl,
     enabled,
     hasInteracted,
     isMuted,
     sendYouTubeCommand,
-    useAudioFallback,
+    useAudiusAudio,
   ]);
 
   return {

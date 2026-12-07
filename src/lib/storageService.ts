@@ -3,6 +3,7 @@
  * plus music link parsing (Spotify, YouTube, SoundCloud, Deezer, direct audio).
  */
 
+import { Capacitor } from '@capacitor/core';
 import { getDownloadURL, ref, uploadBytes } from 'firebase/storage';
 import { auth, storage } from './firebase';
 import { addLocalAudioFiles } from './localAudioStore';
@@ -187,19 +188,28 @@ export function parseMusicSource(rawUrl: string): ParsedMusicSource {
   if (!url) return { type: 'none' };
 
   const lower = url.toLowerCase();
+  const isNative = typeof window !== 'undefined' && Capacitor.isNativePlatform();
   const audiusProxyMatch = url.match(/\/api\/music\/audius\/stream\/([a-zA-Z0-9_-]+)/i);
   if (audiusProxyMatch) {
+    const cleanId = encodeURIComponent(audiusProxyMatch[1]);
     return {
       type: 'audio',
-      originalUrl: `/api/music/audius/stream/${encodeURIComponent(audiusProxyMatch[1])}`,
+      trackId: audiusProxyMatch[1],
+      originalUrl: isNative
+        ? `https://api.audius.co/v1/tracks/${cleanId}/stream?app_name=Lisiere`
+        : `/api/music/audius/stream/${cleanId}`,
     };
   }
 
   const audiusDirectMatch = url.match(/\/v1\/tracks\/([^/?#]+)\/stream/i);
   if (audiusDirectMatch) {
+    const cleanId = encodeURIComponent(audiusDirectMatch[1]);
     return {
       type: 'audio',
-      originalUrl: `/api/music/audius/stream/${encodeURIComponent(audiusDirectMatch[1])}`,
+      trackId: audiusDirectMatch[1],
+      originalUrl: isNative
+        ? `https://api.audius.co/v1/tracks/${cleanId}/stream?app_name=Lisiere`
+        : `/api/music/audius/stream/${cleanId}`,
     };
   }
 
@@ -233,10 +243,12 @@ export function parseMusicSource(rawUrl: string): ParsedMusicSource {
   const ytPath = url.match(/(?:youtube(?:-nocookie)?\.com)\/(?:shorts|embed|live|v)\/([a-zA-Z0-9_-]{6,})/);
   const ytId = ytShort?.[1] || ytLong?.[1] || ytPath?.[1];
   if (ytId) {
-    const originParam =
-      typeof window !== 'undefined' && window.location?.origin
-        ? `&origin=${encodeURIComponent(window.location.origin)}`
-        : '';
+    const rawOrigin = typeof window !== 'undefined' ? window.location?.origin || '' : '';
+    const isPublicOrigin =
+      Boolean(rawOrigin) &&
+      rawOrigin.startsWith('https://') &&
+      !/^https:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(rawOrigin);
+    const originParam = isPublicOrigin ? `&origin=${encodeURIComponent(rawOrigin)}` : '';
     return {
       type: 'youtube',
       trackId: ytId,
