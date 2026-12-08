@@ -28,6 +28,7 @@ import {
   WallAccentTone,
 } from '../types/story';
 import { AppModal } from './AppModal';
+import { LisiereSelect } from './LisiereSelect';
 
 interface CustomSalonModalProps {
   isOpen: boolean;
@@ -451,18 +452,17 @@ export function CustomSalonModal({
             >
               03 · Public conseillé pour ce salon
             </label>
-            <select
+            <LisiereSelect
               id="salon-min-age"
-              value={minAge}
-              onChange={(e) => setMinAge(Number(e.target.value) as AgeRating)}
-              className="w-full min-h-[44px] px-3.5 py-2 bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-700 rounded-xl text-sm text-stone-900 dark:text-stone-100 focus:outline-none focus:border-[#1B365D] dark:focus:border-[#6088C2]"
-            >
-              {AGE_RATING_OPTIONS.map((opt) => (
-                <option key={opt.value} value={opt.value}>
-                  {opt.label}
-                </option>
-              ))}
-            </select>
+              sheetTitle="Public conseillé pour ce salon"
+              value={String(minAge)}
+              onChange={(val) => setMinAge(Number(val) as AgeRating)}
+              options={AGE_RATING_OPTIONS.map((opt) => ({
+                value: String(opt.value),
+                label: opt.label,
+              }))}
+              className="w-full min-h-[44px] px-3.5 py-2 bg-[#FAF8F5] dark:bg-[#080A0F]/80 border border-stone-200/85 dark:border-white/[0.09] rounded-xl text-sm text-stone-900 dark:text-slate-100 hover:border-stone-400 dark:hover:border-white/25"
+            />
           </div>
         </div>
       ) : (

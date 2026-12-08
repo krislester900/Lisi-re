@@ -29,6 +29,7 @@ import {
   AppFeedbackStatus,
   FIELD_LIMITS,
 } from '../types/story';
+import { LisiereSelect } from './LisiereSelect';
 
 interface FeedbackReportsSettingsSectionProps {
   reports: AppFeedbackReport[];
@@ -240,23 +241,24 @@ export function FeedbackReportsSettingsSection({
             >
               Zone concernée
             </label>
-            <select
+            <LisiereSelect
               id="fb-area"
+              sheetTitle="Zone concernée"
               value={area}
-              onChange={(e) => setArea(e.target.value)}
-              className="w-full min-h-[38px] px-3 py-1.5 bg-white dark:bg-stone-950 border border-stone-200 dark:border-stone-700 rounded-md text-xs text-stone-800 dark:text-stone-100 focus:outline-none focus:border-[#1B365D]"
-            >
-              {APP_FEEDBACK_AREA_OPTIONS.map((opt) => (
-                <option key={opt} value={opt}>
-                  {opt}
-                </option>
-              ))}
-              {!APP_FEEDBACK_AREA_OPTIONS.includes(
-                area as (typeof APP_FEEDBACK_AREA_OPTIONS)[number]
-              ) && (
-                <option value={area}>{area}</option>
-              )}
-            </select>
+              onChange={setArea}
+              options={[
+                ...APP_FEEDBACK_AREA_OPTIONS.map((opt) => ({
+                  value: opt,
+                  label: opt,
+                })),
+                ...(!APP_FEEDBACK_AREA_OPTIONS.includes(
+                  area as (typeof APP_FEEDBACK_AREA_OPTIONS)[number]
+                )
+                  ? [{ value: area, label: area }]
+                  : []),
+              ]}
+              className="w-full min-h-[38px] px-3 py-1.5 bg-[#FAF8F5] dark:bg-[#080A0F]/80 border border-stone-200/85 dark:border-white/[0.09] rounded-xl text-xs text-stone-800 dark:text-slate-100 hover:border-stone-400 dark:hover:border-white/25"
+            />
           </div>
 
           <div>
@@ -462,20 +464,19 @@ export function FeedbackReportsSettingsSection({
                           >
                             Statut du retour
                           </label>
-                          <select
+                          <LisiereSelect
                             id={`fb-status-${item.reportId}`}
+                            sheetTitle="Statut du retour"
                             value={draftStatus}
-                            onChange={(e) => setDraftStatus(e.target.value as AppFeedbackStatus)}
-                            className="w-full min-h-[34px] px-2.5 py-1 bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-700 rounded text-xs text-stone-800 dark:text-stone-100"
-                          >
-                            {(Object.keys(APP_FEEDBACK_STATUS_META) as AppFeedbackStatus[]).map(
-                              (st) => (
-                                <option key={st} value={st}>
-                                  {APP_FEEDBACK_STATUS_META[st].label}
-                                </option>
-                              )
+                            onChange={(val) => setDraftStatus(val as AppFeedbackStatus)}
+                            options={(Object.keys(APP_FEEDBACK_STATUS_META) as AppFeedbackStatus[]).map(
+                              (st) => ({
+                                value: st,
+                                label: APP_FEEDBACK_STATUS_META[st].label,
+                              })
                             )}
-                          </select>
+                            className="w-full min-h-[36px] px-3 py-1.5 bg-white dark:bg-[#10131C] border border-stone-200/85 dark:border-white/[0.09] rounded-xl text-xs text-stone-800 dark:text-slate-100 hover:border-stone-400 dark:hover:border-white/25"
+                          />
                         </div>
                       </div>
 

@@ -65,6 +65,7 @@ import {
   verifyRiddleAnswer,
 } from '../lib/storySecrets';
 import { AppModal } from './AppModal';
+import { LisiereSelect } from './LisiereSelect';
 import { MatureContentBadge } from './MatureContentBadge';
 import { AudioListeningScreen } from './AudioListeningScreen';
 import { AudioReadingSetupModal } from './AudioReadingSetupModal';
@@ -3840,22 +3841,27 @@ export function StoryReaderModal({
                         >
                           Motif
                         </label>
-                        <select
+                        <LisiereSelect
                           id="plagiarism-reason"
+                          sheetTitle="Motif du signalement"
                           value={reportReason}
-                          onChange={(e) =>
-                            setReportReason(e.target.value as PlagiarismReportReason)
-                          }
-                          className="w-full min-h-[36px] px-2.5 py-1 bg-[#FBF9F5] dark:bg-stone-950 border border-stone-200 dark:border-stone-700 rounded text-xs text-stone-900 dark:text-stone-100 focus:outline-none focus:border-[#1B365D] dark:focus:border-sky-400"
-                        >
-                          <option value="oeuvre-publiee">
-                            Copie d’une œuvre publiée ailleurs
-                          </option>
-                          <option value="copie-interne">
-                            Copie d’un autre texte sur Lisière
-                          </option>
-                          <option value="autre">Autre infraction aux droits d’auteur</option>
-                        </select>
+                          onChange={(val) => setReportReason(val as PlagiarismReportReason)}
+                          options={[
+                            {
+                              value: 'oeuvre-publiee',
+                              label: 'Copie d’une œuvre publiée ailleurs',
+                            },
+                            {
+                              value: 'copie-interne',
+                              label: 'Copie d’un autre texte sur Lisière',
+                            },
+                            {
+                              value: 'autre',
+                              label: 'Autre infraction aux droits d’auteur',
+                            },
+                          ]}
+                          className="w-full min-h-[38px] px-3 py-1.5 bg-[#FAF8F5] dark:bg-[#080A0F]/80 border border-stone-200/85 dark:border-white/[0.09] rounded-xl text-xs text-stone-900 dark:text-slate-100 hover:border-stone-400 dark:hover:border-white/25"
+                        />
                       </div>
 
                       <div>

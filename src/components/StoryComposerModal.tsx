@@ -85,6 +85,7 @@ import {
   ChapterThemeMusicSelection,
 } from './ChapterMusicThemePicker';
 import { MatureContentBadge } from './MatureContentBadge';
+import { LisiereSelect } from './LisiereSelect';
 import { NovelCoverArt } from './NovelCoverArt';
 
 type ComposerStep = 1 | 2 | 3;
@@ -1585,23 +1586,25 @@ export function StoryComposerModal({
                               >
                                 Ou un salon de la communauté (optionnel)
                               </label>
-                              <select
+                              <LisiereSelect
                                 id="custom-salon-select"
+                                sheetTitle="Salon de la communauté"
                                 value={selectedCustomSalonId ?? ''}
-                                onChange={(e) => handleCustomSalonSelect(e.target.value)}
-                                className="w-full min-h-[38px] px-3 py-1.5 bg-[#FBF9F5] dark:bg-stone-950 border border-stone-200 dark:border-stone-700 rounded-md text-sm text-stone-900 dark:text-stone-100 focus:outline-none focus:border-[#1B365D] dark:focus:border-[#93B4E2]"
-                              >
-                                <option value="">
-                                  — Utiliser le salon Lisière sélectionné ci-dessus —
-                                </option>
-                                {selectableCustomSalons.map((cs) => (
-                                  <option key={cs.salonId} value={cs.salonId}>
-                                    {cs.name} (
-                                    {cs.visibility === 'private' ? 'Salon privé' : 'Salon public'}
-                                    {cs.minAge ? ` · ${cs.minAge}+` : ''})
-                                  </option>
-                                ))}
-                              </select>
+                                onChange={(val) => handleCustomSalonSelect(val)}
+                                options={[
+                                  {
+                                    value: '',
+                                    label: '— Utiliser le salon Lisière sélectionné ci-dessus —',
+                                  },
+                                  ...selectableCustomSalons.map((cs) => ({
+                                    value: cs.salonId,
+                                    label: `${cs.name} (${
+                                      cs.visibility === 'private' ? 'Salon privé' : 'Salon public'
+                                    }${cs.minAge ? ` · ${cs.minAge}+` : ''})`,
+                                  })),
+                                ]}
+                                className="w-full min-h-[40px] px-3.5 py-2 bg-[#FAF8F5] dark:bg-[#080A0F]/80 border border-stone-200/85 dark:border-white/[0.09] rounded-xl text-sm text-stone-900 dark:text-slate-100 hover:border-stone-400 dark:hover:border-white/25 focus:outline-none focus:border-stone-500 dark:focus:border-white/30"
+                              />
                             </div>
                           )}
                         </div>
@@ -1626,24 +1629,25 @@ export function StoryComposerModal({
                         >
                           Type de roman *
                         </label>
-                        <select
+                        <LisiereSelect
                           id="roman-genre"
-                          required
+                          sheetTitle="Type de roman"
                           value={novelGenre}
-                          onChange={(e) => setNovelGenre(e.target.value as StrictNovelGenre | '')}
-                          className={`w-full min-h-[38px] px-3 py-1.5 bg-[#FBF9F5] dark:bg-stone-950 border rounded-md text-sm text-stone-900 dark:text-stone-100 focus:outline-none focus:border-[#1B365D] dark:focus:border-[#93B4E2] ${
+                          onChange={(val) => setNovelGenre(val as StrictNovelGenre | '')}
+                          options={[
+                            { value: '', label: '— Choisir un genre précis —' },
+                            ...NOVEL_GENRES.map((g) => ({
+                              value: g,
+                              label: NOVEL_GENRE_LABELS[g],
+                              description: NOVEL_GENRE_DESCRIPTIONS[g],
+                            })),
+                          ]}
+                          className={`w-full min-h-[40px] px-3.5 py-2 bg-[#FAF8F5] dark:bg-[#080A0F]/80 border rounded-xl text-sm text-stone-900 dark:text-slate-100 hover:border-stone-400 dark:hover:border-white/25 focus:outline-none focus:border-stone-500 dark:focus:border-white/30 ${
                             !isStrictNovelGenre(novelGenre)
                               ? 'border-[#1B365D]/60 dark:border-[#93B4E2]/60'
-                              : 'border-stone-200 dark:border-stone-700'
+                              : 'border-stone-200/85 dark:border-white/[0.09]'
                           }`}
-                        >
-                          <option value="">— Choisir un genre précis —</option>
-                          {NOVEL_GENRES.map((g) => (
-                            <option key={g} value={g}>
-                              {NOVEL_GENRE_LABELS[g]}
-                            </option>
-                          ))}
-                        </select>
+                        />
                       </div>
 
                       <div>
@@ -1653,20 +1657,19 @@ export function StoryComposerModal({
                         >
                           Rythme
                         </label>
-                        <select
+                        <LisiereSelect
                           id="roman-cadence"
+                          sheetTitle="Rythme de publication"
                           value={releaseCadence}
-                          onChange={(e) => setReleaseCadence(e.target.value as ReleaseCadence)}
-                          className="w-full min-h-[38px] px-3 py-1.5 bg-[#FBF9F5] dark:bg-stone-950 border border-stone-200 dark:border-stone-700 rounded-md text-sm text-stone-900 dark:text-stone-100 focus:outline-none focus:border-[#1B365D] dark:focus:border-[#93B4E2]"
-                        >
-                          {(['hebdomadaire', 'bihebdomadaire', 'libre'] as ReleaseCadence[]).map(
-                            (cad) => (
-                              <option key={cad} value={cad}>
-                                {RELEASE_CADENCE_LABELS[cad]}
-                              </option>
-                            )
+                          onChange={(val) => setReleaseCadence(val as ReleaseCadence)}
+                          options={(['hebdomadaire', 'bihebdomadaire', 'libre'] as ReleaseCadence[]).map(
+                            (cad) => ({
+                              value: cad,
+                              label: RELEASE_CADENCE_LABELS[cad],
+                            })
                           )}
-                        </select>
+                          className="w-full min-h-[40px] px-3.5 py-2 bg-[#FAF8F5] dark:bg-[#080A0F]/80 border border-stone-200/85 dark:border-white/[0.09] rounded-xl text-sm text-stone-900 dark:text-slate-100 hover:border-stone-400 dark:hover:border-white/25 focus:outline-none focus:border-stone-500 dark:focus:border-white/30"
+                        />
                       </div>
 
                       <div>
@@ -1676,18 +1679,17 @@ export function StoryComposerModal({
                         >
                           Statut
                         </label>
-                        <select
+                        <LisiereSelect
                           id="roman-status"
+                          sheetTitle="Statut du roman"
                           value={seriesStatus}
-                          onChange={(e) => setSeriesStatus(e.target.value as SeriesStatus)}
-                          className="w-full min-h-[38px] px-3 py-1.5 bg-[#FBF9F5] dark:bg-stone-950 border border-stone-200 dark:border-stone-700 rounded-md text-sm text-stone-900 dark:text-stone-100 focus:outline-none focus:border-[#1B365D] dark:focus:border-[#93B4E2]"
-                        >
-                          {(['en-cours', 'termine'] as SeriesStatus[]).map((st) => (
-                            <option key={st} value={st}>
-                              {SERIES_STATUS_LABELS[st]}
-                            </option>
-                          ))}
-                        </select>
+                          onChange={(val) => setSeriesStatus(val as SeriesStatus)}
+                          options={(['en-cours', 'termine'] as SeriesStatus[]).map((st) => ({
+                            value: st,
+                            label: SERIES_STATUS_LABELS[st],
+                          }))}
+                          className="w-full min-h-[40px] px-3.5 py-2 bg-[#FAF8F5] dark:bg-[#080A0F]/80 border border-stone-200/85 dark:border-white/[0.09] rounded-xl text-sm text-stone-900 dark:text-slate-100 hover:border-stone-400 dark:hover:border-white/25 focus:outline-none focus:border-stone-500 dark:focus:border-white/30"
+                        />
                       </div>
                     </div>
 
@@ -1854,18 +1856,17 @@ export function StoryComposerModal({
                       >
                         Statut après publication
                       </label>
-                      <select
+                      <LisiereSelect
                         id="append-roman-status"
+                        sheetTitle="Statut après publication"
                         value={appendSeriesStatus}
-                        onChange={(e) => setAppendSeriesStatus(e.target.value as SeriesStatus)}
-                        className="w-full min-h-[38px] px-3 py-1 bg-[#FBF9F5] dark:bg-stone-950 border border-stone-200 dark:border-stone-700 rounded-lg text-xs text-stone-900 dark:text-stone-100 focus:outline-none focus:border-[#1B365D] dark:focus:border-[#93B4E2]"
-                      >
-                        {(['en-cours', 'termine'] as SeriesStatus[]).map((st) => (
-                          <option key={st} value={st}>
-                            {SERIES_STATUS_LABELS[st]}
-                          </option>
-                        ))}
-                      </select>
+                        onChange={(val) => setAppendSeriesStatus(val as SeriesStatus)}
+                        options={(['en-cours', 'termine'] as SeriesStatus[]).map((st) => ({
+                          value: st,
+                          label: SERIES_STATUS_LABELS[st],
+                        }))}
+                        className="w-full min-h-[38px] px-3 py-1.5 bg-[#FAF8F5] dark:bg-[#080A0F]/80 border border-stone-200/85 dark:border-white/[0.09] rounded-xl text-xs text-stone-900 dark:text-slate-100 hover:border-stone-400 dark:hover:border-white/25 focus:outline-none focus:border-stone-500 dark:focus:border-white/30"
+                      />
                     </div>
                   </div>
 

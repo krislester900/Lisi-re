@@ -35,6 +35,7 @@ import {
   FIELD_LIMITS,
   MemberWelcome,
 } from '../types/story';
+import { LisiereSelect } from './LisiereSelect';
 import { NotificationPermissionCard } from './NotificationPermissionCard';
 
 interface AnnouncementsSettingsSectionProps {
@@ -406,17 +407,19 @@ export function AnnouncementsSettingsSection({
               >
                 Catégorie
               </label>
-              <select
+              <LisiereSelect
                 id="ann-category"
+                sheetTitle="Catégorie de l’annonce"
                 value={category}
-                onChange={(e) => setCategory(e.target.value as AnnouncementCategory)}
-                className="w-full min-h-[38px] px-3 py-1.5 bg-white dark:bg-stone-950 border border-stone-200 dark:border-stone-700 rounded-md text-xs text-stone-800 dark:text-stone-100 focus:outline-none focus:border-[#1B365D]"
-              >
-                <option value="nouveaute">Nouveauté (fonction ajoutée)</option>
-                <option value="amelioration">Amélioration</option>
-                <option value="correctif">Correctif</option>
-                <option value="annonce">Annonce générale</option>
-              </select>
+                onChange={(val) => setCategory(val as AnnouncementCategory)}
+                options={[
+                  { value: 'nouveaute', label: 'Nouveauté (fonction ajoutée)' },
+                  { value: 'amelioration', label: 'Amélioration' },
+                  { value: 'correctif', label: 'Correctif' },
+                  { value: 'annonce', label: 'Annonce générale' },
+                ]}
+                className="w-full min-h-[38px] px-3 py-1.5 bg-[#FAF8F5] dark:bg-[#080A0F]/80 border border-stone-200/85 dark:border-white/[0.09] rounded-xl text-xs text-stone-800 dark:text-slate-100 hover:border-stone-400 dark:hover:border-white/25"
+              />
             </div>
 
             <div>

@@ -14,6 +14,7 @@ import { BarChart3, Eye, Heart, MessageCircle, RefreshCw } from 'lucide-react';
 import { fetchAuthorReadingTimeline, formatLocalDateKey } from '../lib/storyService';
 import { formatFrenchDate, STORY_FORMAT_LABELS } from '../lib/themes';
 import { Story, StoryResonanceEvent, StoryViewEvent } from '../types/story';
+import { LisiereSelect } from './LisiereSelect';
 
 interface StoryAnalyticsChartProps {
   authorId: string;
@@ -310,19 +311,20 @@ export function StoryAnalyticsChart({
           )}
 
           {chartMode === 'daily' && publicStories.length > 1 && (
-            <select
-              aria-label="Filtrer par récit"
+            <LisiereSelect
+              ariaLabel="Filtrer par récit"
+              sheetTitle="Filtrer les statistiques par récit"
               value={selectedStoryId}
-              onChange={(e) => setSelectedStoryId(e.target.value)}
-              className="min-h-[38px] max-w-[220px] px-3 py-1.5 bg-[#FBF9F5] dark:bg-stone-800 border border-stone-200 dark:border-stone-700 rounded-md text-xs text-stone-800 dark:text-stone-100 focus:outline-none focus:border-[#1B365D] dark:focus:border-[#93B4E2]"
-            >
-              <option value="all">Tous mes récits ({publicStories.length})</option>
-              {publicStories.map((s) => (
-                <option key={s.storyId} value={s.storyId}>
-                  {s.title}
-                </option>
-              ))}
-            </select>
+              onChange={setSelectedStoryId}
+              options={[
+                { value: 'all', label: `Tous mes récits (${publicStories.length})` },
+                ...publicStories.map((s) => ({
+                  value: s.storyId,
+                  label: s.title,
+                })),
+              ]}
+              className="min-h-[38px] max-w-[230px] px-3 py-1.5 bg-[#FAF8F5] dark:bg-[#080A0F]/80 border border-stone-200/85 dark:border-white/[0.09] rounded-xl text-xs text-stone-800 dark:text-slate-100 hover:border-stone-400 dark:hover:border-white/25"
+            />
           )}
 
           <button

@@ -14,6 +14,7 @@ import {
   Volume2,
 } from 'lucide-react';
 import { AppModal } from './AppModal';
+import { LisiereSelect } from './LisiereSelect';
 import {
   AUDIO_READING_FORMATS,
   AudioReadingFormat,
@@ -379,19 +380,20 @@ export function AudioReadingSetupModal({
             </div>
 
             {draftVoiceEngine === 'browser' && controller.frenchVoices.length > 1 && (
-              <select
-                aria-label="Voix système"
+              <LisiereSelect
+                ariaLabel="Voix système"
+                sheetTitle="Voix du téléphone"
                 value={draftVoiceURI}
-                onChange={(e) => setDraftVoiceURI(e.target.value)}
-                className="min-h-[42px] w-full px-3.5 py-1.5 rounded-xl border border-stone-200/80 dark:border-white/[0.08] bg-white dark:bg-[#121621] text-xs text-stone-800 dark:text-slate-200"
-              >
-                <option value="">Voix système : Automatique</option>
-                {controller.frenchVoices.map((voice) => (
-                  <option key={voice.voiceURI} value={voice.voiceURI}>
-                    {voice.name}
-                  </option>
-                ))}
-              </select>
+                onChange={setDraftVoiceURI}
+                options={[
+                  { value: '', label: 'Voix système : Automatique' },
+                  ...controller.frenchVoices.map((voice) => ({
+                    value: voice.voiceURI,
+                    label: voice.name,
+                  })),
+                ]}
+                className="min-h-[42px] w-full px-3.5 py-1.5 rounded-xl border border-stone-200/80 dark:border-white/[0.08] bg-white dark:bg-[#121621] text-xs text-stone-800 dark:text-slate-200 hover:border-stone-400 dark:hover:border-white/20"
+              />
             )}
 
             {/* Rythme de lecture */}

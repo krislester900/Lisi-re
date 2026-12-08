@@ -27,6 +27,7 @@ import {
 } from '../lib/themes';
 import { sanitizeMediaUrl } from '../lib/urlSecurity';
 import { PublicProfile, Story } from '../types/story';
+import { LisiereSelect } from './LisiereSelect';
 import { NovelCoverArt } from './NovelCoverArt';
 
 export type AuthorSpotlightCriteria = 'most-read' | 'best-rated' | 'combined';
@@ -634,21 +635,23 @@ export function AuthorsSpotlight({
               })}
             </div>
 
-            {/* Period Dropdown Selector */}
-            <div className="relative flex items-center shrink-0">
-              <Calendar className="w-3.5 h-3.5 text-stone-500 dark:text-slate-400 absolute left-2.5 pointer-events-none" />
-              <select
-                aria-label="Période d’activité"
+            {/* Period Selector */}
+            <div className="shrink-0">
+              <LisiereSelect
+                ariaLabel="Période d’activité"
+                sheetTitle="Période d’activité"
                 value={period}
-                onChange={(e) => setPeriod(e.target.value as SpotlightPeriod)}
-                className="min-h-[40px] pl-8 pr-7 py-1.5 bg-white dark:bg-slate-900 border border-stone-200 dark:border-slate-700 rounded-lg text-xs font-medium text-stone-800 dark:text-slate-200 hover:border-stone-400 focus:outline-none focus:border-[#1B365D] dark:focus:border-sky-400 cursor-pointer"
-              >
-                {PERIOD_OPTIONS.map((opt) => (
-                  <option key={opt.id} value={opt.id}>
-                    {opt.label}
-                  </option>
-                ))}
-              </select>
+                onChange={(val) => setPeriod(val as SpotlightPeriod)}
+                leadingIcon={
+                  <Calendar className="w-3.5 h-3.5 text-stone-500 dark:text-slate-400" />
+                }
+                options={PERIOD_OPTIONS.map((opt) => ({
+                  value: opt.id,
+                  label: opt.label,
+                  description: opt.caption,
+                }))}
+                className="min-h-[40px] px-3 py-1.5 bg-white dark:bg-[#10131C] border border-stone-200/85 dark:border-white/[0.09] rounded-xl text-xs font-medium text-stone-800 dark:text-slate-200 hover:border-stone-400 dark:hover:border-white/25"
+              />
             </div>
 
             {/* Ranking Criteria Tabs */}

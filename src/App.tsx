@@ -690,6 +690,7 @@ function SalonApp({ introActive }: { introActive: boolean }) {
       exchangeSeenMsRef.current.set(ex.exchangeId, Math.max(prevMs, nextMs));
 
       if (nextMs <= prevMs) continue;
+      if ((ex.hiddenFor ?? []).includes(user.uid)) continue;
       if (!ex.lastSenderId || ex.lastSenderId === user.uid) continue;
       if (hiddenSet.has(ex.lastSenderId)) continue;
 
@@ -883,6 +884,11 @@ function SalonApp({ introActive }: { introActive: boolean }) {
     () => new Set(userRelationships.map((r) => r.targetUserId)),
     [userRelationships]
   );
+
+  const visibleExchangesCount = useMemo(() => {
+    if (!user) return 0;
+    return exchanges.filter((ex) => !(ex.hiddenFor ?? []).includes(user.uid)).length;
+  }, [exchanges, user]);
 
   const bookmarkedStoryIds = useMemo(
     () => new Set(bookmarks.map((b) => b.storyId)),
@@ -1667,7 +1673,7 @@ function SalonApp({ introActive }: { introActive: boolean }) {
           isOtherProfilesActive={isOtherProfilesActive}
           activeSalonId={activeSalonId}
           activeCustomSalonId={activeCustomSalonId}
-          exchangesCount={exchanges.length}
+          exchangesCount={visibleExchangesCount}
           warningsCount={unacknowledgedWarnings.length}
           isModerationAdmin={isModerationAdmin}
           pendingModerationCount={pendingModerationCount}
@@ -2010,7 +2016,7 @@ function SalonApp({ introActive }: { introActive: boolean }) {
               storiesCount={publicStories.length}
               exchangesLabel={
                 user
-                  ? `${exchanges.length} passerelle${exchanges.length > 1 ? 's' : ''}`
+                  ? `${visibleExchangesCount} passerelle${visibleExchangesCount > 1 ? 's' : ''}`
                   : 'passerelles privées'
               }
               onVideoError={() => setHeroImgFailed(true)}
@@ -3041,7 +3047,7 @@ function SalonApp({ introActive }: { introActive: boolean }) {
           >
             <span className="relative">
               <MessageSquareHeart className="w-4 h-4 shrink-0" />
-              {exchanges.length > 0 && (
+              {visibleExchangesCount > 0 && (
                 <span
                   aria-hidden="true"
                   className="absolute -top-0.5 -right-1 w-1.5 h-1.5 rounded-full bg-stone-900 dark:bg-white"

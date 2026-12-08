@@ -15,6 +15,7 @@ import {
   ModerationTargetType,
 } from '../types/story';
 import { AppModal } from './AppModal';
+import { LisiereSelect } from './LisiereSelect';
 
 export interface ReportDraft {
   targetUserId: string;
@@ -241,18 +242,20 @@ export function ReportModal({ draft, onClose, onSubmitted }: ReportModalProps) {
             >
               Motif principal du signalement
             </label>
-            <select
+            <LisiereSelect
               id="report-category"
+              sheetTitle="Motif principal du signalement"
               value={category}
-              onChange={(e) => setCategory(e.target.value as ModerationReportCategory)}
-              className="w-full min-h-[42px] px-3 py-2 bg-white dark:bg-stone-950 border border-stone-200 dark:border-stone-700 rounded-xl text-sm text-stone-900 dark:text-stone-100 focus:outline-none focus:border-[#1B365D] dark:focus:border-[#6088C2]"
-            >
-              {(Object.keys(MODERATION_CATEGORY_LABELS) as ModerationReportCategory[]).map((key) => (
-                <option key={key} value={key}>
-                  {MODERATION_CATEGORY_LABELS[key].label}
-                </option>
-              ))}
-            </select>
+              onChange={(val) => setCategory(val as ModerationReportCategory)}
+              options={(Object.keys(MODERATION_CATEGORY_LABELS) as ModerationReportCategory[]).map(
+                (key) => ({
+                  value: key,
+                  label: MODERATION_CATEGORY_LABELS[key].label,
+                  description: MODERATION_CATEGORY_LABELS[key].hint,
+                })
+              )}
+              className="w-full min-h-[42px] px-3.5 py-2 bg-[#FAF8F5] dark:bg-[#080A0F]/80 border border-stone-200/85 dark:border-white/[0.09] rounded-xl text-sm text-stone-900 dark:text-slate-100 hover:border-stone-400 dark:hover:border-white/25"
+            />
             <p className="text-xs text-stone-500 dark:text-stone-400 mt-1.5">
               {MODERATION_CATEGORY_LABELS[category].hint}
             </p>

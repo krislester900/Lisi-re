@@ -63,7 +63,7 @@ interface ExchangesViewProps {
   selectedExchangeId: string | null;
   initialRecipientId?: string | null;
   onClearInitialRecipient?: () => void;
-  onSelectExchange: (exchangeId: string) => void;
+  onSelectExchange: (exchangeId: string | null) => void;
   onReadStory?: (story: Story) => void;
   onOpenStoryById: (storyId: string) => void;
   onOpenMemberWall: (userId: string) => void;
@@ -203,6 +203,9 @@ export function ExchangesView({
   const [confirmDeleteMsgId, setConfirmDeleteMsgId] = useState<string | null>(null);
   const [deletingMsgId, setDeletingMsgId] = useState<string | null>(null);
   const [confirmDeleteThread, setConfirmDeleteThread] = useState(false);
+  const [confirmDeleteSidebarId, setConfirmDeleteSidebarId] = useState<string | null>(null);
+  const [promptDeleteAfterMsgRemoval, setPromptDeleteAfterMsgRemoval] = useState(false);
+  const [confirmDeletePeek, setConfirmDeletePeek] = useState(false);
   const [confirmBlockMember, setConfirmBlockMember] = useState(false);
 
   // New Direct Private Chat bespoke contact picker
@@ -280,8 +283,9 @@ export function ExchangesView({
     return () => window.removeEventListener('mousedown', onPointerDown);
   }, [threadMenuOpen]);
 
-  // Close peek overlay cleanly on Escape
+  // Reset peek delete confirmation and close peek overlay cleanly on Escape
   useEffect(() => {
+    setConfirmDeletePeek(false);
     if (!peekExchange) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
@@ -427,6 +431,7 @@ export function ExchangesView({
     setError(null);
     setConfirmDeleteMsgId(null);
     setConfirmDeleteThread(false);
+    setPromptDeleteAfterMsgRemoval(false);
     setConfirmBlockMember(false);
     setThreadMenuOpen(false);
     setThreadSearchQuery('');
@@ -683,6 +688,7 @@ export function ExchangesView({
         rawContent: draft,
       });
       setDraft('');
+      setPromptDeleteAfterMsgRemoval(false);
     } catch (err) {
       setError(
         formatFriendlyFirestoreError(
@@ -711,15 +717,25 @@ export function ExchangesView({
     }
   };
 
-  const handleHideConversation = async () => {
-    if (!activeExchange || statusBusy) return;
+  const handleHideConversation = async (targetExchange?: Exchange | null) => {
+    const target = targetExchange ?? activeExchange;
+    if (!target || statusBusy) return;
     setStatusBusy(true);
     setError(null);
     try {
-      await hideExchangeForUser({ exchange: activeExchange, userId: user.uid });
-      setConfirmDeleteThread(false);
-      setThreadMenuOpen(false);
-      setMobilePane('list');
+      await hideExchangeForUser({ exchange: target, userId: user.uid });
+      if (target.exchangeId === activeExchange?.exchangeId) {
+        setConfirmDeleteThread(false);
+        setPromptDeleteAfterMsgRemoval(false);
+        setThreadMenuOpen(false);
+        setMobilePane('list');
+      }
+      if (selectedExchangeId === target.exchangeId) {
+        onSelectExchange(null);
+      }
+      setConfirmDeleteSidebarId((prev) => (prev === target.exchangeId ? null : prev));
+      setConfirmDeletePeek(false);
+      setPeekExchange((prev) => (prev?.exchangeId === target.exchangeId ? null : prev));
     } catch (err) {
       setError(formatFriendlyFirestoreError(err, 'Impossible de supprimer cette conversation.'));
     } finally {
@@ -766,6 +782,7 @@ export function ExchangesView({
         remainingMessages: messages,
       });
       setConfirmDeleteMsgId(null);
+      setPromptDeleteAfterMsgRemoval(true);
     } catch (err) {
       setError(formatFriendlyFirestoreError(err, 'Impossible de supprimer ce message.'));
     } finally {
@@ -783,6 +800,7 @@ export function ExchangesView({
         message: msg,
         userId: user.uid,
       });
+      setPromptDeleteAfterMsgRemoval(true);
     } catch (err) {
       setError(formatFriendlyFirestoreError(err, 'Impossible de masquer ce message.'));
     } finally {
@@ -1171,94 +1189,144 @@ export function ExchangesView({
                     const readState = getExchangeReadState(ex, user.uid);
                     const isLastFromMe = ex.lastSenderId === user.uid;
 
-                    return (
-                      <button
-                        key={ex.exchangeId}
-                        type="button"
-                        onPointerDown={(e) => handleRowPointerDown(e, ex)}
-                        onPointerMove={handleRowPointerMove}
-                        onPointerUp={cancelLongPress}
-                        onPointerCancel={cancelLongPress}
-                        onPointerLeave={cancelLongPress}
-                        onContextMenu={(e) => {
-                          e.preventDefault();
-                          cancelLongPress();
-                          setPeekExchange(ex);
-                        }}
-                        onClick={(e) => {
-                          if (longPressTriggeredRef.current) {
-                            longPressTriggeredRef.current = false;
-                            e.preventDefault();
-                            return;
-                          }
-                          onSelectExchange(ex.exchangeId);
-                          setMobilePane('thread');
-                        }}
-                        className={`lisiere-touch-peek w-[calc(100%-16px)] mx-2 my-0.5 text-left px-3 py-3 rounded-xl flex items-start gap-3 transition-all duration-200 ease-out active:scale-[0.985] ${
-                          isSelected
-                            ? 'bg-white dark:bg-white/[0.08] ring-1 ring-stone-200/85 dark:ring-white/[0.12] shadow-xs'
-                            : 'hover:bg-stone-900/[0.035] dark:hover:bg-white/[0.04]'
-                        }`}
-                      >
-                        <div className="relative shrink-0 mt-0.5">
-                          {renderMemberAvatar(otherId, otherName, 'w-9 h-9 text-sm')}
-                        </div>
+                    const isConfirmingSidebarDel = confirmDeleteSidebarId === ex.exchangeId;
 
-                        <div className="flex-1 min-w-0 space-y-0.5">
-                          <div className="flex items-center justify-between gap-2">
-                            <span
-                              className={`text-sm truncate ${
-                                readState.isUnreadForMe
-                                  ? 'font-semibold text-stone-950 dark:text-white'
-                                  : 'font-medium text-stone-900 dark:text-slate-100'
-                              }`}
-                            >
-                              {otherName}
-                            </span>
+                    return (
+                      <div key={ex.exchangeId} className="group/row relative mx-2 my-0.5">
+                        {isConfirmingSidebarDel ? (
+                          <div className="px-3 py-3 rounded-xl bg-red-50/95 dark:bg-red-950/40 border border-red-200/80 dark:border-red-800/60 flex items-center justify-between gap-2 text-xs">
+                            <div className="min-w-0">
+                              <p className="font-medium text-red-950 dark:text-red-100 truncate">
+                                Supprimer {otherName} ?
+                              </p>
+                              <p className="text-[11px] text-red-800/80 dark:text-red-300/80 truncate">
+                                Retiré de votre fil
+                              </p>
+                            </div>
                             <div className="flex items-center gap-1.5 shrink-0">
-                              {readState.isUnreadForMe && (
-                                <span
-                                  aria-label="Message non lu"
-                                  className="w-2 h-2 rounded-full bg-stone-950 dark:bg-sky-400 shrink-0"
-                                />
-                              )}
-                              <span className="text-[11px] text-stone-400 dark:text-slate-500 whitespace-nowrap tabular-nums">
-                                {ex.status === 'archived'
-                                  ? 'Archivée'
-                                  : formatFrenchDate(ex.updatedAt?.toDate() ?? null)}
-                              </span>
+                              <button
+                                type="button"
+                                disabled={statusBusy}
+                                onClick={() => void handleHideConversation(ex)}
+                                className="min-h-[30px] px-3 py-1 rounded-full bg-red-700 text-white font-medium hover:bg-red-800 disabled:opacity-50 whitespace-nowrap"
+                              >
+                                {statusBusy ? '…' : 'Supprimer'}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setConfirmDeleteSidebarId(null)}
+                                className="min-h-[30px] px-2.5 py-1 rounded-full text-stone-700 dark:text-slate-300 hover:bg-stone-900/[0.06] dark:hover:bg-white/[0.08] whitespace-nowrap"
+                              >
+                                Annuler
+                              </button>
                             </div>
                           </div>
-
-                          <p className="text-[11px] text-stone-500 dark:text-slate-400 truncate">
-                            {isDirect ? 'Discussion directe' : ex.storyTitle}
-                          </p>
-
-                          <div className="flex items-center gap-1 min-w-0">
-                            {isLastFromMe &&
-                              (readState.isLastMineSeen ? (
-                                <CheckCheck
-                                  aria-label="Vu"
-                                  className="w-3.5 h-3.5 text-stone-700 dark:text-sky-400 shrink-0"
-                                />
-                              ) : (
-                                <Check
-                                  aria-label="Envoyé"
-                                  className="w-3 h-3 text-stone-400 dark:text-slate-500 shrink-0"
-                                />
-                              ))}
-                            <p
-                              className={`text-xs truncate ${
-                                readState.isUnreadForMe
-                                  ? 'font-medium text-stone-900 dark:text-slate-100'
-                                  : 'text-stone-600 dark:text-slate-300/80'
+                        ) : (
+                          <>
+                            <button
+                              type="button"
+                              onPointerDown={(e) => handleRowPointerDown(e, ex)}
+                              onPointerMove={handleRowPointerMove}
+                              onPointerUp={cancelLongPress}
+                              onPointerCancel={cancelLongPress}
+                              onPointerLeave={cancelLongPress}
+                              onContextMenu={(e) => {
+                                e.preventDefault();
+                                cancelLongPress();
+                                setPeekExchange(ex);
+                              }}
+                              onClick={(e) => {
+                                if (longPressTriggeredRef.current) {
+                                  longPressTriggeredRef.current = false;
+                                  e.preventDefault();
+                                  return;
+                                }
+                                setConfirmDeleteSidebarId(null);
+                                onSelectExchange(ex.exchangeId);
+                                setMobilePane('thread');
+                              }}
+                              className={`lisiere-touch-peek w-full text-left px-3 py-3 rounded-xl flex items-start gap-3 transition-all duration-200 ease-out active:scale-[0.985] ${
+                                isSelected
+                                  ? 'bg-white dark:bg-white/[0.08] ring-1 ring-stone-200/85 dark:ring-white/[0.12] shadow-xs'
+                                  : 'hover:bg-stone-900/[0.035] dark:hover:bg-white/[0.04]'
                               }`}
                             >
-                              {ex.lastMessagePreview || 'Conversation ouverte'}
-                            </p>
-                          </div>
-                        </div>
-                      </button>
+                              <div className="relative shrink-0 mt-0.5">
+                                {renderMemberAvatar(otherId, otherName, 'w-9 h-9 text-sm')}
+                              </div>
+
+                              <div className="flex-1 min-w-0 space-y-0.5">
+                                <div className="flex items-center justify-between gap-2">
+                                  <span
+                                    className={`text-sm truncate ${
+                                      readState.isUnreadForMe
+                                        ? 'font-semibold text-stone-950 dark:text-white'
+                                        : 'font-medium text-stone-900 dark:text-slate-100'
+                                    }`}
+                                  >
+                                    {otherName}
+                                  </span>
+                                  <div className="flex items-center gap-1.5 shrink-0">
+                                    {readState.isUnreadForMe && (
+                                      <span
+                                        aria-label="Message non lu"
+                                        className="w-2 h-2 rounded-full bg-stone-950 dark:bg-sky-400 shrink-0"
+                                      />
+                                    )}
+                                    <span className="text-[11px] text-stone-400 dark:text-slate-500 whitespace-nowrap tabular-nums">
+                                      {ex.status === 'archived'
+                                        ? 'Archivée'
+                                        : formatFrenchDate(ex.updatedAt?.toDate() ?? null)}
+                                    </span>
+                                  </div>
+                                </div>
+
+                                <p className="text-[11px] text-stone-500 dark:text-slate-400 truncate pr-8">
+                                  {isDirect ? 'Discussion directe' : ex.storyTitle}
+                                </p>
+
+                                <div className="flex items-center gap-1 min-w-0 pr-8">
+                                  {isLastFromMe &&
+                                    (readState.isLastMineSeen ? (
+                                      <CheckCheck
+                                        aria-label="Vu"
+                                        className="w-3.5 h-3.5 text-stone-700 dark:text-sky-400 shrink-0"
+                                      />
+                                    ) : (
+                                      <Check
+                                        aria-label="Envoyé"
+                                        className="w-3 h-3 text-stone-400 dark:text-slate-500 shrink-0"
+                                      />
+                                    ))}
+                                  <p
+                                    className={`text-xs truncate ${
+                                      readState.isUnreadForMe
+                                        ? 'font-medium text-stone-900 dark:text-slate-100'
+                                        : 'text-stone-600 dark:text-slate-300/80'
+                                    }`}
+                                  >
+                                    {ex.lastMessagePreview || 'Conversation ouverte'}
+                                  </p>
+                                </div>
+                              </div>
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                cancelLongPress();
+                                setConfirmDeleteSidebarId(ex.exchangeId);
+                              }}
+                              aria-label={`Supprimer la conversation avec ${otherName}`}
+                              title="Supprimer cette conversation"
+                              className="absolute right-2 bottom-2.5 p-1.5 rounded-full text-stone-400 dark:text-slate-500 hover:text-red-700 dark:hover:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 opacity-85 lg:opacity-0 lg:group-hover/row:opacity-100 focus:opacity-100 transition-all"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </>
+                        )}
+                      </div>
                     );
                   })}
 
@@ -1396,6 +1464,21 @@ export function ExchangesView({
                       >
                         <Search className="w-4 h-4" />
                         <span className="hidden sm:inline">Rechercher</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDeleteThread((prev) => !prev)}
+                        aria-expanded={confirmDeleteThread}
+                        aria-label="Supprimer cette conversation"
+                        title="Supprimer la conversation"
+                        className={`min-h-[38px] min-w-[38px] rounded-full inline-flex items-center justify-center transition-colors shrink-0 ${
+                          confirmDeleteThread
+                            ? 'bg-red-600 text-white'
+                            : 'text-stone-500 dark:text-slate-400 hover:text-red-700 dark:hover:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40'
+                        }`}
+                      >
+                        <Trash2 className="w-4 h-4" />
                       </button>
 
                       <div className="relative" ref={menuContainerRef}>
@@ -1922,6 +2005,38 @@ export function ExchangesView({
                   <div ref={endRef} />
                 </div>
 
+                {/* Contextual Post-Message-Deletion / Empty-Thread Conversation Delete Prompt */}
+                {(promptDeleteAfterMsgRemoval ||
+                  (messagesLoaded && visibleMessages.length === 0 && !normalizedSearch)) && (
+                  <div className="px-4 sm:px-6 py-2.5 border-t border-stone-200/70 dark:border-white/[0.06] bg-[#FAF8F5] dark:bg-[#111521] flex flex-wrap items-center justify-between gap-2.5 text-xs shrink-0">
+                    <span className="text-stone-700 dark:text-slate-300">
+                      {visibleMessages.length === 0
+                        ? 'Plus aucun message visible ici. Supprimer la conversation de votre fil ?'
+                        : 'Message retiré. Voulez-vous aussi supprimer toute la conversation de votre fil ?'}
+                    </span>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <button
+                        type="button"
+                        disabled={statusBusy}
+                        onClick={() => void handleHideConversation(activeExchange)}
+                        className="min-h-[32px] px-3.5 py-1 rounded-full bg-red-700 text-white font-medium hover:bg-red-800 disabled:opacity-50 inline-flex items-center gap-1.5 whitespace-nowrap transition-colors"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        <span>{statusBusy ? 'Suppression…' : 'Supprimer la conversation'}</span>
+                      </button>
+                      {promptDeleteAfterMsgRemoval && visibleMessages.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => setPromptDeleteAfterMsgRemoval(false)}
+                          className="min-h-[32px] px-2.5 py-1 rounded-full text-stone-600 dark:text-slate-400 hover:text-stone-950 dark:hover:text-white whitespace-nowrap transition-colors"
+                        >
+                          Garder
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                )}
+
                 {/* Integrated Minimalist Composer Dock */}
                 {isBlocked ? (
                   <div className="p-4 border-t border-stone-200/70 dark:border-white/[0.06] bg-red-50/70 dark:bg-red-950/30 text-center text-xs text-red-900 dark:text-red-200 shrink-0">
@@ -2101,6 +2216,40 @@ export function ExchangesView({
                 >
                   <span>Voir le profil de {peekOtherName}</span>
                   <UserIcon className="w-4 h-4 text-stone-500 dark:text-slate-400" />
+                </button>
+              )}
+
+              {confirmDeletePeek ? (
+                <div className="px-4 py-3 bg-red-50/90 dark:bg-red-950/35 flex items-center justify-between gap-2 text-xs">
+                  <span className="font-medium text-red-900 dark:text-red-200">
+                    Retirer de votre boîte ?
+                  </span>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      disabled={statusBusy}
+                      onClick={() => void handleHideConversation(peekExchange)}
+                      className="min-h-[30px] px-3 py-1 rounded-full bg-red-700 text-white font-medium hover:bg-red-800 disabled:opacity-50"
+                    >
+                      {statusBusy ? '…' : 'Confirmer'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmDeletePeek(false)}
+                      className="min-h-[30px] px-2.5 py-1 text-stone-700 dark:text-slate-300 hover:text-stone-950 dark:hover:text-white"
+                    >
+                      Annuler
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setConfirmDeletePeek(true)}
+                  className="w-full px-4 py-3 text-left text-red-700 dark:text-red-400 hover:bg-red-50/70 dark:hover:bg-red-950/35 flex items-center justify-between transition-colors"
+                >
+                  <span>Supprimer la conversation</span>
+                  <Trash2 className="w-4 h-4" />
                 </button>
               )}
 

@@ -28,6 +28,7 @@ import {
 } from '../lib/storyFilter';
 import { NOVEL_GENRE_LABELS, NOVEL_GENRES, STORY_THEMES } from '../lib/themes';
 import { StoryThemeId } from '../types/story';
+import { LisiereSelect } from './LisiereSelect';
 
 interface StoryFilterBarProps {
   value: StoryFilterState;
@@ -386,22 +387,18 @@ export function StoryFilterBar({
             </button>
           </div>
 
-          <select
-            aria-label="Toutes les options de tri"
+          <LisiereSelect
+            ariaLabel="Toutes les options de tri"
+            sheetTitle="Trier les récits"
             value={effectiveSortValue}
-            onChange={(e) => onChange({ ...value, sortMode: e.target.value as StorySortMode })}
-            className={`min-h-[36px] sm:min-h-[32px] px-3 py-1 rounded-full border text-xs font-medium transition-colors cursor-pointer focus:outline-none focus:border-stone-400 dark:focus:border-white/25 ${
+            onChange={(val) => onChange({ ...value, sortMode: val as StorySortMode })}
+            options={sortOptions.map((opt) => ({ value: opt.id, label: opt.label }))}
+            className={`min-h-[36px] sm:min-h-[32px] px-3 py-1 rounded-full border text-xs font-medium transition-colors cursor-pointer focus:outline-none ${
               isSecondarySortActive
                 ? 'bg-stone-900 dark:bg-white text-white dark:text-stone-950 border-stone-900 dark:border-white font-semibold'
                 : 'bg-white dark:bg-[#10131C] border-stone-200/80 dark:border-white/[0.08] text-stone-700 dark:text-slate-300 hover:border-stone-400'
             }`}
-          >
-            {sortOptions.map((opt) => (
-              <option key={opt.id} value={opt.id}>
-                {opt.label}
-              </option>
-            ))}
-          </select>
+          />
         </div>
       </div>
 

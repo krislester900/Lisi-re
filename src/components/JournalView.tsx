@@ -89,6 +89,7 @@ import { NovelCoverArt } from './NovelCoverArt';
 import { QuoteCardDraft, QuoteCardModal } from './QuoteCardModal';
 import { RecentReadsSection } from './RecentReadsSection';
 import { StoryAnalyticsChart } from './StoryAnalyticsChart';
+import { LisiereSelect } from './LisiereSelect';
 import { StoryFormatKicker } from './StoryFormatKicker';
 import { TaggedMembersRow } from './TaggedMembersRow';
 
@@ -919,19 +920,21 @@ export function JournalView({
 
                   <div className="flex flex-wrap items-center gap-2 shrink-0">
                     {myStories.length > 1 && (
-                      <select
+                      <LisiereSelect
+                        ariaLabel="Trier mes écrits"
+                        sheetTitle="Trier mes écrits"
                         value={storySort}
-                        onChange={(e) => setStorySort(e.target.value as StorySortMode)}
-                        aria-label="Trier mes écrits"
-                        className="min-h-[34px] px-2.5 py-1 bg-[#FBF9F5] dark:bg-stone-950 border border-stone-200 dark:border-stone-700 rounded-md text-xs text-stone-800 dark:text-stone-100 focus:outline-none focus:border-[#1B365D] dark:focus:border-[#93B4E2]"
-                      >
-                        <option value="recent">Plus récents</option>
-                        <option value="views">Plus lus</option>
-                        <option value="resonances">Plus aimés</option>
-                        <option value="echoes">Plus commentés</option>
-                        <option value="shortest">Plus courts</option>
-                        <option value="longest">Plus longs</option>
-                      </select>
+                        onChange={(val) => setStorySort(val as StorySortMode)}
+                        options={[
+                          { value: 'recent', label: 'Plus récents' },
+                          { value: 'views', label: 'Plus lus' },
+                          { value: 'resonances', label: 'Plus aimés' },
+                          { value: 'echoes', label: 'Plus commentés' },
+                          { value: 'shortest', label: 'Plus courts' },
+                          { value: 'longest', label: 'Plus longs' },
+                        ]}
+                        className="min-h-[34px] px-3 py-1 bg-[#FAF8F5] dark:bg-[#080A0F]/80 border border-stone-200/85 dark:border-white/[0.09] rounded-xl text-xs text-stone-800 dark:text-slate-100 hover:border-stone-400 dark:hover:border-white/25"
+                      />
                     )}
 
                     {myStories.length > 1 && (

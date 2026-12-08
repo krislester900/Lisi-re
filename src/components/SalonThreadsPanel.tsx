@@ -37,6 +37,7 @@ import {
   SalonThreadReply,
   SalonThreadScope,
 } from '../types/story';
+import { LisiereSelect } from './LisiereSelect';
 import { MatureContentBadge } from './MatureContentBadge';
 import type { ReportDraft } from './ReportModal';
 import { RoleBadgesRow } from './RoleBadge';
@@ -442,22 +443,21 @@ export function SalonThreadsPanel({
               <label htmlFor="new-thread-age" className="block text-xs font-medium text-stone-800 dark:text-stone-200 mb-1">
                 Âge minimum conseillé
               </label>
-              <select
+              <LisiereSelect
                 id="new-thread-age"
-                value={threadMinAge}
-                onChange={(e) => {
-                  const val = Number(e.target.value) as AgeRating;
+                sheetTitle="Âge minimum conseillé"
+                value={String(threadMinAge)}
+                onChange={(valStr) => {
+                  const val = Number(valStr) as AgeRating;
                   setThreadMinAge(val);
                   if (val >= 16) setThreadIsMature(true);
                 }}
-                className="w-full min-h-[38px] px-3 py-1.5 bg-[#FBF9F5] dark:bg-stone-900 border border-stone-200 dark:border-stone-700 rounded-md text-xs text-stone-900 dark:text-stone-100 focus:outline-none focus:border-[#1B365D]"
-              >
-                {AGE_RATING_OPTIONS.map((opt) => (
-                  <option key={opt.value} value={opt.value}>
-                    {opt.label}
-                  </option>
-                ))}
-              </select>
+                options={AGE_RATING_OPTIONS.map((opt) => ({
+                  value: String(opt.value),
+                  label: opt.label,
+                }))}
+                className="w-full min-h-[38px] px-3 py-1.5 bg-[#FAF8F5] dark:bg-[#080A0F]/80 border border-stone-200/85 dark:border-white/[0.09] rounded-xl text-xs text-stone-900 dark:text-slate-100 hover:border-stone-400 dark:hover:border-white/25"
+              />
             </div>
 
             <div className="flex flex-col justify-end gap-1.5">
