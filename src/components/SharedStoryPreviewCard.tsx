@@ -44,24 +44,20 @@ export function SharedStoryPreviewCard({
     <button
       type="button"
       onClick={handleOpen}
-      className={`mt-2 w-full text-left rounded-md border p-3 transition-colors block group ${
+      className={`mt-2.5 w-full text-left rounded-xl border p-3 transition-colors block group ${
         isMineBubble
-          ? 'bg-white/12 border-white/25 hover:bg-white/20 text-white'
-          : 'bg-[#FBF9F5] dark:bg-stone-900 border-stone-200 dark:border-stone-700 hover:border-[#1B365D] dark:hover:border-sky-400/60 text-stone-900 dark:text-stone-100'
+          ? 'bg-white/[0.08] border-white/[0.14] hover:bg-white/[0.14] text-inherit'
+          : 'bg-[#FAF8F5] dark:bg-white/[0.04] border-stone-200/80 dark:border-white/[0.08] hover:border-stone-400 dark:hover:border-white/25 text-stone-900 dark:text-slate-100'
       }`}
     >
       {canPreviewDetails && matchedStory ? (
         <div className="space-y-1.5">
-          <div className="flex items-center justify-between gap-2 text-[11px]">
-            <span
-              className={`inline-flex items-center gap-1 font-semibold ${
-                isMineBubble
-                  ? 'text-amber-200'
-                  : matchedStory.storyFormat === 'roman'
-                    ? 'text-[#1B365D] dark:text-sky-300'
-                    : 'text-[#9A3B29] dark:text-sky-300'
-              }`}
-            >
+          <div
+            className={`flex items-center justify-between gap-2 text-[11px] ${
+              isMineBubble ? 'text-white/75 dark:text-slate-300' : 'text-stone-500 dark:text-slate-400'
+            }`}
+          >
+            <span className="inline-flex items-center gap-1.5 font-medium">
               {matchedStory.storyFormat === 'roman' ? (
                 <BookOpen className="w-3 h-3 shrink-0" />
               ) : (
@@ -69,9 +65,7 @@ export function SharedStoryPreviewCard({
               )}
               <span>{matchedStory.storyFormat === 'roman' ? 'Roman' : 'Confession'}</span>
             </span>
-            <span className={isMineBubble ? 'text-white/75' : 'text-stone-500 dark:text-stone-400'}>
-              {matchedStory.readingMinutes} min
-            </span>
+            <span className="tabular-nums">{matchedStory.readingMinutes} min</span>
           </div>
 
           <p className="font-display text-sm sm:text-base font-medium leading-snug line-clamp-2">
@@ -81,14 +75,14 @@ export function SharedStoryPreviewCard({
           <div className="flex items-center justify-between gap-2 pt-1 text-[11px]">
             <span
               className={`truncate ${
-                isMineBubble ? 'text-white/80' : 'text-stone-600 dark:text-stone-400'
+                isMineBubble ? 'text-white/70 dark:text-slate-400' : 'text-stone-500 dark:text-slate-400'
               }`}
             >
               {matchedStory.isAnonymous ? 'Auteur anonyme' : `Par ${matchedStory.authorName}`}
             </span>
             <span
               className={`inline-flex items-center gap-1 font-medium shrink-0 group-hover:underline ${
-                isMineBubble ? 'text-white' : 'text-[#1B365D] dark:text-sky-300'
+                isMineBubble ? 'text-white dark:text-slate-100' : 'text-stone-900 dark:text-white'
               }`}
             >
               <span>Lire</span>
@@ -101,7 +95,7 @@ export function SharedStoryPreviewCard({
           <div className="min-w-0">
             <p
               className={`text-[11px] uppercase tracking-wider font-medium ${
-                isMineBubble ? 'text-white/75' : 'text-stone-500 dark:text-stone-400'
+                isMineBubble ? 'text-white/70 dark:text-slate-400' : 'text-stone-500 dark:text-slate-400'
               }`}
             >
               Récit Lisière partagé
@@ -110,7 +104,7 @@ export function SharedStoryPreviewCard({
               Ouvrir l’histoire dans l’application
             </p>
           </div>
-          <ArrowRight className="w-4 h-4 shrink-0 opacity-85" />
+          <ArrowRight className="w-4 h-4 shrink-0 opacity-80" />
         </div>
       )}
     </button>

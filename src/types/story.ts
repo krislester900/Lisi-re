@@ -356,6 +356,8 @@ export interface Exchange {
   status: ExchangeStatus;
   lastMessagePreview: string;
   lastSenderId: string;
+  initiatorReadAt?: Timestamp | null;
+  recipientReadAt?: Timestamp | null;
   createdAt: Timestamp | null;
   updatedAt: Timestamp | null;
 }

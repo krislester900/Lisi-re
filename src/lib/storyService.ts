@@ -2020,6 +2020,7 @@ export async function createExchangeWithFirstMessage(params: {
       status: 'active',
       lastMessagePreview,
       lastSenderId: params.initiatorId,
+      initiatorReadAt: serverTimestamp(),
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
@@ -2101,6 +2102,7 @@ export async function createDirectExchangeWithFirstMessage(params: {
       status: 'active',
       lastMessagePreview,
       lastSenderId: params.initiatorId,
+      initiatorReadAt: serverTimestamp(),
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
@@ -2163,6 +2165,9 @@ export async function sendExchangeMessage(params: {
       lastMessagePreview,
       lastSenderId: params.senderId,
       hiddenFor: [],
+      ...(params.senderId === params.exchange.initiatorId
+        ? { initiatorReadAt: serverTimestamp() }
+        : { recipientReadAt: serverTimestamp() }),
       updatedAt: serverTimestamp(),
     });
     await batch.commit();
@@ -2172,6 +2177,30 @@ export async function sendExchangeMessage(params: {
       OperationType.WRITE,
       `exchanges/${params.exchange.exchangeId}/messages/${messageId}`
     );
+  }
+}
+
+export async function markExchangeAsRead(params: {
+  exchange: Exchange;
+  userId: string;
+}): Promise<void> {
+  assertValidId(params.exchange.exchangeId, 'exchangeId');
+  assertValidId(params.userId, 'userId');
+
+  const isInitiator = params.exchange.initiatorId === params.userId;
+  const isRecipient = params.exchange.recipientId === params.userId;
+  if (!isInitiator && !isRecipient) return;
+
+  const path = `exchanges/${params.exchange.exchangeId}`;
+  try {
+    await updateDoc(
+      doc(db, 'exchanges', params.exchange.exchangeId),
+      isInitiator
+        ? { initiatorReadAt: serverTimestamp() }
+        : { recipientReadAt: serverTimestamp() }
+    );
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
   }
 }
 

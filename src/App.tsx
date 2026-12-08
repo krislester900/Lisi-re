@@ -52,6 +52,7 @@ import {
 import { ModerationCenterView } from './components/ModerationCenterView';
 import { NovelCoverArt } from './components/NovelCoverArt';
 import { PeleMeleStoriesView } from './components/PeleMeleStoriesView';
+import { PhonePermissionsPrompt } from './components/PhonePermissionsPrompt';
 import { PrivacyPolicyView } from './components/PrivacyPolicyView';
 import { ProfileSettingsTab } from './components/ProfileSettingsPanel';
 import { ReportDraft, ReportModal } from './components/ReportModal';
@@ -90,9 +91,11 @@ import { isModerationAdminEmail, WARNING_SEVERITY_LABELS } from './lib/moderatio
 import {
   dispatchBrowserNotification,
   getBrowserNotificationPermission,
+  isCapacitorNativePlatform,
   readLastNotifiedAnnouncementMs,
   readLastNotifiedWelcomeMs,
   readNotificationPreferences,
+  registerNativeNotificationTapHandler,
   writeLastNotifiedAnnouncementMs,
   writeLastNotifiedWelcomeMs,
 } from './lib/notificationsService';
@@ -675,7 +678,9 @@ function SalonApp({ introActive }: { introActive: boolean }) {
     const hiddenSet = new Set(userRelationships.map((r) => r.targetUserId));
     const prefs = readNotificationPreferences(user.uid);
     const canNotify =
-      getBrowserNotificationPermission() === 'granted' &&
+      (isCapacitorNativePlatform()
+        ? getBrowserNotificationPermission() !== 'denied'
+        : getBrowserNotificationPermission() === 'granted') &&
       prefs.enabled &&
       prefs.messages;
 
@@ -723,7 +728,9 @@ function SalonApp({ introActive }: { introActive: boolean }) {
 
     const prefs = readNotificationPreferences(user?.uid);
     const canNotify =
-      getBrowserNotificationPermission() === 'granted' &&
+      (isCapacitorNativePlatform()
+        ? getBrowserNotificationPermission() !== 'denied'
+        : getBrowserNotificationPermission() === 'granted') &&
       prefs.enabled &&
       prefs.announcements;
 
@@ -796,7 +803,9 @@ function SalonApp({ introActive }: { introActive: boolean }) {
 
     const prefs = readNotificationPreferences(user?.uid);
     const canNotify =
-      getBrowserNotificationPermission() === 'granted' &&
+      (isCapacitorNativePlatform()
+        ? getBrowserNotificationPermission() !== 'denied'
+        : getBrowserNotificationPermission() === 'granted') &&
       prefs.enabled &&
       prefs.announcements;
 
@@ -1303,17 +1312,19 @@ function SalonApp({ introActive }: { introActive: boolean }) {
   }, []);
 
   useEffect(() => {
-    if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
-    const onSwMessage = (event: MessageEvent) => {
-      const data = event.data as { type?: string; url?: string } | undefined;
-      if (!data || data.type !== 'LISIERE_NOTIFICATION_CLICK' || !data.url) return;
+    const handleNotificationTargetUrl = (rawUrl: string) => {
       try {
-        const parsed = new URL(data.url, window.location.origin);
+        const parsed = new URL(rawUrl, window.location.origin);
         const exchangeParam = parsed.searchParams.get('exchange');
         const viewParam = parsed.searchParams.get('view');
         if (parsed.pathname === '/passerelles' || exchangeParam) {
           if (exchangeParam) setSelectedExchangeId(exchangeParam);
           navigateTo('passerelles');
+        } else if (parsed.pathname.startsWith('/membres/')) {
+          const memberId = decodeURIComponent(
+            parsed.pathname.replace('/membres/', '').split('/')[0] || ''
+          );
+          if (memberId) navigateTo('membres', null, memberId);
         } else if (viewParam === 'nouveautes') {
           void handleOpenSettingsTab('announcements');
         }
@@ -1321,8 +1332,25 @@ function SalonApp({ introActive }: { introActive: boolean }) {
         // Ignore malformed notification URL
       }
     };
+
+    const unregisterNativeTap = registerNativeNotificationTapHandler(
+      handleNotificationTargetUrl
+    );
+
+    if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) {
+      return unregisterNativeTap;
+    }
+
+    const onSwMessage = (event: MessageEvent) => {
+      const data = event.data as { type?: string; url?: string } | undefined;
+      if (!data || data.type !== 'LISIERE_NOTIFICATION_CLICK' || !data.url) return;
+      handleNotificationTargetUrl(data.url);
+    };
     navigator.serviceWorker.addEventListener('message', onSwMessage);
-    return () => navigator.serviceWorker.removeEventListener('message', onSwMessage);
+    return () => {
+      unregisterNativeTap();
+      navigator.serviceWorker.removeEventListener('message', onSwMessage);
+    };
   });
 
   useEffect(() => {
@@ -3233,6 +3261,17 @@ function SalonApp({ introActive }: { introActive: boolean }) {
         }}
       />
 
+      <PhonePermissionsPrompt
+        introActive={introActive}
+        hasBlockingModal={
+          needsAgeOnboarding ||
+          composerOpen ||
+          customSalonModalOpen ||
+          showMobileAppModal ||
+          Boolean(readingStory || repostingStory || sharingStory || reportDraft)
+        }
+        onOpenMobileGuide={() => setShowMobileAppModal(true)}
+      />
       <AppUpdateToast />
       <OfflineIndicator />
       {appThemeAudio.renderPlayer()}

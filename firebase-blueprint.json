@@ -857,6 +857,16 @@
           "maxLength": 128,
           "pattern": "^[a-zA-Z0-9_\\-]+$"
         },
+        "initiatorReadAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the last time the initiator read this exchange."
+        },
+        "recipientReadAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the last time the recipient read this exchange."
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time"

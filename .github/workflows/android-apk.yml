@@ -90,6 +90,26 @@ jobs:
           ./node_modules/.bin/cap add android
           ./node_modules/.bin/cap sync android
           rm -rf android/app/src/main/assets/public/promo
+          node -e '
+            const fs = require("fs");
+            const manifestPath = "android/app/src/main/AndroidManifest.xml";
+            if (fs.existsSync(manifestPath)) {
+              let xml = fs.readFileSync(manifestPath, "utf8");
+              const needed = [
+                "android.permission.POST_NOTIFICATIONS",
+                "android.permission.WAKE_LOCK"
+              ];
+              const additions = needed
+                .filter((perm) => !xml.includes(perm))
+                .map((perm) => `    <uses-permission android:name="${perm}" />`)
+                .join("\n");
+              if (additions) {
+                xml = xml.replace("<application", `${additions}\n\n    <application`);
+                fs.writeFileSync(manifestPath, xml, "utf8");
+                console.log("Permissions Android ajoutées:", needed.join(", "));
+              }
+            }
+          '
 
       - name: Configurer Firebase Android (Google Sign-In & strings.xml / google-services.json)
         if: ${{ (github.event_name != 'workflow_dispatch' && vars.BUILD_ANDROID_PACKAGES != 'false') || inputs.build_android_packages == true }}

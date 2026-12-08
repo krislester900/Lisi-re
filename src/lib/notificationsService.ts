@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
+import { Capacitor } from '@capacitor/core';
+import { LocalNotifications } from '@capacitor/local-notifications';
 
 export type BrowserNotificationPermission = NotificationPermission | 'unsupported';
 
@@ -12,6 +14,8 @@ const PREFS_KEY_PREFIX = 'lisiere_notification_prefs_';
 const LAST_NOTIFIED_ANN_PREFIX = 'lisiere_last_notified_ann_ms_';
 const LAST_NOTIFIED_WELCOME_PREFIX = 'lisiere_last_notified_welcome_ms_';
 const PASSERELLES_PROMPT_DISMISSED_KEY = 'lisiere_notif_passerelles_dismissed';
+const PHONE_PROMPT_DISMISSED_KEY = 'lisiere_phone_notif_prompt_dismissed';
+const NATIVE_AUTO_ASKED_KEY = 'lisiere_native_notif_auto_asked_v1';
 const PREFS_EVENT = 'lisiere-notification-prefs-changed';
 
 const DEFAULT_PREFS: NotificationPreferences = {
@@ -20,8 +24,85 @@ const DEFAULT_PREFS: NotificationPreferences = {
   announcements: true,
 };
 
+let nativeListenerRegistered = false;
+let nativeNavigateHandler: ((url: string) => void) | null = null;
+let lastKnownNativePermission: BrowserNotificationPermission = 'default';
+
+export function isCapacitorNativePlatform(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    return Boolean(Capacitor?.isNativePlatform?.());
+  } catch {
+    return false;
+  }
+}
+
+export function registerNativeNotificationTapHandler(
+  handler: (url: string) => void
+): () => void {
+  nativeNavigateHandler = handler;
+
+  if (!isCapacitorNativePlatform() || nativeListenerRegistered) {
+    return () => {
+      if (nativeNavigateHandler === handler) {
+        nativeNavigateHandler = null;
+      }
+    };
+  }
+
+  nativeListenerRegistered = true;
+  void LocalNotifications.addListener('localNotificationActionPerformed', (action) => {
+    const extraUrl = action.notification?.extra?.url;
+    if (typeof extraUrl === 'string' && extraUrl && nativeNavigateHandler) {
+      nativeNavigateHandler(extraUrl);
+    }
+  }).catch(() => {
+    nativeListenerRegistered = false;
+  });
+
+  return () => {
+    if (nativeNavigateHandler === handler) {
+      nativeNavigateHandler = null;
+    }
+  };
+}
+
+function mapNativeDisplayToPermission(
+  display?: string
+): BrowserNotificationPermission {
+  if (display === 'granted') return 'granted';
+  if (display === 'denied') return 'denied';
+  return 'default';
+}
+
+function hashTagToNotificationId(tag?: string): number {
+  const source = tag || `lisiere-${Date.now()}`;
+  let hash = 0;
+  for (let i = 0; i < source.length; i += 1) {
+    hash = (hash * 31 + source.charCodeAt(i)) | 0;
+  }
+  return Math.max(1, Math.abs(hash) % 2147483640);
+}
+
+export async function checkLisiereNotificationPermission(): Promise<BrowserNotificationPermission> {
+  if (isCapacitorNativePlatform()) {
+    try {
+      const status = await LocalNotifications.checkPermissions();
+      lastKnownNativePermission = mapNativeDisplayToPermission(status.display);
+      return lastKnownNativePermission;
+    } catch {
+      return lastKnownNativePermission;
+    }
+  }
+  return getBrowserNotificationPermission();
+}
+
 export function getBrowserNotificationPermission(): BrowserNotificationPermission {
-  if (typeof window === 'undefined' || !('Notification' in window)) {
+  if (typeof window === 'undefined') return 'unsupported';
+  if (isCapacitorNativePlatform()) {
+    return lastKnownNativePermission;
+  }
+  if (!('Notification' in window)) {
     return 'unsupported';
   }
   return window.Notification.permission;
@@ -131,6 +212,42 @@ export function dismissPasserellesNotifPrompt(): void {
   }
 }
 
+export function readPhoneNotifPromptDismissed(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    return window.localStorage.getItem(PHONE_PROMPT_DISMISSED_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+export function dismissPhoneNotifPrompt(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(PHONE_PROMPT_DISMISSED_KEY, '1');
+  } catch {
+    // Ignore storage restrictions
+  }
+}
+
+export function readNativeAutoPromptAttempted(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    return window.localStorage.getItem(NATIVE_AUTO_ASKED_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+export function markNativeAutoPromptAttempted(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(NATIVE_AUTO_ASKED_KEY, '1');
+  } catch {
+    // Ignore storage restrictions
+  }
+}
+
 export interface LisiereNotificationPayload {
   title: string;
   body: string;
@@ -142,14 +259,34 @@ export interface LisiereNotificationPayload {
 export async function dispatchBrowserNotification(
   payload: LisiereNotificationPayload
 ): Promise<boolean> {
-  if (typeof window === 'undefined' || !('Notification' in window)) {
-    return false;
-  }
-  if (window.Notification.permission !== 'granted') {
-    return false;
-  }
+  if (typeof window === 'undefined') return false;
 
   const targetUrl = payload.url || '/';
+
+  if (isCapacitorNativePlatform()) {
+    try {
+      const status = await LocalNotifications.checkPermissions();
+      if (status.display !== 'granted') return false;
+      await LocalNotifications.schedule({
+        notifications: [
+          {
+            id: hashTagToNotificationId(payload.tag),
+            title: payload.title,
+            body: payload.body,
+            schedule: { at: new Date(Date.now() + 120) },
+            extra: { url: targetUrl },
+          },
+        ],
+      });
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  if (!('Notification' in window) || window.Notification.permission !== 'granted') {
+    return false;
+  }
 
   try {
     if ('serviceWorker' in navigator) {
@@ -193,7 +330,36 @@ export async function dispatchBrowserNotification(
 export async function requestLisiereNotifications(
   userId?: string | null
 ): Promise<BrowserNotificationPermission> {
-  if (typeof window === 'undefined' || !('Notification' in window)) {
+  if (typeof window === 'undefined') return 'unsupported';
+
+  if (isCapacitorNativePlatform()) {
+    try {
+      markNativeAutoPromptAttempted();
+      const status = await LocalNotifications.requestPermissions();
+      const mapped = mapNativeDisplayToPermission(status.display);
+      lastKnownNativePermission = mapped;
+      const current = readNotificationPreferences(userId);
+      if (mapped === 'granted') {
+        writeNotificationPreferences(userId, {
+          ...current,
+          enabled: true,
+        });
+        void dispatchBrowserNotification({
+          title: 'Notifications activées sur Lisière',
+          body: 'Vous recevrez les alertes pour vos messages privés, annonces et arrivées de membres.',
+          tag: 'lisiere-notif-enabled',
+          url: '/',
+        });
+      } else {
+        window.dispatchEvent(new CustomEvent(PREFS_EVENT));
+      }
+      return mapped;
+    } catch {
+      return checkLisiereNotificationPermission();
+    }
+  }
+
+  if (!('Notification' in window)) {
     return 'unsupported';
   }
 
@@ -221,6 +387,7 @@ export async function requestLisiereNotifications(
 }
 
 export function useLisiereNotifications(userId?: string | null) {
+  const isNative = isCapacitorNativePlatform();
   const [permission, setPermission] = useState<BrowserNotificationPermission>(() =>
     getBrowserNotificationPermission()
   );
@@ -230,9 +397,15 @@ export function useLisiereNotifications(userId?: string | null) {
   const [requesting, setRequesting] = useState(false);
 
   const syncFromEnvironment = useCallback(() => {
-    setPermission(getBrowserNotificationPermission());
     setPrefs(readNotificationPreferences(userId));
-  }, [userId]);
+    if (isNative) {
+      void checkLisiereNotificationPermission().then((next) => {
+        setPermission(next);
+      });
+    } else {
+      setPermission(getBrowserNotificationPermission());
+    }
+  }, [userId, isNative]);
 
   useEffect(() => {
     syncFromEnvironment();
@@ -278,7 +451,8 @@ export function useLisiereNotifications(userId?: string | null) {
   const isActive = permission === 'granted' && prefs.enabled;
 
   return {
-    supported: permission !== 'unsupported',
+    supported: isNative || permission !== 'unsupported',
+    isNative,
     permission,
     prefs,
     isActive,
