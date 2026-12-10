@@ -522,7 +522,7 @@ export function AppSidebar({
                       : 'text-stone-500 dark:text-slate-400 hover:text-stone-900 dark:hover:text-white'
                   }`}
                 >
-                  Confidentialité &amp; sécurité
+                  À propos &amp; confidentialité
                 </button>
               </div>
             ))}

@@ -1,5 +1,6 @@
 import React from 'react';
 import { ArrowLeft, Lock, ShieldCheck } from 'lucide-react';
+import { KrisNdriCorpMark } from './KrisNdriCorpMark';
 
 interface PrivacyPolicyViewProps {
   onBackToSalons: () => void;
@@ -23,15 +24,15 @@ export function PrivacyPolicyView({ onBackToSalons }: PrivacyPolicyViewProps) {
             <ShieldCheck className="w-3.5 h-3.5 text-[#1B365D] dark:text-sky-400" />
             <span>Protection des données et respect de votre intimité</span>
           </p>
-          <h1
-            className="font-display text-3xl sm:text-5xl font-medium text-stone-900 dark:text-stone-100 leading-tight"
-            style={{ textWrap: 'balance' }}
-          >
-            Politique de confidentialité
-          </h1>
-          <p className="text-sm text-stone-500 dark:text-stone-400">
-            Lisière · Plateforme littéraire et d’échanges créée par Kris Ivan N’dri
-          </p>
+            <h1
+              className="font-display text-3xl sm:text-5xl font-medium text-stone-900 dark:text-stone-100 leading-tight"
+              style={{ textWrap: 'balance' }}
+            >
+              À propos &amp; confidentialité
+            </h1>
+            <p className="text-sm text-stone-500 dark:text-stone-400">
+              Lisière · Plateforme littéraire et d’échanges créée par Kris Ivan N’dri
+            </p>
         </div>
       </div>
 
@@ -104,8 +105,11 @@ export function PrivacyPolicyView({ onBackToSalons }: PrivacyPolicyViewProps) {
           </ul>
         </section>
 
-        <section className="pt-4 border-t border-stone-200 dark:border-stone-800 text-xs sm:text-sm text-stone-500 dark:text-stone-400">
-          Dernière mise à jour : Lisière — Maison d’édition participative créée par Kris Ivan N’dri.
+        <section className="pt-4 border-t border-stone-200 dark:border-stone-800 space-y-5">
+          <KrisNdriCorpMark variant="about" />
+          <p className="text-xs sm:text-sm text-stone-500 dark:text-stone-400">
+            Dernière mise à jour : Lisière — Maison d’édition participative créée par Kris Ivan N’dri.
+          </p>
         </section>
       </article>
     </div>

@@ -39,6 +39,7 @@ import { ErrorBoundary } from './components/ErrorBoundary';
 import { ExchangesView } from './components/ExchangesView';
 import { HeroFloatingShowcase, HeroShowcaseActionId } from './components/HeroFloatingShowcase';
 import { JournalSubTab, JournalView } from './components/JournalView';
+import { KrisNdriCorpMark } from './components/KrisNdriCorpMark';
 import { LaunchIntro } from './components/LaunchIntro';
 import { LisiereLogo } from './components/LisiereLogo';
 import { MatureContentBadge } from './components/MatureContentBadge';
@@ -2968,30 +2969,36 @@ function SalonApp({ introActive }: { introActive: boolean }) {
       </main>
 
       <footer className="border-t border-stone-200/60 dark:border-white/[0.06] bg-transparent mt-12">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 pt-6 pb-[calc(5.25rem+env(safe-area-inset-bottom))] lg:pb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-stone-400 dark:text-slate-500">
-          <p className="truncate">
-            Lisière · Créé par{' '}
-            <span className="text-stone-600 dark:text-slate-300 font-medium">Kris Ivan N’dri</span>
-          </p>
-          <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
-            <button
-              type="button"
-              onClick={() => enterSalon('faq')}
-              className="hover:text-stone-900 dark:hover:text-white transition-colors"
-            >
-              FAQ &amp; entraide
-            </button>
-            <button
-              type="button"
-              onClick={() => navigateTo('confidentialite')}
-              className="hover:text-stone-900 dark:hover:text-white transition-colors"
-            >
-              Confidentialité
-            </button>
-            <PWAInstallButton
-              variant="footer"
-              onOpenMobileGuide={() => setShowMobileAppModal(true)}
-            />
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 pt-6 pb-[calc(5.25rem+env(safe-area-inset-bottom))] lg:pb-7 space-y-4 text-xs text-stone-400 dark:text-slate-500">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <p className="truncate">
+              Lisière · Créé par{' '}
+              <span className="text-stone-600 dark:text-slate-300 font-medium">Kris Ivan N’dri</span>
+            </p>
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+              <button
+                type="button"
+                onClick={() => enterSalon('faq')}
+                className="hover:text-stone-900 dark:hover:text-white transition-colors"
+              >
+                FAQ &amp; entraide
+              </button>
+              <button
+                type="button"
+                onClick={() => navigateTo('confidentialite')}
+                className="hover:text-stone-900 dark:hover:text-white transition-colors"
+              >
+                À propos &amp; confidentialité
+              </button>
+              <PWAInstallButton
+                variant="footer"
+                onOpenMobileGuide={() => setShowMobileAppModal(true)}
+              />
+            </div>
+          </div>
+
+          <div className="pt-3 border-t border-stone-200/50 dark:border-white/[0.05] flex items-center justify-between gap-3">
+            <KrisNdriCorpMark variant="footer" />
           </div>
         </div>
       </footer>

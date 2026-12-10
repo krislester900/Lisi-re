@@ -6,6 +6,7 @@ import {
   Camera,
   Check,
   Globe,
+  Info,
   Lock,
   MessageCircle,
   MessageSquareOff,
@@ -46,11 +47,17 @@ import {
 import { AccountSwitcherSection } from './AccountSwitcherSection';
 import { AnnouncementsSettingsSection } from './AnnouncementsSettingsSection';
 import { FeedbackReportsSettingsSection } from './FeedbackReportsSettingsSection';
+import { KrisNdriCorpMark } from './KrisNdriCorpMark';
 import { MusicCatalogPicker } from './MusicCatalogPicker';
 import { NotificationPermissionCard } from './NotificationPermissionCard';
 import { EngagementBadgeChip, ProfileBadgeChip } from './RoleBadge';
 
-export type ProfileSettingsTab = 'profile' | 'achievements' | 'announcements' | 'feedback';
+export type ProfileSettingsTab =
+  | 'profile'
+  | 'achievements'
+  | 'announcements'
+  | 'feedback'
+  | 'about';
 
 interface ProfileSettingsPanelProps {
   reposts: StoryRepost[];
@@ -386,6 +393,20 @@ export function ProfileSettingsPanel({
               </span>
             )}
           </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={settingsTab === 'about'}
+            onClick={() => handleSelectSettingsTab('about')}
+            className={`min-h-[36px] px-3 py-1.5 text-xs font-medium rounded-md transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
+              settingsTab === 'about'
+                ? 'bg-white dark:bg-stone-800 text-stone-900 dark:text-stone-100 shadow-xs'
+                : 'text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-100'
+            }`}
+          >
+            <Info className="w-3.5 h-3.5" />
+            <span>À propos</span>
+          </button>
         </div>
       </div>
 
@@ -408,6 +429,26 @@ export function ProfileSettingsPanel({
           reports={appFeedbackReports}
           defaultArea={defaultFeedbackArea}
         />
+      ) : settingsTab === 'about' ? (
+        <div className="space-y-5">
+          <div className="space-y-1.5">
+            <p className="text-[11px] uppercase tracking-[0.16em] text-stone-400 dark:text-slate-500">
+              Maison d’édition participative
+            </p>
+            <h3 className="font-display text-2xl font-medium text-stone-900 dark:text-stone-100">
+              À propos de Lisière
+            </h3>
+            <p className="text-sm text-stone-600 dark:text-stone-300 leading-relaxed max-w-2xl">
+              Lisière est un espace calme d’écriture, de lecture et d’échanges littéraires créé par{' '}
+              <span className="font-medium text-stone-900 dark:text-stone-100">
+                Kris Ivan N’dri
+              </span>
+              , pensé pour relier les voix à travers des salons thématiques, des confessions libres et des passerelles privées.
+            </p>
+          </div>
+
+          <KrisNdriCorpMark variant="about" />
+        </div>
       ) : settingsTab === 'achievements' ? (
         <div className="space-y-6">
           {/* Automatic Engagement Badges (earned & locked with progress) */}
@@ -963,6 +1004,8 @@ export function ProfileSettingsPanel({
         >
           {savingProfile ? 'Enregistrement…' : 'Enregistrer mon profil'}
         </button>
+
+        <KrisNdriCorpMark variant="settings" />
       </form>
       )}
     </section>

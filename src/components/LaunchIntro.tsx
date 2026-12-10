@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { KrisNdriCorpMark } from './KrisNdriCorpMark';
 
 interface LaunchIntroProps {
   onComplete: () => void;
@@ -410,9 +411,7 @@ export function LaunchIntro({ onComplete }: LaunchIntroProps) {
         </svg>
       </div>
 
-      <p className="mt-6 text-xs text-stone-500 dark:text-stone-400 tracking-wide">
-        Créé par Kris Ivan N’dri
-      </p>
+      <KrisNdriCorpMark variant="intro" />
 
       <button
         type="button"
