@@ -126,7 +126,16 @@ function codePointLength(value: string): number {
 }
 
 function clampString(value: string, max: number): string {
-  return Array.from(value.trim()).slice(0, max).join('');
+  const trimmed = value.trim();
+  if (trimmed.length <= max) return trimmed;
+  let utf16Count = 0;
+  let out = '';
+  for (const ch of trimmed) {
+    if (utf16Count + ch.length > max) break;
+    out += ch;
+    utf16Count += ch.length;
+  }
+  return out;
 }
 
 function generateSafeId(prefix: string): string {
@@ -880,12 +889,27 @@ function sanitizeAgeRating(raw?: AgeRating): AgeRating {
   return 0;
 }
 
+function normalizePersistedImageUrl(rawUrl: string): string {
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return '';
+  if (/^https?:\/\//i.test(trimmed)) {
+    return trimmed.replace(/^(https?):\/\//i, (_, scheme: string) => `${scheme.toLowerCase()}://`);
+  }
+  const dataMatch = trimmed.match(
+    /^data:image\/(jpeg|jpg|png|webp|gif);base64,([A-Za-z0-9+/=]+)$/i
+  );
+  if (dataMatch) {
+    return `data:image/${dataMatch[1].toLowerCase()};base64,${dataMatch[2]}`;
+  }
+  return trimmed;
+}
+
 function isAllowedPersistedImageUrl(url: string): boolean {
   if (!url) return true;
-  if (url.length >= 8 && /^https?:\/\/[^\s<>"'`]+$/i.test(url)) return true;
+  if (url.length >= 8 && /^https?:\/\/[^\s<>"'`]+$/.test(url)) return true;
   if (
     url.length >= 22 &&
-    /^data:image\/(jpeg|jpg|png|webp|gif);base64,[A-Za-z0-9+/=]+$/i.test(url)
+    /^data:image\/(jpeg|jpg|png|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(url)
   ) {
     return true;
   }
@@ -895,6 +919,9 @@ function isAllowedPersistedImageUrl(url: string): boolean {
 function normalizePersistedMusicUrl(rawUrl: string): string {
   const trimmed = rawUrl.trim();
   if (!trimmed) return '';
+  if (/^https?:\/\//i.test(trimmed)) {
+    return trimmed.replace(/^(https?):\/\//i, (_, scheme: string) => `${scheme.toLowerCase()}://`);
+  }
   if (
     /^(www\.|open\.spotify\.com|youtu\.be|youtube\.com|music\.youtube\.com|soundcloud\.com|deezer\.com)/i.test(
       trimmed
@@ -902,15 +929,25 @@ function normalizePersistedMusicUrl(rawUrl: string): string {
   ) {
     return `https://${trimmed}`;
   }
+  if (/^spotify:(track|album|playlist|episode):[a-zA-Z0-9]+$/i.test(trimmed)) {
+    return trimmed.replace(
+      /^spotify:(track|album|playlist|episode):/i,
+      (_, kind: string) => `spotify:${kind.toLowerCase()}:`
+    );
+  }
   return trimmed;
 }
 
 function isAllowedPersistedMusicUrl(url: string): boolean {
   if (!url) return true;
-  if (url.length >= 8 && /^https?:\/\/[^\s<>"'`]+$/i.test(url)) return true;
-  if (/^\/api\/music\/(audius|deezer)\/stream\/[a-zA-Z0-9_%-]+$/.test(url)) return true;
-  if (/^\/api\/music\/uploaded\/[a-zA-Z0-9_%-]+$/.test(url)) return true;
-  if (/^spotify:(track|album|playlist|episode):[a-zA-Z0-9]+$/.test(url)) return true;
+  if (url.length >= 8 && /^https?:\/\/[^\s<>"'`]+$/.test(url)) return true;
+  if (url.length >= 20 && /^\/api\/music\/(audius|deezer)\/stream\/[a-zA-Z0-9_%-]+$/.test(url)) {
+    return true;
+  }
+  if (url.length >= 20 && /^\/api\/music\/uploaded\/[a-zA-Z0-9_%-]+$/.test(url)) return true;
+  if (url.length >= 15 && /^spotify:(track|album|playlist|episode):[a-zA-Z0-9]+$/.test(url)) {
+    return true;
+  }
   return false;
 }
 
@@ -957,9 +994,13 @@ function buildValidatedStoryFields(
     throw new Error(titleHygiene.reason);
   }
 
-  const content = clampString(input.content, FIELD_LIMITS.content.max);
-  const storyFormat: StoryFormat = input.storyFormat ?? 'confession';
+  if (!STORY_THEMES.some((item) => item.id === input.theme)) {
+    throw new Error('Le salon thématique sélectionné est invalide.');
+  }
 
+  const storyFormat: StoryFormat = input.storyFormat === 'roman' ? 'roman' : 'confession';
+
+  const content = clampString(input.content, FIELD_LIMITS.content.max);
   if (storyFormat === 'roman') {
     const lengthEval = evaluateNovelChapterLength(content);
     if (!lengthEval.ok) {
@@ -989,23 +1030,41 @@ function buildValidatedStoryFields(
   }
 
   let excerpt = clampString(input.excerpt, FIELD_LIMITS.excerpt.max);
-  if (codePointLength(excerpt) < FIELD_LIMITS.excerpt.min) {
+  if (codePointLength(excerpt) < FIELD_LIMITS.excerpt.min || excerpt.length < FIELD_LIMITS.excerpt.min) {
     excerpt = clampString(content.replace(/\s+/g, ' '), 180);
-    if (codePointLength(excerpt) < FIELD_LIMITS.excerpt.min) {
+    if (codePointLength(excerpt) < FIELD_LIMITS.excerpt.min || excerpt.length < FIELD_LIMITS.excerpt.min) {
       excerpt = clampString(`${excerpt}...`, FIELD_LIMITS.excerpt.max);
     }
   }
 
+  const allowedCadences: readonly ReleaseCadence[] = ['unique', 'hebdomadaire', 'bihebdomadaire', 'libre'];
+  const requestedCadence = input.releaseCadence ?? 'hebdomadaire';
   const releaseCadence: ReleaseCadence =
-    storyFormat === 'confession' ? 'unique' : (input.releaseCadence ?? 'hebdomadaire');
-  const seriesStatus: SeriesStatus =
-    storyFormat === 'confession' ? 'complet' : (input.seriesStatus ?? 'en-cours');
+    storyFormat === 'confession'
+      ? 'unique'
+      : allowedCadences.includes(requestedCadence)
+        ? requestedCadence
+        : 'hebdomadaire';
 
-  const promptQuestion = clampString(input.promptQuestion, FIELD_LIMITS.promptQuestion.max);
+  const allowedStatuses: readonly SeriesStatus[] = ['complet', 'en-cours', 'termine'];
+  const requestedStatus = input.seriesStatus ?? 'en-cours';
+  const seriesStatus: SeriesStatus =
+    storyFormat === 'confession'
+      ? 'complet'
+      : allowedStatuses.includes(requestedStatus)
+        ? requestedStatus
+        : 'en-cours';
+
+  const promptQuestion = clampString(input.promptQuestion ?? '', FIELD_LIMITS.promptQuestion.max);
   const readingMinutes = estimateReadingMinutes(content);
+  const baseVisibility: StoryVisibility = input.visibility === 'private' ? 'private' : 'public';
   const effectiveVisibility: StoryVisibility =
-    input.customSalon?.visibility === 'private' ? 'private' : input.visibility;
-  const storyScope: StoryScope = input.customSalon ? 'salon' : (input.storyScope ?? 'salon');
+    input.customSalon?.visibility === 'private' ? 'private' : baseVisibility;
+  const storyScope: StoryScope = input.customSalon
+    ? 'salon'
+    : input.storyScope === 'pelemele'
+      ? 'pelemele'
+      : 'salon';
 
   const minAge: AgeRating = allowAdultBypass ? 18 : sanitizeAgeRating(input.minAge);
   const isMature = Boolean(allowAdultBypass || input.isMature || minAge >= 16);
@@ -1052,14 +1111,19 @@ function buildValidatedStoryFields(
       );
     }
     result.novelGenre = input.novelGenre;
-    const cleanCoverUrl = clampString(input.coverUrl ?? '', FIELD_LIMITS.coverUrl.max);
-    if (!isAllowedPersistedImageUrl(cleanCoverUrl)) {
+    const normalizedCoverUrl = normalizePersistedImageUrl(input.coverUrl ?? '');
+    if (normalizedCoverUrl.length > FIELD_LIMITS.coverUrl.max) {
+      throw new Error(
+        'L’image ou l’adresse de la couverture dépasse la taille maximale autorisée.'
+      );
+    }
+    if (!isAllowedPersistedImageUrl(normalizedCoverUrl)) {
       throw new Error(
         'L’adresse de la couverture est invalide. Collez un lien commençant par https:// (sans espaces) ou importez une image depuis votre appareil.'
       );
     }
-    if (!isCreate || cleanCoverUrl !== '') {
-      result.coverUrl = cleanCoverUrl;
+    if (!isCreate || normalizedCoverUrl !== '') {
+      result.coverUrl = normalizedCoverUrl;
     }
     if (input.plagiarismAttested !== undefined) {
       result.plagiarismAttested = Boolean(input.plagiarismAttested);
@@ -1073,11 +1137,11 @@ function buildValidatedStoryFields(
     input.themeTrackTitle !== undefined ||
     input.themeTrackArtist !== undefined
   ) {
-    const cleanTrackUrl = clampString(
-      normalizePersistedMusicUrl(input.themeTrackUrl ?? ''),
-      FIELD_LIMITS.themeTrackUrl.max
-    );
-    if (!isAllowedPersistedMusicUrl(cleanTrackUrl)) {
+    const normalizedTrackUrl = normalizePersistedMusicUrl(input.themeTrackUrl ?? '');
+    if (normalizedTrackUrl.length > FIELD_LIMITS.themeTrackUrl.max) {
+      throw new Error('Le lien audio du thème musical dépasse 1 000 caractères.');
+    }
+    if (!isAllowedPersistedMusicUrl(normalizedTrackUrl)) {
       throw new Error('Le lien audio du thème musical est invalide ou non sécurisé.');
     }
     const cleanTrackTitle = clampString(
@@ -1088,10 +1152,10 @@ function buildValidatedStoryFields(
       input.themeTrackArtist ?? '',
       FIELD_LIMITS.themeTrackArtist.max
     );
-    if (!isCreate || cleanTrackUrl !== '') {
-      result.themeTrackUrl = cleanTrackUrl;
-      result.themeTrackTitle = cleanTrackUrl ? cleanTrackTitle || 'Son à thème' : '';
-      result.themeTrackArtist = cleanTrackUrl ? cleanTrackArtist : '';
+    if (!isCreate || normalizedTrackUrl !== '') {
+      result.themeTrackUrl = normalizedTrackUrl;
+      result.themeTrackTitle = normalizedTrackUrl ? cleanTrackTitle || 'Son à thème' : '';
+      result.themeTrackArtist = normalizedTrackUrl ? cleanTrackArtist : '';
       result.themeTrackSource = input.themeTrackSource === 'device' ? 'device' : 'online';
     }
   }
@@ -1183,9 +1247,47 @@ export async function createStory(
 
   if (input.customSalon) {
     assertValidId(input.customSalon.salonId, 'customSalonId');
+    let liveSalon: CustomSalon | null = null;
+    try {
+      const salonSnap = await getDoc(doc(db, 'customSalons', input.customSalon.salonId));
+      if (!salonSnap.exists()) {
+        throw new Error('Ce salon personnalisé n’existe plus ou vous n’y avez plus accès.');
+      }
+      liveSalon = salonSnap.data() as CustomSalon;
+    } catch (err) {
+      if (err instanceof Error && err.message.includes('salon personnalisé')) {
+        throw err;
+      }
+      throw new Error('Impossible de vérifier ce salon personnalisé privé avant la publication.');
+    }
+
+    if (liveSalon.visibility === 'private') {
+      docData.visibility = 'private';
+      if (liveSalon.ownerId !== effectiveAuthorId) {
+        try {
+          const memberSnap = await getDoc(
+            doc(db, 'customSalons', input.customSalon.salonId, 'members', effectiveAuthorId)
+          );
+          const memberData = memberSnap.exists() ? (memberSnap.data() as SalonMember) : null;
+          if (!memberData || memberData.status !== 'approved') {
+            throw new Error(
+              'Vous devez être membre approuvé de ce salon privé pour y publier un récit.'
+            );
+          }
+        } catch (err) {
+          if (err instanceof Error && err.message.includes('membre approuvé')) {
+            throw err;
+          }
+          throw new Error(
+            'Vous devez être membre approuvé de ce salon privé pour y publier un récit.'
+          );
+        }
+      }
+    }
+
     docData.customSalonId = input.customSalon.salonId;
-    docData.customSalonName = clampString(input.customSalon.name, FIELD_LIMITS.salonName.max);
-    docData.customSalonVisibility = input.customSalon.visibility;
+    docData.customSalonName = liveSalon.name;
+    docData.customSalonVisibility = liveSalon.visibility;
   }
 
   try {

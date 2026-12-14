@@ -172,6 +172,12 @@ export function CustomSalonRoomView({
   const isApprovedMember = Boolean(
     isOwner || isGlobalAdmin || (memberRecord && memberRecord.status === 'approved')
   );
+  const canPublishInSalon = Boolean(
+    salon &&
+      (salon.visibility === 'public' ||
+        isOwner ||
+        (memberRecord && memberRecord.status === 'approved'))
+  );
   const canViewContent = Boolean(
     salon && (salon.visibility === 'public' || isApprovedMember)
   );
@@ -651,7 +657,7 @@ export function CustomSalonRoomView({
 
           {/* Actions for members / visitors */}
           <div className="pt-1 flex flex-wrap items-center gap-2.5">
-            {canViewContent && (
+            {canPublishInSalon && (
               <button
                 type="button"
                 onClick={() => onWriteInCustomSalon(salon)}
