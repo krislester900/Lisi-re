@@ -116,12 +116,19 @@ export function ChapterMusicThemePicker({
   };
 
   const handleManualUrlChange = (url: string) => {
-    const trimmed = url.trim().slice(0, FIELD_LIMITS.themeTrackUrl.max);
-    if (!trimmed) {
+    const rawTrimmed = url.trim();
+    if (!rawTrimmed) {
       onChange(null);
       return;
     }
-    const parsed = parseMusicSource(trimmed);
+    const normalized = (
+      /^(www\.|open\.spotify\.com|youtu\.be|youtube\.com|music\.youtube\.com|soundcloud\.com|deezer\.com)/i.test(
+        rawTrimmed
+      )
+        ? `https://${rawTrimmed}`
+        : rawTrimmed
+    ).slice(0, FIELD_LIMITS.themeTrackUrl.max);
+    const parsed = parseMusicSource(normalized);
     const defaultTitle =
       customTitle.trim() ||
       (parsed.type === 'youtube'
@@ -136,7 +143,7 @@ export function ChapterMusicThemePicker({
     onChange({
       title: defaultTitle.slice(0, FIELD_LIMITS.themeTrackTitle.max),
       artist: value?.artist || 'Lien musical',
-      mediaUrl: trimmed,
+      mediaUrl: normalized,
       source: 'online',
     });
   };

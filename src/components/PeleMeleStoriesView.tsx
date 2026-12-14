@@ -24,6 +24,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import {
+  isAdult18Story,
   isContentAllowedForAge,
   isStoryCompliantForPublicFeed,
 } from '../lib/contentRegulation';
@@ -55,7 +56,7 @@ import {
   StoryFormat,
   StoryThemeId,
 } from '../types/story';
-import { MatureContentBadge } from './MatureContentBadge';
+import { AdultCardPreventionNotice, MatureContentBadge } from './MatureContentBadge';
 import { NovelCoverArt } from './NovelCoverArt';
 import { SalonEmblem } from './SalonEmblem';
 import { StoryFilterBar } from './StoryFilterBar';
@@ -722,8 +723,17 @@ export function PeleMeleStoriesView({
           ) : displayedStories.length === 0 ? (
             <div className="bg-white/95 dark:bg-[#10131C]/95 border border-stone-200/75 dark:border-white/[0.07] rounded-2xl p-10 text-center space-y-4">
               <p className="font-display text-xl text-stone-900 dark:text-slate-100">
-                Aucune histoire ne correspond à votre sélection
+                {filterState.audience === 'adult18' && hiddenByAgeCount > 0
+                  ? 'Récits +18 · Public avisé masqués selon votre profil d’âge'
+                  : 'Aucune histoire ne correspond à votre sélection'}
               </p>
+              {filterState.audience === 'adult18' && hiddenByAgeCount > 0 && (
+                <p className="text-xs text-stone-600 dark:text-slate-400 max-w-md mx-auto leading-relaxed">
+                  {user
+                    ? 'Confirmez votre majorité dans vos paramètres de profil pour consulter la catégorie +18 · Public avisé.'
+                    : 'Connectez-vous et renseignez votre âge (18 ans ou plus) pour consulter la catégorie +18 · Public avisé.'}
+                </p>
+              )}
               <button
                 type="button"
                 onClick={() =>
@@ -804,6 +814,8 @@ export function PeleMeleStoriesView({
                         <MatureContentBadge
                           minAge={story.minAge}
                           isMature={story.isMature}
+                          adultCharterBypass={story.adultCharterBypass}
+                          preventionFlags={story.preventionFlags}
                           compact
                         />
                       </div>
@@ -828,7 +840,15 @@ export function PeleMeleStoriesView({
                               </button>
                             </h2>
 
-                            {capsuleState.isLockedForViewer ? (
+                            {isAdult18Story(story) && story.authorId !== user?.uid ? (
+                              <AdultCardPreventionNotice
+                                minAge={story.minAge}
+                                isMature={story.isMature}
+                                adultCharterBypass={story.adultCharterBypass}
+                                preventionFlags={story.preventionFlags}
+                                matureReason={story.matureReason}
+                              />
+                            ) : capsuleState.isLockedForViewer ? (
                               <div className="rounded-md border border-[#CBD6E6] dark:border-sky-800/70 bg-[#F3F6FA] dark:bg-sky-950/35 px-3 py-2 text-xs text-[#1B365D] dark:text-sky-200 flex items-start gap-2">
                                 {capsuleState.isTimeLocked ? (
                                   <Clock className="w-3.5 h-3.5 shrink-0 mt-0.5" />
@@ -858,7 +878,15 @@ export function PeleMeleStoriesView({
                             </button>
                           </h2>
 
-                          {capsuleState.isLockedForViewer ? (
+                          {isAdult18Story(story) && story.authorId !== user?.uid ? (
+                            <AdultCardPreventionNotice
+                              minAge={story.minAge}
+                              isMature={story.isMature}
+                              adultCharterBypass={story.adultCharterBypass}
+                              preventionFlags={story.preventionFlags}
+                              matureReason={story.matureReason}
+                            />
+                          ) : capsuleState.isLockedForViewer ? (
                             <div className="rounded-md border border-[#CBD6E6] dark:border-sky-800/70 bg-[#F3F6FA] dark:bg-sky-950/35 px-3 py-2.5 text-xs text-[#1B365D] dark:text-sky-200 flex items-start gap-2">
                               {capsuleState.isTimeLocked ? (
                                 <Clock className="w-3.5 h-3.5 shrink-0 mt-0.5" />

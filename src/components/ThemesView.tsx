@@ -17,7 +17,7 @@ import {
   Share2,
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
-import { isStoryCompliantForPublicFeed } from '../lib/contentRegulation';
+import { isAdult18Story, isStoryCompliantForPublicFeed } from '../lib/contentRegulation';
 import { getStoryCapsuleState } from '../lib/storySecrets';
 import { fetchPublicProfile } from '../lib/storyService';
 import {
@@ -40,7 +40,7 @@ import {
   StoryThemeId,
 } from '../types/story';
 import { AuthorsSpotlight } from './AuthorsSpotlight';
-import { MatureContentBadge } from './MatureContentBadge';
+import { AdultCardPreventionNotice, MatureContentBadge } from './MatureContentBadge';
 import { NovelCoverArt } from './NovelCoverArt';
 import { StoryFormatKicker } from './StoryFormatKicker';
 
@@ -585,6 +585,8 @@ export function ThemesView({
                         <MatureContentBadge
                           minAge={story.minAge}
                           isMature={story.isMature}
+                          adultCharterBypass={story.adultCharterBypass}
+                          preventionFlags={story.preventionFlags}
                           compact
                         />
                       </div>
@@ -616,6 +618,15 @@ export function ThemesView({
                         {getStoryCapsuleState(story, user?.uid).teaserLabel}
                       </span>
                     </div>
+                  ) : isAdult18Story(story) && story.authorId !== user?.uid ? (
+                    <AdultCardPreventionNotice
+                      minAge={story.minAge}
+                      isMature={story.isMature}
+                      adultCharterBypass={story.adultCharterBypass}
+                      preventionFlags={story.preventionFlags}
+                      matureReason={story.matureReason}
+                      compact
+                    />
                   ) : (
                     <p className="text-xs text-stone-600 dark:text-slate-300 line-clamp-2 leading-relaxed">
                       {story.excerpt}
@@ -1035,6 +1046,9 @@ export function ThemesView({
                                 <MatureContentBadge
                                   minAge={novel.minAge}
                                   isMature={novel.isMature}
+                                  adultCharterBypass={novel.adultCharterBypass}
+                                  preventionFlags={novel.preventionFlags}
+                                  compact
                                 />
                               </div>
 
@@ -1059,6 +1073,16 @@ export function ThemesView({
                                     {getStoryCapsuleState(novel, user?.uid).teaserLabel}
                                   </span>
                                 </div>
+                              ) : isAdult18Story(novel) && novel.authorId !== user?.uid ? (
+                                <AdultCardPreventionNotice
+                                  minAge={novel.minAge}
+                                  isMature={novel.isMature}
+                                  adultCharterBypass={novel.adultCharterBypass}
+                                  preventionFlags={novel.preventionFlags}
+                                  matureReason={novel.matureReason}
+                                  compact
+                                  className="max-w-2xl"
+                                />
                               ) : (
                                 <p className="text-xs sm:text-sm text-stone-600 dark:text-slate-300 line-clamp-2 max-w-2xl">
                                   {novel.excerpt}
@@ -1290,6 +1314,9 @@ export function ThemesView({
                                 <MatureContentBadge
                                   minAge={conf.minAge}
                                   isMature={conf.isMature}
+                                  adultCharterBypass={conf.adultCharterBypass}
+                                  preventionFlags={conf.preventionFlags}
+                                  compact
                                 />
                               </div>
 
@@ -1314,6 +1341,16 @@ export function ThemesView({
                                     {getStoryCapsuleState(conf, user?.uid).teaserLabel}
                                   </span>
                                 </div>
+                              ) : isAdult18Story(conf) && conf.authorId !== user?.uid ? (
+                                <AdultCardPreventionNotice
+                                  minAge={conf.minAge}
+                                  isMature={conf.isMature}
+                                  adultCharterBypass={conf.adultCharterBypass}
+                                  preventionFlags={conf.preventionFlags}
+                                  matureReason={conf.matureReason}
+                                  compact
+                                  className="max-w-2xl"
+                                />
                               ) : (
                                 <p className="text-xs sm:text-sm text-stone-600 dark:text-slate-300 line-clamp-2 max-w-2xl">
                                   {conf.excerpt}

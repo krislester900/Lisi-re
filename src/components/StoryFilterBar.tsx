@@ -8,6 +8,7 @@ import {
   MessageSquare,
   RotateCcw,
   Search,
+  ShieldAlert,
   SlidersHorizontal,
   Sparkles,
   X,
@@ -15,6 +16,7 @@ import {
 import {
   countActiveStoryFilters,
   parseAdvancedSearchQuery,
+  StoryAudienceFilter,
   StoryDurationFilter,
   StoryFilterState,
   StoryFormatFilter,
@@ -145,6 +147,7 @@ export function StoryFilterBar({
       ...value,
       sortMode: defaultSort,
       format: 'all',
+      audience: 'all',
       novelGenre: 'all',
       seriesStatus: 'all',
       duration: 'all',
@@ -251,6 +254,26 @@ export function StoryFilterBar({
               );
             })}
           </div>
+
+          <button
+            type="button"
+            aria-pressed={value.audience === 'adult18'}
+            onClick={() =>
+              onChange({
+                ...value,
+                audience: value.audience === 'adult18' ? 'all' : 'adult18',
+              })
+            }
+            title="Afficher uniquement la catégorie +18 · Public avisé"
+            className={`min-h-[36px] px-3 py-1 rounded-full border text-xs font-medium transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
+              value.audience === 'adult18'
+                ? 'bg-rose-900 dark:bg-rose-600 text-white border-rose-900 dark:border-rose-500 font-semibold'
+                : 'bg-white/80 dark:bg-[#10131C] text-stone-700 dark:text-slate-300 border-stone-200/80 dark:border-white/[0.08] hover:border-rose-300 dark:hover:border-rose-700'
+            }`}
+          >
+            <ShieldAlert className="w-3.5 h-3.5 shrink-0" />
+            <span>+18 · Public avisé</span>
+          </button>
 
           <div className="flex items-center gap-2">
             <button
@@ -536,6 +559,37 @@ export function StoryFilterBar({
                   </button>
                 ))}
               </div>
+            </div>
+          </div>
+
+          <div className="pt-3 border-t border-stone-100 dark:border-stone-800 space-y-1.5">
+            <p className="text-[11px] uppercase tracking-widest text-stone-500 dark:text-stone-400">
+              Catégorie d’âge &amp; prévention
+            </p>
+            <div className="flex flex-wrap gap-1.5">
+              {(
+                [
+                  { id: 'all', label: 'Tous les publics' },
+                  { id: 'standard', label: 'Hors +18' },
+                  { id: 'adult18', label: '+18 · Public avisé' },
+                ] as Array<{ id: StoryAudienceFilter; label: string }>
+              ).map((aud) => (
+                <button
+                  key={aud.id}
+                  type="button"
+                  onClick={() => onChange({ ...value, audience: aud.id })}
+                  className={`min-h-[32px] px-3 py-1 text-xs font-medium rounded border transition-colors whitespace-nowrap inline-flex items-center gap-1.5 ${
+                    value.audience === aud.id
+                      ? aud.id === 'adult18'
+                        ? 'bg-rose-900 dark:bg-rose-600 text-white border-rose-900 dark:border-rose-500'
+                        : 'bg-stone-900 dark:bg-sky-400 text-white dark:text-stone-950 border-stone-900 dark:border-sky-400'
+                      : 'bg-[#FBF9F5] dark:bg-stone-900 text-stone-700 dark:text-stone-200 border-stone-200 dark:border-stone-700 hover:border-stone-400'
+                  }`}
+                >
+                  {aud.id === 'adult18' && <ShieldAlert className="w-3.5 h-3.5 shrink-0" />}
+                  <span>{aud.label}</span>
+                </button>
+              ))}
             </div>
           </div>
 

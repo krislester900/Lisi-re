@@ -1,3 +1,4 @@
+import { isAdult18Story } from './contentRegulation';
 import { getStoryCapsuleState } from './storySecrets';
 import { NOVEL_GENRE_LABELS, THEME_MAP } from './themes';
 import { NovelGenre, Story, StoryFormat, StoryThemeId } from '../types/story';
@@ -13,6 +14,7 @@ export type StorySortMode =
   | 'shuffled';
 
 export type StoryFormatFilter = 'all' | StoryFormat;
+export type StoryAudienceFilter = 'all' | 'standard' | 'adult18';
 export type StoryDurationFilter = 'all' | 'short' | 'medium' | 'long';
 export type StorySignatureFilter = 'all' | 'named' | 'anonymous';
 export type StoryOriginFilter = 'all' | 'hors-salon' | 'salons-publics';
@@ -24,6 +26,7 @@ export type StorySearchScope = 'all' | 'title' | 'content' | 'author' | 'salon';
 export interface StoryFilterState {
   sortMode: StorySortMode;
   format: StoryFormatFilter;
+  audience: StoryAudienceFilter;
   novelGenre: StoryNovelGenreFilter;
   seriesStatus: StorySeriesStatusFilter;
   duration: StoryDurationFilter;
@@ -43,6 +46,7 @@ export function createDefaultStoryFilterState(
   return {
     sortMode: initialSort,
     format: 'all',
+    audience: 'all',
     novelGenre: 'all',
     seriesStatus: 'all',
     duration: 'all',
@@ -59,6 +63,7 @@ export function createDefaultStoryFilterState(
 export function countActiveStoryFilters(state: StoryFilterState): number {
   let count = 0;
   if (state.format !== 'all') count += 1;
+  if (state.audience !== 'all') count += 1;
   if (state.novelGenre !== 'all') count += 1;
   if (state.seriesStatus !== 'all') count += 1;
   if (state.duration !== 'all') count += 1;
@@ -635,6 +640,10 @@ export function filterAndSortStories(
   const filtered = stories.filter((story) => {
     const fmt: StoryFormat = story.storyFormat ?? 'confession';
     if (state.format !== 'all' && fmt !== state.format) return false;
+
+    const adult18 = isAdult18Story(story);
+    if (state.audience === 'adult18' && !adult18) return false;
+    if (state.audience === 'standard' && adult18) return false;
 
     if (timeframeCutoffMs > 0) {
       const ts = getStoryTimestampMs(story);

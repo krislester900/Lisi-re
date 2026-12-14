@@ -23,6 +23,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import {
+  isAdult18Story,
   isContentAllowedForAge,
   isStoryCompliantForPublicFeed,
 } from '../lib/contentRegulation';
@@ -53,7 +54,7 @@ import {
   Story,
   StoryThemeId,
 } from '../types/story';
-import { MatureContentBadge } from './MatureContentBadge';
+import { AdultCardPreventionNotice, MatureContentBadge } from './MatureContentBadge';
 import { NovelCoverArt } from './NovelCoverArt';
 import type { ReportDraft } from './ReportModal';
 import { RoleBadge, RoleBadgesRow } from './RoleBadge';
@@ -778,6 +779,8 @@ export function SalonRoomView({
                         <MatureContentBadge
                           minAge={leadStory.minAge}
                           isMature={leadStory.isMature}
+                          adultCharterBypass={leadStory.adultCharterBypass}
+                          preventionFlags={leadStory.preventionFlags}
                           compact
                         />
                       </div>
@@ -810,6 +813,15 @@ export function SalonRoomView({
                                   {getStoryCapsuleState(leadStory, user?.uid).teaserLabel}
                                 </span>
                               </div>
+                            ) : isAdult18Story(leadStory) && leadStory.authorId !== user?.uid ? (
+                              <AdultCardPreventionNotice
+                                minAge={leadStory.minAge}
+                                isMature={leadStory.isMature}
+                                adultCharterBypass={leadStory.adultCharterBypass}
+                                preventionFlags={leadStory.preventionFlags}
+                                matureReason={leadStory.matureReason}
+                                className="max-w-2xl"
+                              />
                             ) : (
                               <p className="text-sm sm:text-base text-stone-700 dark:text-stone-300 leading-relaxed editorial-drop-cap max-w-2xl">
                                 {leadStory.excerpt}
@@ -837,6 +849,15 @@ export function SalonRoomView({
                                 {getStoryCapsuleState(leadStory, user?.uid).teaserLabel}
                               </span>
                             </div>
+                          ) : isAdult18Story(leadStory) && leadStory.authorId !== user?.uid ? (
+                            <AdultCardPreventionNotice
+                              minAge={leadStory.minAge}
+                              isMature={leadStory.isMature}
+                              adultCharterBypass={leadStory.adultCharterBypass}
+                              preventionFlags={leadStory.preventionFlags}
+                              matureReason={leadStory.matureReason}
+                              className="max-w-2xl"
+                            />
                           ) : (
                             <p className="text-sm sm:text-base text-stone-700 dark:text-stone-300 leading-relaxed editorial-drop-cap max-w-2xl">
                               {leadStory.excerpt}
@@ -993,6 +1014,8 @@ export function SalonRoomView({
                             <MatureContentBadge
                               minAge={story.minAge}
                               isMature={story.isMature}
+                              adultCharterBypass={story.adultCharterBypass}
+                              preventionFlags={story.preventionFlags}
                               compact
                             />
                           </div>
@@ -1021,6 +1044,15 @@ export function SalonRoomView({
                                       {getStoryCapsuleState(story, user?.uid).teaserLabel}
                                     </span>
                                   </div>
+                                ) : isAdult18Story(story) && story.authorId !== user?.uid ? (
+                                  <AdultCardPreventionNotice
+                                    minAge={story.minAge}
+                                    isMature={story.isMature}
+                                    adultCharterBypass={story.adultCharterBypass}
+                                    preventionFlags={story.preventionFlags}
+                                    matureReason={story.matureReason}
+                                    compact
+                                  />
                                 ) : (
                                   <p className="text-sm text-stone-600 dark:text-stone-400 leading-relaxed line-clamp-3">
                                     {story.excerpt}
@@ -1044,6 +1076,15 @@ export function SalonRoomView({
                                     {getStoryCapsuleState(story, user?.uid).teaserLabel}
                                   </span>
                                 </div>
+                              ) : isAdult18Story(story) && story.authorId !== user?.uid ? (
+                                <AdultCardPreventionNotice
+                                  minAge={story.minAge}
+                                  isMature={story.isMature}
+                                  adultCharterBypass={story.adultCharterBypass}
+                                  preventionFlags={story.preventionFlags}
+                                  matureReason={story.matureReason}
+                                  compact
+                                />
                               ) : (
                                 <p className="text-sm text-stone-600 dark:text-stone-400 leading-relaxed line-clamp-3">
                                   {story.excerpt}

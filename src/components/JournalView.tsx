@@ -1148,6 +1148,8 @@ export function JournalView({
                             <MatureContentBadge
                               minAge={story.minAge}
                               isMature={story.isMature}
+                              adultCharterBypass={story.adultCharterBypass}
+                              preventionFlags={story.preventionFlags}
                               compact
                             />
                             {!compliance.compliant && (

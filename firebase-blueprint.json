@@ -389,6 +389,26 @@
           "type": "string",
           "maxLength": 180
         },
+        "adultCharterBypass": {
+          "type": "boolean",
+          "description": "True when published in the +18 · Public avise category bypassing standard charter tone rules."
+        },
+        "preventionFlags": {
+          "type": "array",
+          "description": "Reader prevention flags shown before opening a +18 / mature story.",
+          "maxItems": 6,
+          "items": {
+            "type": "string",
+            "enum": [
+              "contenu_explicite",
+              "langage_cru",
+              "erotisme",
+              "themes_sombres",
+              "violence_fictive",
+              "sensibilite_psy"
+            ]
+          }
+        },
         "charterAttested": {
           "type": "boolean"
         },

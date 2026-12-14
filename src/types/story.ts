@@ -116,6 +116,14 @@ export interface PredefinedSalonModerator {
 
 export type AgeRating = 0 | 13 | 16 | 18;
 
+export type AdultPreventionFlagId =
+  | 'contenu_explicite'
+  | 'langage_cru'
+  | 'erotisme'
+  | 'themes_sombres'
+  | 'violence_fictive'
+  | 'sensibilite_psy';
+
 export interface PrivateUserInfo {
   email: string;
   declaredAge?: number;
@@ -169,6 +177,8 @@ export interface Story {
   minAge?: AgeRating;
   isMature?: boolean;
   matureReason?: string;
+  adultCharterBypass?: boolean;
+  preventionFlags?: AdultPreventionFlagId[];
   charterAttested?: boolean;
   themeTrackTitle?: string;
   themeTrackArtist?: string;

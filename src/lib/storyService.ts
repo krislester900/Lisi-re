@@ -25,8 +25,10 @@ import {
   checkLocalContentHygiene,
   evaluateConfessionLength,
   evaluateNovelChapterLength,
+  sanitizePreventionFlags,
 } from './contentRegulation';
 import {
+  AdultPreventionFlagId,
   AgeRating,
   Chapter,
   ContentGuardKind,
@@ -832,6 +834,8 @@ export interface StoryInput {
   minAge?: AgeRating;
   isMature?: boolean;
   matureReason?: string;
+  adultCharterBypass?: boolean;
+  preventionFlags?: AdultPreventionFlagId[];
   charterAttested?: boolean;
   themeTrackTitle?: string;
   themeTrackArtist?: string;
@@ -861,7 +865,8 @@ function sanitizeTaggedMembersForStory(
     if (authorId && uid === authorId) continue;
     if (seen.has(uid)) continue;
     const rawName = clampString(tag.displayName ?? '', FIELD_LIMITS.displayName.max);
-    const displayName = rawName.length >= FIELD_LIMITS.displayName.min ? rawName : 'Membre';
+    const displayName =
+      codePointLength(rawName) >= FIELD_LIMITS.displayName.min ? rawName : 'Membre';
     seen.add(uid);
     ids.push(uid);
     members.push({ userId: uid, displayName });
@@ -875,9 +880,34 @@ function sanitizeAgeRating(raw?: AgeRating): AgeRating {
   return 0;
 }
 
+function isAllowedPersistedImageUrl(url: string): boolean {
+  if (!url) return true;
+  if (url.length >= 8 && /^https?:\/\/[^\s<>"'`]+$/i.test(url)) return true;
+  if (
+    url.length >= 22 &&
+    /^data:image\/(jpeg|jpg|png|webp|gif);base64,[A-Za-z0-9+/=]+$/i.test(url)
+  ) {
+    return true;
+  }
+  return false;
+}
+
+function normalizePersistedMusicUrl(rawUrl: string): string {
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return '';
+  if (
+    /^(www\.|open\.spotify\.com|youtu\.be|youtube\.com|music\.youtube\.com|soundcloud\.com|deezer\.com)/i.test(
+      trimmed
+    )
+  ) {
+    return `https://${trimmed}`;
+  }
+  return trimmed;
+}
+
 function isAllowedPersistedMusicUrl(url: string): boolean {
   if (!url) return true;
-  if (/^https?:\/\/[^\s<>"'`]+$/i.test(url)) return true;
+  if (url.length >= 8 && /^https?:\/\/[^\s<>"'`]+$/i.test(url)) return true;
   if (/^\/api\/music\/(audius|deezer)\/stream\/[a-zA-Z0-9_%-]+$/.test(url)) return true;
   if (/^\/api\/music\/uploaded\/[a-zA-Z0-9_%-]+$/.test(url)) return true;
   if (/^spotify:(track|album|playlist|episode):[a-zA-Z0-9]+$/.test(url)) return true;
@@ -915,10 +945,13 @@ function buildValidatedStoryFields(
     throw new Error('Le titre doit contenir au moins 3 caractères.');
   }
 
+  const allowAdultBypass = Boolean(input.adultCharterBypass);
+
   const titleHygiene = checkLocalContentHygiene(title, {
     label: 'Le titre',
     minWords: 1,
     strictSentenceQuality: false,
+    allowAdultBypass,
   });
   if (!titleHygiene.ok) {
     throw new Error(titleHygiene.reason);
@@ -943,12 +976,13 @@ function buildValidatedStoryFields(
     label: storyFormat === 'roman' ? 'Ce chapitre' : 'Votre confession',
     minWords: storyFormat === 'roman' ? 200 : 12,
     strictSentenceQuality: true,
+    allowAdultBypass,
   });
   if (!contentHygiene.ok) {
     throw new Error(contentHygiene.reason);
   }
 
-  if (input.charterAttested === false) {
+  if (input.charterAttested === false && !allowAdultBypass) {
     throw new Error(
       'Veuillez confirmer le respect de la charte anti-haine et de bienveillance de Lisière.'
     );
@@ -973,9 +1007,13 @@ function buildValidatedStoryFields(
     input.customSalon?.visibility === 'private' ? 'private' : input.visibility;
   const storyScope: StoryScope = input.customSalon ? 'salon' : (input.storyScope ?? 'salon');
 
-  const minAge = sanitizeAgeRating(input.minAge);
-  const isMature = Boolean(input.isMature || minAge >= 16);
+  const minAge: AgeRating = allowAdultBypass ? 18 : sanitizeAgeRating(input.minAge);
+  const isMature = Boolean(allowAdultBypass || input.isMature || minAge >= 16);
   const matureReason = clampString(input.matureReason ?? '', FIELD_LIMITS.matureReason.max);
+  const cleanPreventionFlags = sanitizePreventionFlags(input.preventionFlags);
+  if (allowAdultBypass && cleanPreventionFlags.length === 0) {
+    cleanPreventionFlags.push('contenu_explicite');
+  }
 
   const result: Record<string, unknown> = {
     authorName: isAnonymous ? 'Auteur anonyme' : cleanAuthorName,
@@ -996,6 +1034,13 @@ function buildValidatedStoryFields(
     readingMinutes,
   };
 
+  if (!isCreate || allowAdultBypass) {
+    result.adultCharterBypass = allowAdultBypass;
+  }
+  if (!isCreate || cleanPreventionFlags.length > 0) {
+    result.preventionFlags = cleanPreventionFlags;
+  }
+
   if (!isCreate || matureReason !== '') {
     result.matureReason = matureReason;
   }
@@ -1008,6 +1053,11 @@ function buildValidatedStoryFields(
     }
     result.novelGenre = input.novelGenre;
     const cleanCoverUrl = clampString(input.coverUrl ?? '', FIELD_LIMITS.coverUrl.max);
+    if (!isAllowedPersistedImageUrl(cleanCoverUrl)) {
+      throw new Error(
+        'L’adresse de la couverture est invalide. Collez un lien commençant par https:// (sans espaces) ou importez une image depuis votre appareil.'
+      );
+    }
     if (!isCreate || cleanCoverUrl !== '') {
       result.coverUrl = cleanCoverUrl;
     }
@@ -1023,7 +1073,10 @@ function buildValidatedStoryFields(
     input.themeTrackTitle !== undefined ||
     input.themeTrackArtist !== undefined
   ) {
-    const cleanTrackUrl = clampString(input.themeTrackUrl ?? '', FIELD_LIMITS.themeTrackUrl.max);
+    const cleanTrackUrl = clampString(
+      normalizePersistedMusicUrl(input.themeTrackUrl ?? ''),
+      FIELD_LIMITS.themeTrackUrl.max
+    );
     if (!isAllowedPersistedMusicUrl(cleanTrackUrl)) {
       throw new Error('Le lien audio du thème musical est invalide ou non sécurisé.');
     }
@@ -1210,7 +1263,7 @@ export async function claimAnonymousStory(
 ): Promise<string> {
   assertValidId(storyId, 'storyId');
   const cleanName = clampString(authorName, FIELD_LIMITS.displayName.max);
-  if (cleanName.length < FIELD_LIMITS.displayName.min) {
+  if (codePointLength(cleanName) < FIELD_LIMITS.displayName.min) {
     throw new Error('Votre nom d’auteur doit contenir au moins 2 caractères pour revendiquer cet écrit.');
   }
   const path = `stories/${storyId}`;
@@ -1233,7 +1286,7 @@ export async function setStoryAnonymity(
 ): Promise<string> {
   assertValidId(storyId, 'storyId');
   const cleanName = clampString(realAuthorName, FIELD_LIMITS.displayName.max);
-  if (!isAnonymous && cleanName.length < FIELD_LIMITS.displayName.min) {
+  if (!isAnonymous && codePointLength(cleanName) < FIELD_LIMITS.displayName.min) {
     throw new Error(
       'Votre nom d’auteur doit contenir au moins 2 caractères pour afficher votre identité réelle.'
     );
@@ -1358,10 +1411,12 @@ export async function addStoryChapter(params: {
   if (codePointLength(title) < FIELD_LIMITS.chapterTitle.min) {
     throw new Error('Le titre du chapitre doit contenir au moins 2 caractères.');
   }
+  const allowAdultBypass = Boolean(params.story.adultCharterBypass);
   const titleHygiene = checkLocalContentHygiene(title, {
     label: 'Le titre du chapitre',
     minWords: 1,
     strictSentenceQuality: false,
+    allowAdultBypass,
   });
   if (!titleHygiene.ok) {
     throw new Error(titleHygiene.reason);
@@ -1377,6 +1432,7 @@ export async function addStoryChapter(params: {
     label: 'Ce chapitre',
     minWords: 200,
     strictSentenceQuality: true,
+    allowAdultBypass,
   });
   if (!contentHygiene.ok) {
     throw new Error(contentHygiene.reason);
@@ -4147,6 +4203,7 @@ export async function runAutomatedContentBotGuard(params: {
   text: string;
   declaredMinAge?: AgeRating;
   isMature?: boolean;
+  allowAdultBypass?: boolean;
 }): Promise<ContentGuardVerdict> {
   const currentUser = auth.currentUser;
   if (!currentUser) {
@@ -4155,12 +4212,15 @@ export async function runAutomatedContentBotGuard(params: {
 
   const isInteractiveShort =
     params.kind === 'echo' || params.kind === 'chat' || params.kind === 'reply';
-  const recommendedMinAgeFallback = sanitizeAgeRating(params.declaredMinAge);
+  const allowAdultBypass = Boolean(params.allowAdultBypass);
+  const recommendedMinAgeFallback: AgeRating = allowAdultBypass
+    ? 18
+    : sanitizeAgeRating(params.declaredMinAge);
   const buildFallbackVerdict = (): ContentGuardVerdict => ({
     allowed: true,
     blockedReason: '',
     botNotice: '',
-    isMature: Boolean(params.isMature || recommendedMinAgeFallback >= 16),
+    isMature: Boolean(allowAdultBypass || params.isMature || recommendedMinAgeFallback >= 16),
     recommendedMinAge: recommendedMinAgeFallback,
     matureReason: '',
     qualityIssue: false,
@@ -4189,8 +4249,9 @@ export async function runAutomatedContentBotGuard(params: {
         kind: params.kind,
         title: params.title ?? '',
         text: params.text,
-        declaredMinAge: params.declaredMinAge ?? 0,
-        isMature: Boolean(params.isMature),
+        declaredMinAge: allowAdultBypass ? 18 : (params.declaredMinAge ?? 0),
+        declaredMature: Boolean(allowAdultBypass || params.isMature),
+        allowAdultBypass,
       }),
       signal: AbortSignal.timeout(isInteractiveShort ? 6000 : 12000),
     });

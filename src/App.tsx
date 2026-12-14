@@ -42,7 +42,10 @@ import { JournalSubTab, JournalView } from './components/JournalView';
 import { KrisNdriCorpMark } from './components/KrisNdriCorpMark';
 import { LaunchIntro } from './components/LaunchIntro';
 import { LisiereLogo } from './components/LisiereLogo';
-import { MatureContentBadge } from './components/MatureContentBadge';
+import {
+  AdultCardPreventionNotice,
+  MatureContentBadge,
+} from './components/MatureContentBadge';
 import { MembersDirectoryView } from './components/MembersDirectoryView';
 import {
   AppUpdateToast,
@@ -84,6 +87,7 @@ import {
 } from './lib/appFeedbackService';
 import {
   evaluateStoryFormatCompliance,
+  isAdult18Story,
   isContentAllowedForAge,
   isStoryCompliantForPublicFeed,
 } from './lib/contentRegulation';
@@ -2363,15 +2367,31 @@ function SalonApp({ introActive }: { introActive: boolean }) {
                       Aucun récit ne correspond à ce filtre
                     </p>
                     <p className="text-sm text-stone-600 dark:text-slate-400">
-                      Essayez d’autres critères ou réinitialisez les filtres pour voir tous les récits publiés.
+                      {feedFilter.audience === 'adult18' && hiddenFeedByAgeCount > 0
+                        ? 'Les récits +18 · Public avisé sont masqués tant que votre âge (18+) n’est pas vérifié dans votre profil.'
+                        : 'Essayez d’autres critères ou réinitialisez les filtres pour voir tous les récits publiés.'}
                     </p>
-                    <button
-                      type="button"
-                      onClick={() => setFeedFilter(createDefaultStoryFilterState('recent'))}
-                      className="min-h-[40px] px-5 py-2 text-sm font-medium text-stone-800 dark:text-slate-200 border border-stone-300 dark:border-white/15 rounded-full hover:border-stone-500"
-                    >
-                      Afficher tous les récits
-                    </button>
+                    <div className="flex flex-wrap items-center justify-center gap-2.5">
+                      {feedFilter.audience === 'adult18' && hiddenFeedByAgeCount > 0 && user && viewerAge === null && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setProfilesSubTab('edit-profile');
+                            navigateTo('membres', null, null);
+                          }}
+                          className="min-h-[40px] px-5 py-2 text-sm font-medium text-white bg-rose-900 dark:bg-rose-600 rounded-full hover:opacity-90"
+                        >
+                          Renseigner mon âge
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => setFeedFilter(createDefaultStoryFilterState('recent'))}
+                        className="min-h-[40px] px-5 py-2 text-sm font-medium text-stone-800 dark:text-slate-200 border border-stone-300 dark:border-white/15 rounded-full hover:border-stone-500"
+                      >
+                        Afficher tous les récits
+                      </button>
+                    </div>
                   </div>
                 ) : (
                   <section className="space-y-8" aria-label="Récits publiés">
@@ -2444,6 +2464,8 @@ function SalonApp({ introActive }: { introActive: boolean }) {
                             <MatureContentBadge
                               minAge={leadStory.minAge}
                               isMature={leadStory.isMature}
+                              adultCharterBypass={leadStory.adultCharterBypass}
+                              preventionFlags={leadStory.preventionFlags}
                               compact
                             />
                           </div>
@@ -2470,7 +2492,17 @@ function SalonApp({ introActive }: { introActive: boolean }) {
                                   </button>
                                 </h2>
 
-                                {getStoryCapsuleState(leadStory, user?.uid).isLockedForViewer ? (
+                                {isAdult18Story(leadStory) && leadStory.authorId !== user?.uid ? (
+                                  <AdultCardPreventionNotice
+                                    minAge={leadStory.minAge}
+                                    isMature={leadStory.isMature}
+                                    adultCharterBypass={leadStory.adultCharterBypass}
+                                    preventionFlags={leadStory.preventionFlags}
+                                    matureReason={leadStory.matureReason}
+                                    compact={false}
+                                    className="max-w-2xl"
+                                  />
+                                ) : getStoryCapsuleState(leadStory, user?.uid).isLockedForViewer ? (
                                   <div className="rounded-xl border border-stone-200/75 dark:border-white/[0.08] bg-stone-50 dark:bg-white/[0.04] px-3.5 py-2.5 text-sm text-stone-700 dark:text-slate-300 flex items-start gap-2.5 max-w-2xl">
                                     {getStoryCapsuleState(leadStory, user?.uid).isTimeLocked ? (
                                       <Clock className="w-4 h-4 shrink-0 mt-0.5" />
@@ -2503,7 +2535,17 @@ function SalonApp({ introActive }: { introActive: boolean }) {
                                 </button>
                               </h2>
 
-                              {getStoryCapsuleState(leadStory, user?.uid).isLockedForViewer ? (
+                              {isAdult18Story(leadStory) && leadStory.authorId !== user?.uid ? (
+                                <AdultCardPreventionNotice
+                                  minAge={leadStory.minAge}
+                                  isMature={leadStory.isMature}
+                                  adultCharterBypass={leadStory.adultCharterBypass}
+                                  preventionFlags={leadStory.preventionFlags}
+                                  matureReason={leadStory.matureReason}
+                                  compact={false}
+                                  className="max-w-2xl"
+                                />
+                              ) : getStoryCapsuleState(leadStory, user?.uid).isLockedForViewer ? (
                                 <div className="rounded-xl border border-stone-200/75 dark:border-white/[0.08] bg-stone-50 dark:bg-white/[0.04] px-3.5 py-2.5 text-sm text-stone-700 dark:text-slate-300 flex items-start gap-2.5 max-w-2xl">
                                   {getStoryCapsuleState(leadStory, user?.uid).isTimeLocked ? (
                                     <Clock className="w-4 h-4 shrink-0 mt-0.5" />
@@ -2515,7 +2557,7 @@ function SalonApp({ introActive }: { introActive: boolean }) {
                                   </span>
                                 </div>
                               ) : (
-                                  <p className="text-base text-stone-600 dark:text-slate-300 leading-relaxed editorial-drop-cap max-w-2xl">
+                                <p className="text-base text-stone-600 dark:text-slate-300 leading-relaxed editorial-drop-cap max-w-2xl">
                                   {leadStory.excerpt}
                                 </p>
                               )}
@@ -2698,6 +2740,8 @@ function SalonApp({ introActive }: { introActive: boolean }) {
                                   <MatureContentBadge
                                     minAge={story.minAge}
                                     isMature={story.isMature}
+                                    adultCharterBypass={story.adultCharterBypass}
+                                    preventionFlags={story.preventionFlags}
                                     compact
                                   />
                                 </div>
@@ -2721,7 +2765,15 @@ function SalonApp({ introActive }: { introActive: boolean }) {
                                           {story.title}
                                         </button>
                                       </h3>
-                                      {getStoryCapsuleState(story, user?.uid).isLockedForViewer ? (
+                                      {isAdult18Story(story) && story.authorId !== user?.uid ? (
+                                        <AdultCardPreventionNotice
+                                          minAge={story.minAge}
+                                          isMature={story.isMature}
+                                          adultCharterBypass={story.adultCharterBypass}
+                                          preventionFlags={story.preventionFlags}
+                                          matureReason={story.matureReason}
+                                        />
+                                      ) : getStoryCapsuleState(story, user?.uid).isLockedForViewer ? (
                                         <div className="rounded-xl border border-stone-200/75 dark:border-white/[0.08] bg-stone-50 dark:bg-white/[0.04] px-3 py-2 text-xs text-stone-700 dark:text-slate-300 flex items-start gap-2">
                                           {getStoryCapsuleState(story, user?.uid).isTimeLocked ? (
                                             <Clock className="w-3.5 h-3.5 shrink-0 mt-0.5" />
@@ -2750,7 +2802,15 @@ function SalonApp({ introActive }: { introActive: boolean }) {
                                         {story.title}
                                       </button>
                                     </h3>
-                                    {getStoryCapsuleState(story, user?.uid).isLockedForViewer ? (
+                                    {isAdult18Story(story) && story.authorId !== user?.uid ? (
+                                      <AdultCardPreventionNotice
+                                        minAge={story.minAge}
+                                        isMature={story.isMature}
+                                        adultCharterBypass={story.adultCharterBypass}
+                                        preventionFlags={story.preventionFlags}
+                                        matureReason={story.matureReason}
+                                      />
+                                    ) : getStoryCapsuleState(story, user?.uid).isLockedForViewer ? (
                                       <div className="rounded-xl border border-stone-200/75 dark:border-white/[0.08] bg-stone-50 dark:bg-white/[0.04] px-3 py-2 text-xs text-stone-700 dark:text-slate-300 flex items-start gap-2">
                                         {getStoryCapsuleState(story, user?.uid).isTimeLocked ? (
                                           <Clock className="w-3.5 h-3.5 shrink-0 mt-0.5" />

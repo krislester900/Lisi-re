@@ -1506,6 +1506,7 @@ export function createApiApp(): express.Express {
       text?: unknown;
       declaredMinAge?: unknown;
       declaredMature?: unknown;
+      allowAdultBypass?: unknown;
     };
 
     try {
@@ -1516,6 +1517,7 @@ export function createApiApp(): express.Express {
         text: typeof body.text === 'string' ? body.text : '',
         declaredMinAge: typeof body.declaredMinAge === 'number' ? body.declaredMinAge : 0,
         declaredMature: Boolean(body.declaredMature),
+        allowAdultBypass: Boolean(body.allowAdultBypass),
       });
       res.json({ verdict });
     } catch (err) {

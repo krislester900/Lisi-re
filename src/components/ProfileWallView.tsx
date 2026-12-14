@@ -37,6 +37,7 @@ import {
 import { useAuth } from '../contexts/AuthContext';
 import {
   evaluateStoryFormatCompliance,
+  isAdult18Story,
   isStoryCompliantForPublicFeed,
 } from '../lib/contentRegulation';
 import { getStoryCapsuleState } from '../lib/storySecrets';
@@ -98,6 +99,7 @@ import type { ReportDraft } from './ReportModal';
 import { RoleBadgesRow } from './RoleBadge';
 import { AccountSwitcherSection } from './AccountSwitcherSection';
 import { AppModal } from './AppModal';
+import { AdultCardPreventionNotice, MatureContentBadge } from './MatureContentBadge';
 import { StoryFormatKicker } from './StoryFormatKicker';
 import { TaggedMembersRow } from './TaggedMembersRow';
 import { WallPhotoAlbum } from './WallPhotoAlbum';
@@ -1981,6 +1983,13 @@ export function ProfileWallView({
                               ? 'Hors salon · Pêle-mêle'
                               : salonInfo?.salonName)}
                         </span>
+                        <MatureContentBadge
+                          minAge={story.minAge}
+                          isMature={story.isMature}
+                          adultCharterBypass={story.adultCharterBypass}
+                          preventionFlags={story.preventionFlags}
+                          compact
+                        />
                         {isOwner && story.isAnonymous && (
                           <>
                             <span aria-hidden="true">·</span>
@@ -2022,6 +2031,15 @@ export function ProfileWallView({
                                   {getStoryCapsuleState(story, user?.uid).teaserLabel}
                                 </span>
                               </div>
+                            ) : isAdult18Story(story) && !isOwner ? (
+                              <AdultCardPreventionNotice
+                                minAge={story.minAge}
+                                isMature={story.isMature}
+                                adultCharterBypass={story.adultCharterBypass}
+                                preventionFlags={story.preventionFlags}
+                                matureReason={story.matureReason}
+                                compact
+                              />
                             ) : (
                               <p className="text-sm text-stone-600 dark:text-stone-400 leading-relaxed">
                                 {story.excerpt}
@@ -2045,6 +2063,15 @@ export function ProfileWallView({
                                 {getStoryCapsuleState(story, user?.uid).teaserLabel}
                               </span>
                             </div>
+                          ) : isAdult18Story(story) && !isOwner ? (
+                            <AdultCardPreventionNotice
+                              minAge={story.minAge}
+                              isMature={story.isMature}
+                              adultCharterBypass={story.adultCharterBypass}
+                              preventionFlags={story.preventionFlags}
+                              matureReason={story.matureReason}
+                              compact
+                            />
                           ) : (
                             <p className="text-sm text-stone-600 dark:text-stone-400 leading-relaxed">{story.excerpt}</p>
                           )}

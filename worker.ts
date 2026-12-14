@@ -665,6 +665,7 @@ export async function handleWorkerRequest(request: Request, env: WorkerEnv): Pro
         declaredMinAge:
           typeof body.declaredMinAge === 'number' ? body.declaredMinAge : 0,
         declaredMature: Boolean(body.declaredMature),
+        allowAdultBypass: Boolean(body.allowAdultBypass),
       });
       return jsonResponse({ verdict });
     } catch (err) {

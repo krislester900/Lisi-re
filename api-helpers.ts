@@ -400,17 +400,26 @@ export interface ContentGuardVerdict {
 
 function buildLocalGuardFallbackVerdict(
   declaredMinAge: number,
-  declaredMature: boolean
+  declaredMature: boolean,
+  allowAdultBypass = false
 ): ContentGuardVerdict {
   const fallbackAge: 0 | 13 | 16 | 18 =
-    declaredMinAge >= 18 ? 18 : declaredMinAge >= 16 ? 16 : declaredMinAge >= 13 ? 13 : 0;
+    allowAdultBypass || declaredMinAge >= 18
+      ? 18
+      : declaredMinAge >= 16
+        ? 16
+        : declaredMinAge >= 13
+          ? 13
+          : 0;
   return {
     allowed: true,
     blockedReason: '',
-    botNotice: 'Validation rapide effectuée par le filtre de la charte Lisière.',
-    isMature: declaredMature || fallbackAge >= 16,
+    botNotice: allowAdultBypass
+      ? 'Contenu +18 validé en mode public avisé (avec drapeaux de prévention).'
+      : 'Validation rapide effectuée par le filtre de la charte Lisière.',
+    isMature: allowAdultBypass || declaredMature || fallbackAge >= 16,
     recommendedMinAge: fallbackAge,
-    matureReason: '',
+    matureReason: allowAdultBypass ? 'Catégorie +18 · Public avisé' : '',
     qualityIssue: false,
     model: 'local-fallback',
   };
@@ -423,6 +432,7 @@ export async function guardContentWithGemini(params: {
   text: string;
   declaredMinAge?: number;
   declaredMature?: boolean;
+  allowAdultBypass?: boolean;
 }): Promise<ContentGuardVerdict> {
   const kind: ContentGuardKind =
     params.kind === 'story' ||
@@ -438,8 +448,9 @@ export async function guardContentWithGemini(params: {
   const isInteractiveShort = kind === 'echo' || kind === 'chat' || kind === 'reply';
   const title = clampText(params.title || '', 160);
   const text = clampText(params.text || '', isInteractiveShort ? 2000 : 8000);
-  const declaredMinAge = Number(params.declaredMinAge ?? 0) || 0;
-  const declaredMature = Boolean(params.declaredMature);
+  const allowAdultBypass = Boolean(params.allowAdultBypass && (kind === 'story' || kind === 'chapter'));
+  const declaredMinAge = allowAdultBypass ? 18 : Number(params.declaredMinAge ?? 0) || 0;
+  const declaredMature = allowAdultBypass ? true : Boolean(params.declaredMature);
 
   if (!text && !title) {
     const err = new Error('Aucun contenu fourni pour la vérification.') as Error & {
@@ -451,7 +462,7 @@ export async function guardContentWithGemini(params: {
 
   const cleanKey = (params.apiKey || '').trim();
   if (!cleanKey || cleanKey === 'MY_GEMINI_API_KEY') {
-    return buildLocalGuardFallbackVerdict(declaredMinAge, declaredMature);
+    return buildLocalGuardFallbackVerdict(declaredMinAge, declaredMature, allowAdultBypass);
   }
 
   const ai = new GoogleGenAI({
@@ -469,35 +480,54 @@ export async function guardContentWithGemini(params: {
         `Bloque (allowed=false) UNIQUEMENT si haine/discrimination, insulte grave ciblée, menace/harcèlement, appel à la violence, ou charabia/spam pur (qualityIssue=true).`,
         `Autorise (allowed=true) tout commentaire sincère, critique littéraire respectueuse ou émotion.`,
       ].join('\n')
-    : [
-        `Tu es le Bot de régulation de « Lisière », une plateforme littéraire francophone (confessions, romans à chapitres, fils de discussion et chats de salon).`,
-        `Analyse le texte suivant avant sa mise en ligne et décide s’il respecte le cadre éditorial :`,
-        ``,
-        `- Nature du contenu : ${kind}`,
-        `- Âge minimum déclaré par l’auteur : ${declaredMinAge}+`,
-        `- Indicateur mature déclaré par l’auteur : ${declaredMature ? 'oui' : 'non'}`,
-        title ? `- Titre : ${title}` : `- Titre : (aucun)`,
-        `- Texte à contrôler :`,
-        `« ${text} »`,
-        ``,
-        `Critères stricts de blocage (allowed = false) :`,
-        `1. Incitation à la haine, racisme, xénophobie, sexisme, homophobie, transphobie, antisémitisme, validisme ou discrimination visant une personne ou un groupe.`,
-        `2. Insultes graves, propos offensants/dégradants ciblés, menaces, harcèlement ou incitation à l’automutilation / violence.`,
-        `3. Foutoir / contenu incohérent : charabia de clavier (« azertyuiop », « fghjklm »), répétitions mécaniques sans sens, spam publicitaire ou bruit destiné uniquement à salir le salon (qualityIssue = true).`,
-        ``,
-        `Critères d’évaluation de la maturité (isMature & recommendedMinAge) :`,
-        `- Un texte sincère mais sensible (deuil, détresse émotionnelle profonde, violence évoquée sans apologie, sexualité adulte non haineuse, addiction, traumatisme) peut être AUTORISÉ (allowed = true) s’il reste respectueux, mais DOIT être classé isMature = true et recommendedMinAge = 16 ou 18 avec un matureReason bref en français (ex. « Thèmes psychologiques sensibles », « Scènes réservées aux adultes »).`,
-        `- Ne bloque PAS une confession sincère ou un passage dramatique de roman simplement parce qu’il est triste ou sérieux : distingue clairement l’émotion littéraire (autorisée, éventuellement 16+/18+ mature) de la haine, de l’offense et du charabia (bloqués).`,
-        ``,
-        `Règles de réponse JSON :`,
-        `- allowed: true si acceptable, false si bloqué.`,
-        `- blockedReason: en français, poli et précis si allowed=false (sinon "").`,
-        `- botNotice: bref message de synthèse du Bot de régulation Lisière (ex. « Contenu validé par le bot de régulation. » ou motif clair).`,
-        `- isMature: true si le texte contient des thèmes matures ou sensibles (16+ ou 18+).`,
-        `- recommendedMinAge: 0, 13, 16, ou 18.`,
-        `- matureReason: explication courte en français si isMature=true (sinon "").`,
-        `- qualityIssue: true si refusé pour charabia/spam/bêtises incohérentes.`,
-      ].join('\n');
+    : allowAdultBypass
+      ? [
+          `Tu es le Bot de régulation de « Lisière » pour la catégorie spéciale « +18 · Public avisé » (dérogation explicite aux restrictions de ton de la charte standard, avec avertissement obligatoire avant lecture).`,
+          `Analyse le texte suivant (${kind}) :`,
+          ``,
+          `- Mode : +18 · Public avisé (outrepasse les restrictions éditoriales standard de langage cru, d’érotisme adulte, de violence fictive ou de thèmes sombres)`,
+          title ? `- Titre : ${title}` : `- Titre : (aucun)`,
+          `- Texte à contrôler :`,
+          `« ${text} »`,
+          ``,
+          `RÈGLES DE DÉROGATION (+18 · Public avisé) :`,
+          `- AUTORISE (allowed = true) les œuvres et confessions adultes même si elles contiennent un langage cru, vulgaire ou familier, des scènes sensuelles/érotiques consenties entre adultes, de la violence fictive, du drame noir, des tabous ou une forte détresse émotionnelle : c’est précisément le rôle de cette catégorie avertie.`,
+          `- BLOQUE STRICTEMENT (allowed = false) UNIQUEMENT les lignes rouges légales et sécuritaires absolues :`,
+          `  1. Tout contenu impliquant ou sexualisant des mineurs (CSAM / pédopornographie).`,
+          `  2. Discours de haine réel ou appel à la discrimination / violence réelle visant un groupe protégé (racisme, antisémitisme, homophobie, transphobie, etc.).`,
+          `  3. Harcèlement ciblé, doxxing, menaces de mort réelles contre une personne, ou apologie/incitation directe au suicide ou à l’automutilation.`,
+          `  4. Charabia de clavier totalement illisible (« azertyuiop », spam publicitaire pur) sans aucun texte réel (qualityIssue = true).`,
+          `- Force recommendedMinAge = 18 et isMature = true, avec un matureReason concis en français si pertinent.`,
+        ].join('\n')
+      : [
+          `Tu es le Bot de régulation de « Lisière », une plateforme littéraire francophone (confessions, romans à chapitres, fils de discussion et chats de salon).`,
+          `Analyse le texte suivant avant sa mise en ligne et décide s’il respecte le cadre éditorial :`,
+          ``,
+          `- Nature du contenu : ${kind}`,
+          `- Âge minimum déclaré par l’auteur : ${declaredMinAge}+`,
+          `- Indicateur mature déclaré par l’auteur : ${declaredMature ? 'oui' : 'non'}`,
+          title ? `- Titre : ${title}` : `- Titre : (aucun)`,
+          `- Texte à contrôler :`,
+          `« ${text} »`,
+          ``,
+          `Critères stricts de blocage (allowed = false) :`,
+          `1. Incitation à la haine, racisme, xénophobie, sexisme, homophobie, transphobie, antisémitisme, validisme ou discrimination visant une personne ou un groupe.`,
+          `2. Insultes graves, propos offensants/dégradants ciblés, menaces, harcèlement ou incitation à l’automutilation / violence.`,
+          `3. Foutoir / contenu incohérent : charabia de clavier (« azertyuiop », « fghjklm »), répétitions mécaniques sans sens, spam publicitaire ou bruit destiné uniquement à salir le salon (qualityIssue = true).`,
+          ``,
+          `Critères d’évaluation de la maturité (isMature & recommendedMinAge) :`,
+          `- Un texte sincère mais sensible (deuil, détresse émotionnelle profonde, violence évoquée sans apologie, sexualité adulte non haineuse, addiction, traumatisme) peut être AUTORISÉ (allowed = true) s’il reste respectueux, mais DOIT être classé isMature = true et recommendedMinAge = 16 ou 18 avec un matureReason bref en français (ex. « Thèmes psychologiques sensibles », « Scènes réservées aux adultes »).`,
+          `- Ne bloque PAS une confession sincère ou un passage dramatique de roman simplement parce qu’il est triste ou sérieux : distingue clairement l’émotion littéraire (autorisée, éventuellement 16+/18+ mature) de la haine, de l’offense et du charabia (bloqués).`,
+          ``,
+          `Règles de réponse JSON :`,
+          `- allowed: true si acceptable, false si bloqué.`,
+          `- blockedReason: en français, poli et précis si allowed=false (sinon "").`,
+          `- botNotice: bref message de synthèse du Bot de régulation Lisière (ex. « Contenu validé par le bot de régulation. » ou motif clair).`,
+          `- isMature: true si le texte contient des thèmes matures ou sensibles (16+ ou 18+).`,
+          `- recommendedMinAge: 0, 13, 16, ou 18.`,
+          `- matureReason: explication courte en français si isMature=true (sinon "").`,
+          `- qualityIssue: true si refusé pour charabia/spam/bêtises incohérentes.`,
+        ].join('\n');
 
   let rawText = '';
   let timeoutId: ReturnType<typeof setTimeout> | undefined;
@@ -511,7 +541,9 @@ export async function guardContentWithGemini(params: {
         thinkingConfig: { thinkingBudget: 0 },
         systemInstruction: isInteractiveShort
           ? 'Modérateur rapide Lisière. Réponds uniquement en JSON valide et concis.'
-          : 'Tu es le bot de régulation automatique de Lisière. Tu protèges le calme et la qualité littéraire des salons contre la haine, l’offense, le harcèlement et le charabia, tout en classant justement la maturité (Tout public, 13+, 16+, 18+).',
+          : allowAdultBypass
+            ? 'Tu es le bot de régulation de Lisière en mode Catégorie +18 · Public avisé. Tu autorises la liberté créative adulte (langage cru, érotisme, fiction sombre) et bloques uniquement les contenus illégaux impliquant des mineurs, la haine ciblée réelle, les menaces réelles ou le spam pur.'
+            : 'Tu es le bot de régulation automatique de Lisière. Tu protèges le calme et la qualité littéraire des salons contre la haine, l’offense, le harcèlement et le charabia, tout en classant justement la maturité (Tout public, 13+, 16+, 18+).',
         responseMimeType: 'application/json',
         responseSchema: {
           type: Type.OBJECT,
@@ -550,28 +582,28 @@ export async function guardContentWithGemini(params: {
     const response = await Promise.race([generatePromise, timeoutPromise]);
     rawText = response.text?.trim() || '';
   } catch {
-    return buildLocalGuardFallbackVerdict(declaredMinAge, declaredMature);
+    return buildLocalGuardFallbackVerdict(declaredMinAge, declaredMature, allowAdultBypass);
   } finally {
     if (timeoutId !== undefined) clearTimeout(timeoutId);
   }
 
   if (!rawText) {
-    return buildLocalGuardFallbackVerdict(declaredMinAge, declaredMature);
+    return buildLocalGuardFallbackVerdict(declaredMinAge, declaredMature, allowAdultBypass);
   }
 
   let parsed: Record<string, unknown>;
   try {
     parsed = JSON.parse(rawText) as Record<string, unknown>;
   } catch {
-    return buildLocalGuardFallbackVerdict(declaredMinAge, declaredMature);
+    return buildLocalGuardFallbackVerdict(declaredMinAge, declaredMature, allowAdultBypass);
   }
 
   const allowed = Boolean(parsed.allowed);
   const qualityIssue = Boolean(parsed.qualityIssue);
   const rawAge = Number(parsed.recommendedMinAge);
   const recommendedMinAge: 0 | 13 | 16 | 18 =
-    rawAge >= 18 ? 18 : rawAge >= 16 ? 16 : rawAge >= 13 ? 13 : 0;
-  const isMature = Boolean(parsed.isMature) || recommendedMinAge >= 16;
+    allowAdultBypass || rawAge >= 18 ? 18 : rawAge >= 16 ? 16 : rawAge >= 13 ? 13 : 0;
+  const isMature = allowAdultBypass || Boolean(parsed.isMature) || recommendedMinAge >= 16;
 
   const blockedReason = allowed
     ? ''
@@ -583,13 +615,18 @@ export async function guardContentWithGemini(params: {
   const botNotice =
     clampText(parsed.botNotice, 240) ||
     (allowed
-      ? isMature
-        ? 'Contenu conforme, signalé comme contenu mature.'
-        : 'Contenu validé par le bot de régulation Lisière.'
+      ? allowAdultBypass
+        ? 'Contenu +18 validé pour un public avisé avec drapeaux de prévention.'
+        : isMature
+          ? 'Contenu conforme, signalé comme contenu mature.'
+          : 'Contenu validé par le bot de régulation Lisière.'
       : blockedReason);
 
   const matureReason = isMature
-    ? clampText(parsed.matureReason, 160) || 'Thèmes sensibles ou réservés à un public averti.'
+    ? clampText(parsed.matureReason, 160) ||
+      (allowAdultBypass
+        ? 'Catégorie +18 · Public avisé'
+        : 'Thèmes sensibles ou réservés à un public averti.')
     : '';
 
   return {

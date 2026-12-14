@@ -49,6 +49,7 @@ import {
   evaluateNovelChapterLength,
   evaluateStoryFormatCompliance,
   getStoryAgeAccessBlockReason,
+  isAdult18Story,
   shouldShowMatureWarning,
 } from '../lib/contentRegulation';
 import { buildEngagementBadgesByUser } from '../lib/memberBadges';
@@ -66,7 +67,10 @@ import {
 } from '../lib/storySecrets';
 import { AppModal } from './AppModal';
 import { LisiereSelect } from './LisiereSelect';
-import { MatureContentBadge } from './MatureContentBadge';
+import {
+  AdultPreventionFlagsRow,
+  MatureContentBadge,
+} from './MatureContentBadge';
 import { AudioListeningScreen } from './AudioListeningScreen';
 import { AudioReadingSetupModal } from './AudioReadingSetupModal';
 import {
@@ -110,6 +114,7 @@ import {
   updateNovelSeriesStatus,
   updateProfileCommentsDisabled,
   updateStoryVisibility,
+  updateUserAgeProfile,
   upsertPassageReaction,
 } from '../lib/storyService';
 import {
@@ -204,6 +209,9 @@ export function StoryReaderModal({
     return new Set(mods.map((m) => m.userId));
   }, [story, moderatorsBySalon]);
   const [matureAcknowledged, setMatureAcknowledged] = useState(false);
+  const [inlineAgeInput, setInlineAgeInput] = useState('');
+  const [inlineAgeBusy, setInlineAgeBusy] = useState(false);
+  const [inlineAgeError, setInlineAgeError] = useState<string | null>(null);
   const [favAuthorBusy, setFavAuthorBusy] = useState(false);
   const [showSharePanel, setShowSharePanel] = useState(false);
   const [shareLinkCopied, setShareLinkCopied] = useState(false);
@@ -376,6 +384,9 @@ export function StoryReaderModal({
   useEffect(() => {
     if (!currentStoryId) return;
     setMatureAcknowledged(false);
+    setInlineAgeInput('');
+    setInlineAgeBusy(false);
+    setInlineAgeError(null);
     setZenMode(false);
     setShowMusicPanel(false);
     setShowAudioDescriptionPanel(false);
@@ -1390,10 +1401,12 @@ export function StoryReaderModal({
       setChapterError(inlineChapterLengthEval.message);
       return;
     }
+    const storyAdultBypass = isAdult18Story(story);
     const chapHygiene = checkLocalContentHygiene(chapterContent, {
       label: 'Ce chapitre',
       minWords: 200,
       strictSentenceQuality: true,
+      allowAdultBypass: storyAdultBypass,
     });
     if (!chapHygiene.ok) {
       setChapterError(chapHygiene.reason ?? 'Veuillez vérifier la qualité de ce chapitre.');
@@ -1421,8 +1434,9 @@ export function StoryReaderModal({
         kind: 'chapter',
         title: chapterTitle,
         text: chapterContent,
-        declaredMinAge: story.minAge ?? 0,
-        isMature: story.isMature,
+        declaredMinAge: storyAdultBypass ? 18 : (story.minAge ?? 0),
+        isMature: Boolean(story.isMature || storyAdultBypass),
+        allowAdultBypass: storyAdultBypass,
       });
       if (!verdict.allowed) {
         setChapterError(
@@ -2192,7 +2206,12 @@ export function StoryReaderModal({
                       {story.customSalonVisibility === 'private' ? 'Salon privé' : 'Brouillon'}
                     </span>
                   )}
-                  <MatureContentBadge minAge={story.minAge} isMature={story.isMature} />
+                  <MatureContentBadge
+                    minAge={story.minAge}
+                    isMature={story.isMature}
+                    adultCharterBypass={story.adultCharterBypass}
+                    preventionFlags={story.preventionFlags}
+                  />
                 </div>
 
                 <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
@@ -2910,21 +2929,109 @@ export function StoryReaderModal({
                 </div>
               </div>
             ) : ageBlockReason !== null ? (
-              <div className="my-4 bg-white dark:bg-stone-900 border border-amber-300 dark:border-sky-800/70 rounded-lg p-6 sm:p-8 space-y-4">
+              <div className="my-4 bg-white dark:bg-stone-900 border border-rose-200 dark:border-rose-900/70 rounded-xl p-6 sm:p-8 space-y-4">
                 <div className="flex flex-wrap items-center gap-2.5">
-                  <ShieldAlert className="w-5 h-5 text-amber-700 dark:text-sky-400 shrink-0" />
+                  <ShieldAlert className="w-5 h-5 text-rose-700 dark:text-rose-400 shrink-0" />
                   <h2 className="font-display text-xl font-medium text-stone-900 dark:text-stone-100">
-                    Contenu protégé par limite d’âge
+                    {isAdult18Story(story)
+                      ? 'Catégorie +18 · Public avisé'
+                      : 'Contenu protégé par limite d’âge'}
                   </h2>
-                  <MatureContentBadge minAge={story.minAge} isMature={story.isMature} />
+                  <MatureContentBadge
+                    minAge={story.minAge}
+                    isMature={story.isMature}
+                    adultCharterBypass={story.adultCharterBypass}
+                    preventionFlags={story.preventionFlags}
+                  />
                 </div>
                 <p className="text-sm text-stone-700 dark:text-stone-300 leading-relaxed">{ageBlockReason}</p>
+                {isAdult18Story(story) && (
+                  <div className="rounded-lg border border-rose-200/80 dark:border-rose-900/60 bg-rose-50/70 dark:bg-rose-950/30 p-3.5 space-y-2">
+                    <p className="text-xs font-medium text-rose-950 dark:text-rose-200">
+                      Avertissements & indicateurs de prévention :
+                    </p>
+                    <AdultPreventionFlagsRow
+                      minAge={story.minAge}
+                      isMature={story.isMature}
+                      adultCharterBypass={story.adultCharterBypass}
+                      preventionFlags={story.preventionFlags}
+                      matureReason={story.matureReason}
+                    />
+                  </div>
+                )}
+                {user && viewerAge === null && (
+                  <form
+                    onSubmit={async (e) => {
+                      e.preventDefault();
+                      const parsed = Number(inlineAgeInput);
+                      if (
+                        !Number.isFinite(parsed) ||
+                        parsed < FIELD_LIMITS.userAge.min ||
+                        parsed > FIELD_LIMITS.userAge.max
+                      ) {
+                        setInlineAgeError(
+                          `Indiquez un âge compris entre ${FIELD_LIMITS.userAge.min} et ${FIELD_LIMITS.userAge.max} ans.`
+                        );
+                        return;
+                      }
+                      setInlineAgeError(null);
+                      setInlineAgeBusy(true);
+                      try {
+                        await updateUserAgeProfile(user.uid, parsed);
+                      } catch (err) {
+                        setInlineAgeError(
+                          formatFriendlyFirestoreError(
+                            err,
+                            'Impossible d’enregistrer votre âge pour le moment.'
+                          )
+                        );
+                      } finally {
+                        setInlineAgeBusy(false);
+                      }
+                    }}
+                    className="rounded-lg border border-stone-200 dark:border-stone-800 bg-[#FBF9F5] dark:bg-stone-950 p-3.5 space-y-2.5"
+                  >
+                    <label
+                      htmlFor="reader-inline-age-input"
+                      className="block text-xs font-medium text-stone-800 dark:text-stone-200"
+                    >
+                      Renseigner directement votre âge ({FIELD_LIMITS.userAge.min}–{FIELD_LIMITS.userAge.max} ans)
+                    </label>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <input
+                        id="reader-inline-age-input"
+                        type="number"
+                        min={FIELD_LIMITS.userAge.min}
+                        max={FIELD_LIMITS.userAge.max}
+                        value={inlineAgeInput}
+                        onChange={(e) => {
+                          setInlineAgeInput(e.target.value);
+                          setInlineAgeError(null);
+                        }}
+                        placeholder="Votre âge"
+                        className="w-28 min-h-[38px] px-3 py-1.5 rounded-md border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900 text-xs text-stone-900 dark:text-stone-100 focus:outline-none focus:border-[#1B365D] dark:focus:border-sky-400"
+                      />
+                      <button
+                        type="submit"
+                        disabled={inlineAgeBusy}
+                        className="min-h-[38px] px-3.5 py-1.5 text-xs font-medium text-white bg-[#1B365D] dark:bg-sky-700 rounded-md hover:bg-[#132744] disabled:opacity-60 whitespace-nowrap"
+                      >
+                        {inlineAgeBusy ? 'Enregistrement…' : 'Confirmer mon âge'}
+                      </button>
+                    </div>
+                    {inlineAgeError && (
+                      <p role="alert" className="text-xs text-rose-700 dark:text-rose-300">
+                        {inlineAgeError}
+                      </p>
+                    )}
+                  </form>
+                )}
                 <div className="flex flex-wrap items-center gap-2.5 pt-1">
                   {!user ? (
                     <button
                       type="button"
                       onClick={() => void signInWithGoogle()}
-                      className="min-h-[40px] px-4 py-2 text-xs font-medium text-white bg-[#1B365D] dark:bg-sky-700 rounded-md hover:bg-[#132744]"
+                      className="min-h-[40px] px-4 py-2 text-xs font-medium text-white bg-[#1B365D] dark:bg-sky-700 rounded-md hover:bg-[#132744] whitespace-nowrap"
                     >
                       Se connecter avec Google
                     </button>
@@ -2936,52 +3043,107 @@ export function StoryReaderModal({
                           onClose();
                           onOpenAgeSettings();
                         }}
-                        className="min-h-[40px] px-4 py-2 text-xs font-medium text-white bg-[#1B365D] dark:bg-sky-700 rounded-md hover:bg-[#132744]"
+                        className="min-h-[40px] px-4 py-2 text-xs font-medium text-stone-800 dark:text-stone-200 bg-[#FBF9F5] dark:bg-stone-800 border border-stone-300 dark:border-stone-700 rounded-md hover:border-stone-500 whitespace-nowrap"
                       >
-                        Renseigner ou modifier mon âge
+                        Paramètres d’âge
                       </button>
                     )
                   )}
                   <button
                     type="button"
                     onClick={onClose}
-                    className="min-h-[40px] px-4 py-2 text-xs font-medium text-stone-700 dark:text-stone-200 bg-[#FBF9F5] dark:bg-stone-800 border border-stone-300 dark:border-stone-700 rounded-md hover:border-stone-500"
+                    className="min-h-[40px] px-4 py-2 text-xs font-medium text-stone-700 dark:text-stone-200 bg-[#FBF9F5] dark:bg-stone-800 border border-stone-300 dark:border-stone-700 rounded-md hover:border-stone-500 whitespace-nowrap"
                   >
                     Fermer
                   </button>
                 </div>
               </div>
             ) : needsMatureGate ? (
-              <div className="my-4 bg-white dark:bg-stone-900 border border-amber-300 dark:border-sky-800/70 rounded-lg p-6 sm:p-8 space-y-4">
+              <div
+                className={`my-4 bg-white dark:bg-stone-900 rounded-xl p-6 sm:p-8 space-y-4 border ${
+                  isAdult18Story(story)
+                    ? 'border-rose-200 dark:border-rose-900/70'
+                    : 'border-amber-300 dark:border-sky-800/70'
+                }`}
+              >
                 <div className="flex flex-wrap items-center gap-2.5">
-                  <ShieldAlert className="w-5 h-5 text-amber-700 dark:text-sky-400 shrink-0" />
-                  <h2 className="font-display text-xl font-medium text-stone-900 dark:text-stone-100">
-                    Avertissement · Contenu mature
+                  <ShieldAlert
+                    className={`w-5 h-5 shrink-0 ${
+                      isAdult18Story(story)
+                        ? 'text-rose-700 dark:text-rose-400'
+                        : 'text-amber-700 dark:text-sky-400'
+                    }`}
+                  />
+                  <h2 className="font-display text-xl sm:text-2xl font-medium text-stone-900 dark:text-stone-100">
+                    {isAdult18Story(story)
+                      ? 'Catégorie +18 · Public avisé'
+                      : 'Avertissement · Contenu mature'}
                   </h2>
-                  <MatureContentBadge minAge={story.minAge} isMature={story.isMature} />
+                  <MatureContentBadge
+                    minAge={story.minAge}
+                    isMature={story.isMature}
+                    adultCharterBypass={story.adultCharterBypass}
+                    preventionFlags={story.preventionFlags}
+                  />
                 </div>
-                <p className="text-sm text-stone-700 dark:text-stone-300 leading-relaxed">
-                  Même si ce récit est adapté à votre tranche d’âge, il aborde des thèmes sensibles ou matures. Prenez connaissance de cet avertissement avant de poursuivre la lecture.
-                </p>
-                {story.matureReason && (
-                  <p className="text-xs text-amber-950 dark:text-sky-200 bg-amber-50 dark:bg-sky-950/40 border border-amber-200 dark:border-sky-800 rounded-md px-3.5 py-2.5">
-                    Précision : {story.matureReason}
-                  </p>
+
+                {isAdult18Story(story) ? (
+                  <>
+                    <div className="rounded-xl border border-rose-200 dark:border-rose-900/70 bg-rose-50/75 dark:bg-rose-950/35 p-4 space-y-3">
+                      <p className="font-display text-lg font-medium text-rose-950 dark:text-rose-100 leading-snug">
+                        Cette histoire et ce contenu sont destinés à un public avisé (+18). Voulez-vous vraiment le lire ?
+                      </p>
+                      <p className="text-xs text-rose-900/90 dark:text-rose-200/90 leading-relaxed">
+                        Classé en catégorie +18, ce récit outrepasse les restrictions habituelles de ton et de registre de la charte éditoriale (tout en restant soumis aux règles absolues de sécurité). Prenez connaissance des indicateurs de prévention ci-dessous avant d’ouvrir le texte.
+                      </p>
+                      <AdultPreventionFlagsRow
+                        minAge={story.minAge}
+                        isMature={story.isMature}
+                        adultCharterBypass={story.adultCharterBypass}
+                        preventionFlags={story.preventionFlags}
+                        matureReason={story.matureReason}
+                      />
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <p className="text-sm text-stone-700 dark:text-stone-300 leading-relaxed">
+                      Même si ce récit est adapté à votre tranche d’âge, il aborde des thèmes sensibles ou matures. Prenez connaissance de cet avertissement avant de poursuivre la lecture.
+                    </p>
+                    {(story.matureReason || (story.preventionFlags && story.preventionFlags.length > 0)) && (
+                      <div className="rounded-lg border border-amber-200 dark:border-sky-800 bg-amber-50/75 dark:bg-sky-950/40 px-3.5 py-2.5 space-y-2">
+                        <AdultPreventionFlagsRow
+                          minAge={story.minAge}
+                          isMature={story.isMature}
+                          adultCharterBypass={story.adultCharterBypass}
+                          preventionFlags={story.preventionFlags}
+                          matureReason={story.matureReason}
+                        />
+                      </div>
+                    )}
+                  </>
                 )}
+
                 <div className="flex flex-wrap items-center gap-2.5 pt-1">
                   <button
                     type="button"
                     onClick={() => setMatureAcknowledged(true)}
-                    className="min-h-[40px] px-4 py-2 text-xs font-medium text-white bg-[#1B365D] dark:bg-sky-700 rounded-md hover:bg-[#132744]"
+                    className={`min-h-[42px] px-5 py-2 text-xs font-medium text-white rounded-full transition-opacity hover:opacity-95 whitespace-nowrap ${
+                      isAdult18Story(story)
+                        ? 'bg-rose-800 dark:bg-rose-700'
+                        : 'bg-[#1B365D] dark:bg-sky-700'
+                    }`}
                   >
-                    J’ai compris — Afficher le récit
+                    {isAdult18Story(story)
+                      ? 'Oui, je veux vraiment le lire (+18)'
+                      : 'J’ai compris — Afficher le récit'}
                   </button>
                   <button
                     type="button"
                     onClick={onClose}
-                    className="min-h-[40px] px-4 py-2 text-xs font-medium text-stone-700 dark:text-stone-200 bg-[#FBF9F5] dark:bg-stone-800 border border-stone-300 dark:border-stone-700 rounded-md hover:border-stone-500"
+                    className="min-h-[42px] px-4 py-2 text-xs font-medium text-stone-700 dark:text-stone-200 bg-[#FBF9F5] dark:bg-stone-800 border border-stone-300 dark:border-stone-700 rounded-full hover:border-stone-500 whitespace-nowrap"
                   >
-                    Revenir aux récits
+                    {isAdult18Story(story) ? 'Non, revenir aux récits' : 'Revenir aux récits'}
                   </button>
                 </div>
               </div>
@@ -3111,11 +3273,39 @@ export function StoryReaderModal({
                 )}
 
                 {!zenMode && storyIsMature && (
-                  <div className="mb-6 px-3.5 py-2.5 rounded-md border border-amber-200 dark:border-sky-800/70 bg-amber-50/75 dark:bg-sky-950/35 text-xs text-amber-950 dark:text-sky-200 flex flex-wrap items-center gap-2">
-                    <ShieldAlert className="w-4 h-4 text-amber-700 dark:text-sky-400 shrink-0" />
-                    <span className="font-semibold">Contenu mature</span>
-                    {story.matureReason && (
-                      <span>· {story.matureReason}</span>
+                  <div
+                    className={`mb-6 px-3.5 py-2.5 rounded-lg border text-xs space-y-1.5 ${
+                      isAdult18Story(story)
+                        ? 'border-rose-200 dark:border-rose-900/70 bg-rose-50/75 dark:bg-rose-950/35 text-rose-950 dark:text-rose-200'
+                        : 'border-amber-200 dark:border-sky-800/70 bg-amber-50/75 dark:bg-sky-950/35 text-amber-950 dark:text-sky-200'
+                    }`}
+                  >
+                    <div className="flex flex-wrap items-center gap-2">
+                      <ShieldAlert
+                        className={`w-4 h-4 shrink-0 ${
+                          isAdult18Story(story)
+                            ? 'text-rose-700 dark:text-rose-400'
+                            : 'text-amber-700 dark:text-sky-400'
+                        }`}
+                      />
+                      <span className="font-semibold">
+                        {isAdult18Story(story)
+                          ? 'Catégorie +18 · Public avisé'
+                          : 'Contenu mature'}
+                      </span>
+                      {story.matureReason && !isAdult18Story(story) && (
+                        <span>· {story.matureReason}</span>
+                      )}
+                    </div>
+                    {isAdult18Story(story) && (
+                      <AdultPreventionFlagsRow
+                        minAge={story.minAge}
+                        isMature={story.isMature}
+                        adultCharterBypass={story.adultCharterBypass}
+                        preventionFlags={story.preventionFlags}
+                        matureReason={story.matureReason}
+                        compact
+                      />
                     )}
                   </div>
                 )}

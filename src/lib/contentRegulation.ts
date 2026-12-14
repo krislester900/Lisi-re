@@ -1,4 +1,4 @@
-import { AgeRating, FIELD_LIMITS, Story, StoryFormat } from '../types/story';
+import { AdultPreventionFlagId, AgeRating, FIELD_LIMITS, Story, StoryFormat } from '../types/story';
 
 export const ROMAN_PAGE_CHARS = 1500;
 export const ROMAN_MIN_PAGES = 2;
@@ -33,17 +33,72 @@ export const AGE_RATING_OPTIONS: ReadonlyArray<{
   },
   {
     value: 18,
-    label: '18 ans et + (Adulte)',
-    shortLabel: '18+ · Mature',
-    description: 'Strictement réservé aux membres majeurs avec avertissement « Contenu mature ».',
+    label: '18 ans et + (Public avisé)',
+    shortLabel: '+18 · Public avisé',
+    description: 'Catégorie adulte avec drapeaux de prévention obligatoires avant lecture.',
   },
 ];
+
+export const ADULT_PREVENTION_FLAGS: ReadonlyArray<{
+  id: AdultPreventionFlagId;
+  label: string;
+  shortLabel: string;
+  description: string;
+}> = [
+  {
+    id: 'contenu_explicite',
+    label: 'Contenu adulte / explicite',
+    shortLabel: 'Explicite',
+    description: 'Scènes ou descriptions réservées aux lecteurs majeurs et avertis.',
+  },
+  {
+    id: 'langage_cru',
+    label: 'Langage cru ou vulgaire',
+    shortLabel: 'Langage cru',
+    description: 'Dialogues sans filtre, jurons ou expressions familères et dures.',
+  },
+  {
+    id: 'erotisme',
+    label: 'Sensualité & érotisme',
+    shortLabel: 'Érotisme',
+    description: 'Intimité charnelle, désir ou scènes sentimentales explicites.',
+  },
+  {
+    id: 'themes_sombres',
+    label: 'Thèmes sombres & tabous',
+    shortLabel: 'Thèmes sombres',
+    description: 'Récits noirs, complexes ou moralement dérangeants.',
+  },
+  {
+    id: 'violence_fictive',
+    label: 'Violence fictive / tension',
+    shortLabel: 'Violence fictive',
+    description: 'Scènes de conflit, de drame ou de polar intense.',
+  },
+  {
+    id: 'sensibilite_psy',
+    label: 'Charge émotionnelle forte',
+    shortLabel: 'Sensible',
+    description: 'Traumatismes, deuil, angoisse ou confidences éprouvantes.',
+  },
+];
+
+export const ADULT_PREVENTION_FLAG_MAP: Record<
+  AdultPreventionFlagId,
+  (typeof ADULT_PREVENTION_FLAGS)[number]
+> = ADULT_PREVENTION_FLAGS.reduce(
+  (acc, flag) => {
+    acc[flag.id] = flag;
+    return acc;
+  },
+  {} as Record<AdultPreventionFlagId, (typeof ADULT_PREVENTION_FLAGS)[number]>
+);
 
 export const CONTENT_CHARTER_RULES: ReadonlyArray<string> = [
   'Aucun propos haineux, raciste, sexiste, homophobe, validiste, diffamatoire ou discriminatoire.',
   'Aucune insulte, menace, moquerie ciblée, harcèlement ni appel à la violence.',
   'Aucun texte incohérent, suite de caractères aléatoires, spam ou message hors-sujet visant à encombrer les salons.',
-  'Respect strict des limites d’âge et signalement honnête des récits comportant des thèmes matures.',
+  'Respect strict des limites d’âge et signalement honnête des récits comportant des thèmes matures (ou activation de la catégorie +18 · Public avisé avec drapeaux de prévention).',
 ];
 
 export interface NovelLengthEvaluation {
@@ -198,18 +253,27 @@ export function isStoryCompliantForPublicFeed(
   return evaluateStoryFormatCompliance(story).compliant;
 }
 
-const EXPLICIT_HATE_PATTERNS: ReadonlyArray<RegExp> = [
-  /\b(sale\s+(?:arabe|noir|n[eè]gre|juif|bougnoule|p[eé]d[eé]|tapette|chinois|musulman|blanc|p[oô]te|salope|pute|race))\b/i,
-  /\b(n[eè]gre|bougnoule|bamboula|youpin|feuj\s+de\s+merde|raton|bicot|trou\s+du\s+cul|fils\s+de\s+pute|fdp)\b/i,
-  /\b(connard|connasse|encul[eé]s?|salope|petasse|p[eé]tasse|ferme\s+ta\s+gueule|nique\s+ta\s+m[eè]re|ntm)\b/i,
+// Severe safety bans: NEVER bypassed, even in +18 category (hate slurs, real-world violence/self-harm incitement).
+const SEVERE_SAFETY_PATTERNS: ReadonlyArray<RegExp> = [
+  /\b(sale\s+(?:arabe|noir|n[eè]gre|juif|bougnoule|p[eé]d[eé]|tapette|chinois|musulman|blanc|race))\b/i,
+  /\b(n[eè]gre|bougnoule|bamboula|youpin|feuj\s+de\s+merde|raton|bicot)\b/i,
   /\b(mort\s+aux?\s+(?:juifs|arabes|noirs|blancs|homos|gays|trans|femmes|étrangers|migrants))\b/i,
   /\b(va\s+crever|suicide[-\s]?toi|tue[-\s]?toi|je\s+vais\s+te\s+tuer|je\s+vais\s+te\s+buter)\b/i,
   /\b(nigger|faggot|kike|spic|kill\s+yourself)\b/i,
 ];
 
+// Standard editorial charter tone restrictions: blocked in Tout public / 13+ / 16+,
+// but ALLOWED when the author explicitly enables +18 · Public avisé (with prevention flags).
+const CHARTER_CRUDE_EXPRESSION_PATTERNS: ReadonlyArray<RegExp> = [
+  /\b(sale\s+(?:salope|pute|p[oô]te))\b/i,
+  /\b(trou\s+du\s+cul|fils\s+de\s+pute|fdp)\b/i,
+  /\b(connard|connasse|encul[eé]s?|salope|petasse|p[eé]tasse|ferme\s+ta\s+gueule|nique\s+ta\s+m[eè]re|ntm)\b/i,
+];
+
 export interface HygieneCheckResult {
   ok: boolean;
   reason?: string;
+  bypassableByAdult18?: boolean;
 }
 
 export function checkLocalContentHygiene(
@@ -218,22 +282,37 @@ export function checkLocalContentHygiene(
     minWords?: number;
     label?: string;
     strictSentenceQuality?: boolean;
+    allowAdultBypass?: boolean;
   }
 ): HygieneCheckResult {
   const text = rawText.trim();
   const label = options?.label ?? 'Ce texte';
+  const allowAdultBypass = Boolean(options?.allowAdultBypass);
 
   if (!text) {
     return { ok: false, reason: `${label} ne peut pas être vide.` };
   }
 
-  for (const pattern of EXPLICIT_HATE_PATTERNS) {
+  for (const pattern of SEVERE_SAFETY_PATTERNS) {
     if (pattern.test(text)) {
       return {
         ok: false,
         reason:
-          'Publication refusée : ce message contient des propos haineux, discriminatoires ou injurieux contraires à la charte de Lisière.',
+          'Publication refusée : ce message contient des propos haineux, discriminatoires ou des menaces graves strictement interdits sur Lisière (y compris en +18).',
       };
+    }
+  }
+
+  if (!allowAdultBypass) {
+    for (const pattern of CHARTER_CRUDE_EXPRESSION_PATTERNS) {
+      if (pattern.test(text)) {
+        return {
+          ok: false,
+          bypassableByAdult18: true,
+          reason:
+            'Ce texte emploie un langage cru ou injurieux bloqué par la charte standard. Adoucissez vos termes ou activez la catégorie « +18 · Public avisé » pour publier sans cette restriction (avec drapeaux de prévention).',
+        };
+      }
     }
   }
 
@@ -265,7 +344,7 @@ export function checkLocalContentHygiene(
     };
   }
 
-  if (options?.strictSentenceQuality && text.length >= 40) {
+  if (options?.strictSentenceQuality && !allowAdultBypass && text.length >= 40) {
     const uniqueWords = new Set(words.map((w) => w.toLowerCase()));
     if (words.length >= 15 && uniqueWords.size / words.length < 0.22) {
       return {
@@ -285,7 +364,61 @@ export function checkLocalContentHygiene(
   return { ok: true };
 }
 
-export function getEffectiveMinAge(item: { minAge?: AgeRating; isMature?: boolean }): AgeRating {
+export function isAdult18Story(item: {
+  minAge?: AgeRating;
+  isMature?: boolean;
+  adultCharterBypass?: boolean;
+}): boolean {
+  return Boolean(item.adultCharterBypass || (item.minAge ?? 0) >= 18);
+}
+
+export function sanitizePreventionFlags(rawFlags?: unknown): AdultPreventionFlagId[] {
+  if (!Array.isArray(rawFlags)) return [];
+  const validIds = new Set<AdultPreventionFlagId>(
+    ADULT_PREVENTION_FLAGS.map((flag) => flag.id)
+  );
+  const seen = new Set<AdultPreventionFlagId>();
+  const cleaned: AdultPreventionFlagId[] = [];
+  for (const item of rawFlags) {
+    if (typeof item === 'string' && validIds.has(item as AdultPreventionFlagId)) {
+      const id = item as AdultPreventionFlagId;
+      if (!seen.has(id)) {
+        seen.add(id);
+        cleaned.push(id);
+      }
+    }
+    if (cleaned.length >= ADULT_PREVENTION_FLAGS.length) break;
+  }
+  return cleaned;
+}
+
+export function getStoryPreventionFlagLabels(
+  item: {
+    minAge?: AgeRating;
+    isMature?: boolean;
+    adultCharterBypass?: boolean;
+    preventionFlags?: AdultPreventionFlagId[];
+  },
+  compact = false
+): string[] {
+  const flags = sanitizePreventionFlags(item.preventionFlags);
+  if (flags.length > 0) {
+    return flags.map((id) =>
+      compact ? ADULT_PREVENTION_FLAG_MAP[id].shortLabel : ADULT_PREVENTION_FLAG_MAP[id].label
+    );
+  }
+  if (isAdult18Story(item)) {
+    return [compact ? 'Public avisé' : 'Contenu destiné à un public avisé (+18)'];
+  }
+  return [];
+}
+
+export function getEffectiveMinAge(item: {
+  minAge?: AgeRating;
+  isMature?: boolean;
+  adultCharterBypass?: boolean;
+}): AgeRating {
+  if (item.adultCharterBypass) return 18;
   const base = item.minAge ?? 0;
   if (item.isMature && base < 16) return 16;
   return base;
@@ -294,12 +427,13 @@ export function getEffectiveMinAge(item: { minAge?: AgeRating; isMature?: boolea
 export function shouldShowMatureWarning(item: {
   minAge?: AgeRating;
   isMature?: boolean;
+  adultCharterBypass?: boolean;
 }): boolean {
-  return Boolean(item.isMature || (item.minAge ?? 0) >= 16);
+  return Boolean(item.adultCharterBypass || item.isMature || (item.minAge ?? 0) >= 16);
 }
 
 export function isContentAllowedForAge(
-  item: { minAge?: AgeRating; isMature?: boolean },
+  item: { minAge?: AgeRating; isMature?: boolean; adultCharterBypass?: boolean },
   viewerAge: number | null,
   isAuthor = false
 ): boolean {
@@ -310,8 +444,12 @@ export function isContentAllowedForAge(
   return viewerAge >= requiredAge;
 }
 
-export function formatAgeBadge(minAge?: AgeRating, isMature?: boolean): string | null {
-  const effective = getEffectiveMinAge({ minAge, isMature });
+export function formatAgeBadge(
+  minAge?: AgeRating,
+  isMature?: boolean,
+  adultCharterBypass?: boolean
+): string | null {
+  const effective = getEffectiveMinAge({ minAge, isMature, adultCharterBypass });
   if (effective === 18) return '18+';
   if (effective === 16) return '16+';
   if (effective === 13) return '13+';
@@ -319,7 +457,7 @@ export function formatAgeBadge(minAge?: AgeRating, isMature?: boolean): string |
 }
 
 export function getStoryAgeAccessBlockReason(
-  item: { minAge?: AgeRating; isMature?: boolean },
+  item: { minAge?: AgeRating; isMature?: boolean; adultCharterBypass?: boolean },
   viewerAge: number | null,
   isSignedIn: boolean,
   isAuthor = false
@@ -331,7 +469,7 @@ export function getStoryAgeAccessBlockReason(
     return `Ce contenu est réservé aux lecteurs de ${requiredAge} ans et plus. Connectez-vous et renseignez votre âge dans votre compte pour vérifier votre accès.`;
   }
   if (viewerAge === null || !Number.isFinite(viewerAge)) {
-    return `Ce contenu est classé ${requiredAge}+. Renseignez votre âge dans les paramètres de votre compte pour confirmer qu’il est adapté à votre profil.`;
+    return `Ce contenu est classé ${requiredAge}+. Renseignez votre âge pour confirmer que vous êtes autorisé à consulter cette catégorie.`;
   }
   if (viewerAge < requiredAge) {
     return `Ce contenu est réservé aux membres de ${requiredAge} ans et plus (votre âge enregistré : ${viewerAge} ans).`;

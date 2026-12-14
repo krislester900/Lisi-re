@@ -399,6 +399,29 @@ service cloud.firestore {
         && (list.size() < 10 || isValidTaggedMemberItem(list[9]));
     }
 
+    function isValidPreventionFlag(flag) {
+      return flag is string
+        && flag in [
+          'contenu_explicite',
+          'langage_cru',
+          'erotisme',
+          'themes_sombres',
+          'violence_fictive',
+          'sensibilite_psy'
+        ];
+    }
+
+    function isValidPreventionFlagsList(list) {
+      return list is list
+        && list.size() <= 6
+        && (list.size() < 1 || isValidPreventionFlag(list[0]))
+        && (list.size() < 2 || isValidPreventionFlag(list[1]))
+        && (list.size() < 3 || isValidPreventionFlag(list[2]))
+        && (list.size() < 4 || isValidPreventionFlag(list[3]))
+        && (list.size() < 5 || isValidPreventionFlag(list[4]))
+        && (list.size() < 6 || isValidPreventionFlag(list[5]));
+    }
+
     function isValidFollowerLink(data) {
       return data.keys().hasAll(['followerId', 'targetUserId', 'createdAt'])
         && data.keys().hasOnly(['followerId', 'targetUserId', 'createdAt'])
@@ -613,7 +636,7 @@ service cloud.firestore {
           'storyFormat', 'novelGenre', 'coverUrl', 'plagiarismAttested',
           'releaseCadence', 'seriesStatus',
           'chapterCount', 'lastChapterId', 'promptQuestion', 'visibility', 'isAnonymous',
-          'minAge', 'isMature', 'matureReason', 'charterAttested',
+          'minAge', 'isMature', 'matureReason', 'adultCharterBypass', 'preventionFlags', 'charterAttested',
           'themeTrackTitle', 'themeTrackArtist', 'themeTrackUrl', 'themeTrackSource',
           'capsuleUnlockAt', 'riddleQuestion', 'riddleHint', 'riddleAnswerHash',
           'readingMinutes', 'resonanceCount', 'echoCount', 'lastEchoId',
@@ -631,6 +654,8 @@ service cloud.firestore {
         && (!('minAge' in data) || (data.minAge is int && data.minAge in [0, 13, 16, 18]))
         && (!('isAnonymous' in data) || data.isAnonymous is bool)
         && (!('isMature' in data) || data.isMature is bool)
+        && (!('adultCharterBypass' in data) || (data.adultCharterBypass is bool && (!data.adultCharterBypass || ('minAge' in data && data.minAge == 18 && 'isMature' in data && data.isMature == true))))
+        && (!('preventionFlags' in data) || isValidPreventionFlagsList(data.preventionFlags))
         && (!('charterAttested' in data) || data.charterAttested is bool)
         && (!('plagiarismAttested' in data) || data.plagiarismAttested is bool)
         && (!('customSalonVisibility' in data) || data.customSalonVisibility in ['public', 'private'])
@@ -1629,6 +1654,7 @@ service cloud.firestore {
               'authorName', 'title', 'excerpt', 'content', 'theme', 'storyScope',
               'storyFormat', 'novelGenre', 'coverUrl', 'plagiarismAttested',
               'releaseCadence', 'seriesStatus', 'minAge', 'isMature', 'matureReason',
+              'adultCharterBypass', 'preventionFlags',
               'charterAttested', 'themeTrackTitle', 'themeTrackArtist', 'themeTrackUrl',
               'themeTrackSource', 'capsuleUnlockAt', 'riddleQuestion', 'riddleHint',
               'riddleAnswerHash', 'promptQuestion', 'visibility', 'isAnonymous',

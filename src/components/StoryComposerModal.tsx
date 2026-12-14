@@ -11,6 +11,7 @@ import {
   Compass,
   EyeOff,
   Feather,
+  Flag,
   Globe,
   HelpCircle,
   ImagePlus,
@@ -34,11 +35,13 @@ import {
   ExpressWritingChallenge,
 } from '../lib/writingChallenges';
 import {
+  ADULT_PREVENTION_FLAGS,
   AGE_RATING_OPTIONS,
   checkLocalContentHygiene,
   CONTENT_CHARTER_RULES,
   evaluateConfessionLength,
   evaluateNovelChapterLength,
+  sanitizePreventionFlags,
 } from '../lib/contentRegulation';
 import { checkNovelPlagiarism } from '../lib/plagiarismCheck';
 import { compressNovelCover } from '../lib/storageService';
@@ -65,6 +68,7 @@ import {
   THEME_MAP,
 } from '../lib/themes';
 import {
+  AdultPreventionFlagId,
   AgeRating,
   CustomSalon,
   FIELD_LIMITS,
@@ -84,7 +88,7 @@ import {
   ChapterMusicThemePicker,
   ChapterThemeMusicSelection,
 } from './ChapterMusicThemePicker';
-import { MatureContentBadge } from './MatureContentBadge';
+import { AdultPreventionFlagsRow, MatureContentBadge } from './MatureContentBadge';
 import { LisiereSelect } from './LisiereSelect';
 import { NovelCoverArt } from './NovelCoverArt';
 
@@ -166,6 +170,9 @@ export function StoryComposerModal({
   const [isAnonymous, setIsAnonymous] = useState(false);
   const [minAge, setMinAge] = useState<AgeRating>(0);
   const [isMature, setIsMature] = useState(false);
+  const [adultCharterBypass, setAdultCharterBypass] = useState(false);
+  const [preventionFlags, setPreventionFlags] = useState<AdultPreventionFlagId[]>([]);
+  const [bypassPromptHint, setBypassPromptHint] = useState(false);
   const [matureReason, setMatureReason] = useState('');
   const [charterAttested, setCharterAttested] = useState(false);
   const [selectedCustomSalonId, setSelectedCustomSalonId] = useState<string | null>(
@@ -285,6 +292,7 @@ export function StoryComposerModal({
   useEffect(() => {
     if (!isOpen) return;
     setError(null);
+    setBypassPromptHint(false);
     setCoverError(null);
     setBotCheckBusy(false);
     if (editingStory) {
@@ -308,9 +316,17 @@ export function StoryComposerModal({
       setExcerpt(editingStory.excerpt);
       setVisibility(editingStory.visibility);
       setIsAnonymous(Boolean(editingStory.isAnonymous));
-      const editMinAge: AgeRating = editingStory.minAge ?? 0;
+      const editBypass = Boolean(
+        editingStory.adultCharterBypass || (editingStory.minAge ?? 0) >= 18
+      );
+      const editMinAge: AgeRating = editBypass ? 18 : (editingStory.minAge ?? 0);
+      const editFlags = sanitizePreventionFlags(editingStory.preventionFlags);
       setMinAge(editMinAge);
-      setIsMature(Boolean(editingStory.isMature || editMinAge >= 16));
+      setIsMature(Boolean(editingStory.isMature || editMinAge >= 16 || editBypass));
+      setAdultCharterBypass(editBypass);
+      setPreventionFlags(
+        editFlags.length > 0 ? editFlags : editBypass ? ['contenu_explicite'] : []
+      );
       setMatureReason(editingStory.matureReason ?? '');
       setCharterAttested(editingStory.charterAttested ?? true);
       setThemeTrack(
@@ -430,8 +446,11 @@ export function StoryComposerModal({
       setVisibility(initialCs?.visibility === 'private' ? 'private' : 'public');
       setIsAnonymous(false);
       const defaultSalonAge: AgeRating = initialCs?.minAge ?? 0;
+      const defaultAdult = defaultSalonAge >= 18;
       setMinAge(defaultSalonAge);
       setIsMature(defaultSalonAge >= 16);
+      setAdultCharterBypass(defaultAdult);
+      setPreventionFlags(defaultAdult ? ['contenu_explicite'] : []);
       setMatureReason('');
       setCharterAttested(false);
 
@@ -547,6 +566,8 @@ export function StoryComposerModal({
       setVisibility('public');
       setMinAge(0);
       setIsMature(false);
+      setAdultCharterBypass(false);
+      setPreventionFlags([]);
       if (!initialPrompt) {
         setPromptQuestion(THEME_MAP[theme].promptQuestion);
       }
@@ -561,11 +582,43 @@ export function StoryComposerModal({
       if (found.minAge) {
         setMinAge(found.minAge);
         if (found.minAge >= 16) setIsMature(true);
+        if (found.minAge >= 18) {
+          setAdultCharterBypass(true);
+          setPreventionFlags((prev) => (prev.length > 0 ? prev : ['contenu_explicite']));
+        }
       }
       if (!initialPrompt && found.promptQuestion) {
         setPromptQuestion(found.promptQuestion);
       }
     }
+  };
+
+  const enableAdult18Category = () => {
+    setAdultCharterBypass(true);
+    setMinAge(18);
+    setIsMature(true);
+    setPreventionFlags((prev) => (prev.length > 0 ? prev : ['contenu_explicite']));
+    setBypassPromptHint(false);
+    setError(null);
+  };
+
+  const disableAdult18Category = (nextMinAge: AgeRating = 0) => {
+    const wasAdultBypass = adultCharterBypass;
+    setAdultCharterBypass(false);
+    setMinAge(nextMinAge);
+    if (nextMinAge >= 16) {
+      setIsMature(true);
+    } else if (wasAdultBypass) {
+      setIsMature(false);
+      setPreventionFlags([]);
+    }
+    setBypassPromptHint(false);
+  };
+
+  const togglePreventionFlag = (flagId: AdultPreventionFlagId) => {
+    setPreventionFlags((prev) =>
+      prev.includes(flagId) ? prev.filter((item) => item !== flagId) : [...prev, flagId]
+    );
   };
 
   const handleInsertStarter = () => {
@@ -597,6 +650,7 @@ export function StoryComposerModal({
 
   const handleGoToStep = (target: ComposerStep) => {
     setError(null);
+    setBypassPromptHint(false);
     if (
       target >= 2 &&
       !isAppendMode &&
@@ -626,12 +680,19 @@ export function StoryComposerModal({
         setStep(2);
         return;
       }
+      const effectiveBypass = isAppendMode
+        ? Boolean(selectedNovel?.adultCharterBypass || (selectedNovel?.minAge ?? 0) >= 18)
+        : adultCharterBypass;
       const hygiene = checkLocalContentHygiene(activeContentValue, {
         label: storyFormat === 'roman' ? 'Ce chapitre' : 'Votre confession',
         minWords: storyFormat === 'roman' ? 200 : 12,
         strictSentenceQuality: true,
+        allowAdultBypass: effectiveBypass,
       });
       if (!hygiene.ok) {
+        setBypassPromptHint(
+          Boolean(hygiene.bypassableByAdult18 && !effectiveBypass && !isAppendMode)
+        );
         setError(hygiene.reason ?? 'Veuillez vérifier la qualité et le respect de votre texte.');
         setStep(2);
         return;
@@ -660,6 +721,7 @@ export function StoryComposerModal({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+    setBypassPromptHint(false);
 
     if (step < 3) {
       handleNextStep();
@@ -667,6 +729,9 @@ export function StoryComposerModal({
     }
 
     if (isAppendMode && selectedNovel) {
+      const novelAdultBypass = Boolean(
+        selectedNovel.adultCharterBypass || (selectedNovel.minAge ?? 0) >= 18
+      );
       if (chapterTitle.trim().length < FIELD_LIMITS.chapterTitle.min) {
         setError('Donnez un titre d’au moins 2 caractères à ce chapitre.');
         setStep(2);
@@ -682,6 +747,7 @@ export function StoryComposerModal({
         label: 'Ce chapitre',
         minWords: 200,
         strictSentenceQuality: true,
+        allowAdultBypass: novelAdultBypass,
       });
       if (!chapHygiene.ok) {
         setError(chapHygiene.reason ?? 'Veuillez vérifier la rédaction de ce chapitre.');
@@ -714,8 +780,9 @@ export function StoryComposerModal({
           kind: 'chapter',
           title: chapterTitle,
           text: chapterContent,
-          declaredMinAge: selectedNovel.minAge ?? 0,
-          isMature: selectedNovel.isMature,
+          declaredMinAge: novelAdultBypass ? 18 : (selectedNovel.minAge ?? 0),
+          isMature: Boolean(selectedNovel.isMature || novelAdultBypass),
+          allowAdultBypass: novelAdultBypass,
         });
         setBotCheckBusy(false);
 
@@ -782,8 +849,10 @@ export function StoryComposerModal({
       label: 'Le titre',
       minWords: 1,
       strictSentenceQuality: false,
+      allowAdultBypass: adultCharterBypass,
     });
     if (!titleHygiene.ok) {
+      setBypassPromptHint(Boolean(titleHygiene.bypassableByAdult18 && !adultCharterBypass));
       setError(titleHygiene.reason ?? 'Veuillez choisir un titre conforme à la charte.');
       setStep(2);
       return;
@@ -801,8 +870,10 @@ export function StoryComposerModal({
       label: storyFormat === 'roman' ? 'Ce chapitre' : 'Votre confession',
       minWords: storyFormat === 'roman' ? 200 : 12,
       strictSentenceQuality: true,
+      allowAdultBypass: adultCharterBypass,
     });
     if (!bodyHygiene.ok) {
+      setBypassPromptHint(Boolean(bodyHygiene.bypassableByAdult18 && !adultCharterBypass));
       setError(bodyHygiene.reason ?? 'Veuillez relire votre texte avant publication.');
       setStep(2);
       return;
@@ -810,7 +881,9 @@ export function StoryComposerModal({
 
     if (!charterAttested) {
       setError(
-        'Veuillez confirmer votre engagement envers la charte anti-haine et de bienveillance de Lisière.'
+        adultCharterBypass
+          ? 'Veuillez confirmer la mention de prévention et les limites de sécurité de la catégorie +18 · Public avisé.'
+          : 'Veuillez confirmer votre engagement envers la charte anti-haine et de bienveillance de Lisière.'
       );
       return;
     }
@@ -820,6 +893,25 @@ export function StoryComposerModal({
         setError(
           'Veuillez choisir obligatoirement un type de roman précis avant de publier.'
         );
+        setStep(1);
+        return;
+      }
+      const trimmedCover = coverUrl.trim();
+      if (
+        trimmedCover &&
+        !(
+          (trimmedCover.length >= 8 && /^https?:\/\/[^\s<>"'`]+$/i.test(trimmedCover)) ||
+          (trimmedCover.length >= 22 &&
+            /^data:image\/(jpeg|jpg|png|webp|gif);base64,[A-Za-z0-9+/=]+$/i.test(trimmedCover))
+        )
+      ) {
+        setCoverError(
+          'Le lien de couverture doit commencer par https:// (sans espace) ou provenir d’un fichier image importé.'
+        );
+        setError(
+          'Le lien de couverture du roman est invalide. Corrigez-le à l’étape 1 ou retirez-le.'
+        );
+        setShowCoverPicker(true);
         setStep(1);
         return;
       }
@@ -844,8 +936,9 @@ export function StoryComposerModal({
         kind: 'story',
         title,
         text: content,
-        declaredMinAge: minAge,
-        isMature,
+        declaredMinAge: adultCharterBypass ? 18 : minAge,
+        isMature: Boolean(isMature || adultCharterBypass),
+        allowAdultBypass: adultCharterBypass,
       });
       setBotCheckBusy(false);
 
@@ -858,9 +951,21 @@ export function StoryComposerModal({
         return;
       }
 
-      const finalMinAge = Math.max(minAge, verdict.recommendedMinAge ?? 0) as AgeRating;
-      const finalIsMature = Boolean(isMature || verdict.isMature || finalMinAge >= 16);
+      const finalMinAge = (
+        adultCharterBypass ? 18 : Math.max(minAge, verdict.recommendedMinAge ?? 0)
+      ) as AgeRating;
+      const finalAdultBypass = Boolean(adultCharterBypass || finalMinAge >= 18);
+      const finalIsMature = Boolean(
+        finalAdultBypass || isMature || verdict.isMature || finalMinAge >= 16
+      );
       const finalMatureReason = matureReason.trim() || verdict.matureReason || '';
+      const normalizedFlags = sanitizePreventionFlags(preventionFlags);
+      const finalPreventionFlags: AdultPreventionFlagId[] =
+        normalizedFlags.length > 0
+          ? normalizedFlags
+          : finalAdultBypass
+            ? ['contenu_explicite']
+            : [];
 
       const effectiveVisibility: StoryVisibility = isPrivateCustomSalon ? 'private' : visibility;
       const customSalonTarget =
@@ -955,6 +1060,8 @@ export function StoryComposerModal({
         isAnonymous,
         minAge: finalMinAge,
         isMature: finalIsMature,
+        adultCharterBypass: finalAdultBypass,
+        preventionFlags: finalPreventionFlags,
         matureReason: finalMatureReason,
         charterAttested: true,
         themeTrackTitle: themeTrack?.mediaUrl ? themeTrack.title : '',
@@ -1815,10 +1922,10 @@ export function StoryComposerModal({
             <div className="space-y-4">
               {/* Compact Context Banner */}
               <div className="bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 rounded-xl px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2">
-                <div className="text-xs text-stone-700 dark:text-stone-300 min-w-0">
+                <div className="flex flex-wrap items-center gap-2 text-xs text-stone-700 dark:text-stone-300 min-w-0">
                   <span className="text-stone-500 dark:text-stone-400">Destination : </span>
                   <strong className="text-stone-900 dark:text-stone-100">{destinationSummaryLabel}</strong>
-                  <span className="text-stone-400 dark:text-stone-500 mx-1.5">·</span>
+                  <span className="text-stone-400 dark:text-stone-500">·</span>
                   <span>
                     {storyFormat === 'roman'
                       ? isAppendMode
@@ -1828,14 +1935,41 @@ export function StoryComposerModal({
                           : 'Roman (type à préciser)'
                       : 'Confession / Récit'}
                   </span>
+                  {adultCharterBypass && !isAppendMode && (
+                    <MatureContentBadge
+                      minAge={18}
+                      isMature={true}
+                      adultCharterBypass={true}
+                      preventionFlags={preventionFlags}
+                      compact
+                    />
+                  )}
                 </div>
-                <button
-                  type="button"
-                  onClick={() => handleGoToStep(1)}
-                  className="text-xs font-medium text-[#1E3A8A] dark:text-[#93B4E2] hover:underline whitespace-nowrap shrink-0"
-                >
-                  Modifier le cadre
-                </button>
+                <div className="flex items-center gap-3 shrink-0">
+                  {!isAppendMode && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        adultCharterBypass ? disableAdult18Category(0) : enableAdult18Category()
+                      }
+                      className={`text-xs font-medium inline-flex items-center gap-1 px-2.5 py-1 rounded-md border transition-colors whitespace-nowrap ${
+                        adultCharterBypass
+                          ? 'border-rose-300 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/50 text-rose-900 dark:text-rose-200'
+                          : 'border-stone-200 dark:border-stone-700 text-stone-600 dark:text-stone-300 hover:border-rose-300 dark:hover:border-rose-700'
+                      }`}
+                    >
+                      <ShieldAlert className="w-3.5 h-3.5 shrink-0" />
+                      <span>{adultCharterBypass ? 'Catégorie +18 active' : 'Passer en +18'}</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => handleGoToStep(1)}
+                    className="text-xs font-medium text-[#1E3A8A] dark:text-[#93B4E2] hover:underline whitespace-nowrap shrink-0"
+                  >
+                    Modifier le cadre
+                  </button>
+                </div>
               </div>
 
               {isAppendMode && selectedNovel ? (
@@ -2511,40 +2645,50 @@ export function StoryComposerModal({
                 )}
               </div>
 
-              {/* Group 2: Age Classification & Mature Content */}
+              {/* Group 2: Age Classification, +18 Category & Prevention Flags */}
               {!isAppendMode && (
-                <div className="bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 rounded-xl p-4 space-y-3">
+                <div className="bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 rounded-xl p-4 space-y-3.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
                       <ShieldAlert className="w-4 h-4 text-amber-700 dark:text-sky-400 shrink-0" />
                       <span className="text-xs font-semibold text-stone-900 dark:text-stone-100">
-                        Public conseillé &amp; avertissement
+                        Public conseillé &amp; catégorie +18
                       </span>
                     </div>
-                    <MatureContentBadge minAge={minAge} isMature={isMature} />
+                    <MatureContentBadge
+                      minAge={minAge}
+                      isMature={isMature}
+                      adultCharterBypass={adultCharterBypass}
+                      preventionFlags={preventionFlags}
+                    />
                   </div>
 
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                     {AGE_RATING_OPTIONS.map((opt) => {
-                      const active = minAge === opt.value;
+                      const active = adultCharterBypass ? opt.value === 18 : minAge === opt.value;
                       return (
                         <button
                           key={opt.value}
                           type="button"
                           onClick={() => {
-                            setMinAge(opt.value);
-                            if (opt.value >= 16) {
-                              setIsMature(true);
+                            if (opt.value === 18) {
+                              enableAdult18Category();
+                            } else {
+                              disableAdult18Category(opt.value);
                             }
                           }}
                           className={`px-3 py-2 rounded-lg border text-left transition-colors ${
                             active
-                              ? 'bg-[#F3F6FA] dark:bg-[#1B365D]/30 border-[#1B365D] dark:border-[#93B4E2] ring-1 ring-[#1B365D] dark:ring-[#93B4E2]'
+                              ? opt.value === 18
+                                ? 'bg-rose-50 dark:bg-rose-950/45 border-rose-500 dark:border-rose-500 ring-1 ring-rose-500'
+                                : 'bg-[#F3F6FA] dark:bg-[#1B365D]/30 border-[#1B365D] dark:border-[#93B4E2] ring-1 ring-[#1B365D] dark:ring-[#93B4E2]'
                               : 'bg-[#FBF9F5] dark:bg-stone-950 border-stone-200 dark:border-stone-800 hover:border-stone-400 dark:hover:border-stone-600'
                           }`}
                         >
-                          <p className="text-xs font-semibold text-stone-900 dark:text-stone-100">{opt.shortLabel}</p>
-                          <p className="text-[11px] text-stone-500 dark:text-stone-400 line-clamp-1 mt-0.5">
+                          <p className="text-xs font-semibold text-stone-900 dark:text-stone-100">
+                            {opt.shortLabel}
+                          </p>
+                          <p className="text-[11px] text-stone-500 dark:text-stone-400 line-clamp-2 mt-0.5">
                             {opt.description}
                           </p>
                         </button>
@@ -2552,20 +2696,128 @@ export function StoryComposerModal({
                     })}
                   </div>
 
-                  <label className="flex items-start gap-2.5 text-xs text-stone-800 dark:text-stone-200 cursor-pointer pt-1">
-                    <input
-                      type="checkbox"
-                      checked={isMature || minAge >= 16}
-                      disabled={minAge >= 16}
-                      onChange={(e) => setIsMature(e.target.checked)}
-                      className="mt-0.5 rounded border-stone-300 dark:border-stone-600 text-[#1B365D] focus:ring-[#1B365D]"
-                    />
-                    <span className="leading-relaxed">
-                      Afficher un avertissement <strong>« Contenu mature »</strong> avant l’ouverture (thèmes sensibles).
-                    </span>
-                  </label>
+                  {/* Dedicated +18 Charter Override & Prevention Flags Panel */}
+                  <div
+                    className={`rounded-xl border p-3.5 space-y-3 transition-colors ${
+                      adultCharterBypass
+                        ? 'border-rose-300/90 dark:border-rose-800/80 bg-rose-50/60 dark:bg-rose-950/25'
+                        : 'border-stone-200 dark:border-stone-800 bg-[#FBF9F5] dark:bg-stone-950'
+                    }`}
+                  >
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                      <div className="space-y-0.5 min-w-0">
+                        <p className="text-xs font-semibold text-stone-900 dark:text-stone-100 inline-flex items-center gap-1.5">
+                          <Flag className="w-3.5 h-3.5 text-rose-700 dark:text-rose-400 shrink-0" />
+                          <span>
+                            Catégorie +18 · Public avisé (outrepasser les restrictions de la charte)
+                          </span>
+                        </p>
+                        <p className="text-[11px] text-stone-600 dark:text-stone-400 leading-relaxed">
+                          Autorise les récits adultes, érotiques, sombres ou au langage cru en assouplissant la charte éditoriale, avec avertissement obligatoire avant la lecture. (Toujours interdit : atteinte aux mineurs, haine réelle ou harcèlement.)
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={adultCharterBypass}
+                        onClick={() =>
+                          adultCharterBypass ? disableAdult18Category(0) : enableAdult18Category()
+                        }
+                        className={`min-h-[36px] px-3.5 py-1.5 rounded-lg border text-xs font-semibold transition-colors whitespace-nowrap shrink-0 self-start sm:self-center ${
+                          adultCharterBypass
+                            ? 'bg-rose-900 dark:bg-rose-600 text-white border-rose-900 dark:border-rose-500'
+                            : 'bg-white dark:bg-stone-900 text-stone-800 dark:text-stone-200 border-stone-300 dark:border-stone-700 hover:border-rose-400'
+                        }`}
+                      >
+                        {adultCharterBypass ? 'Activée (+18)' : 'Activer (+18)'}
+                      </button>
+                    </div>
 
-                  {(isMature || minAge >= 16) && (
+                    {(adultCharterBypass || isMature || minAge >= 16) && (
+                      <div className="pt-2.5 border-t border-rose-200/70 dark:border-rose-900/50 space-y-2">
+                        <div className="flex flex-wrap items-center justify-between gap-1">
+                          <span className="text-[11px] font-semibold uppercase tracking-wider text-rose-900 dark:text-rose-200">
+                            Drapeaux de prévention affichés aux lecteurs
+                          </span>
+                          <span className="text-[11px] text-stone-500 dark:text-stone-400">
+                            Sélectionnez un ou plusieurs drapeaux
+                          </span>
+                        </div>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                          {ADULT_PREVENTION_FLAGS.map((flag) => {
+                            const selected = preventionFlags.includes(flag.id);
+                            return (
+                              <button
+                                key={flag.id}
+                                type="button"
+                                aria-pressed={selected}
+                                onClick={() => togglePreventionFlag(flag.id)}
+                                className={`px-3 py-2 rounded-lg border text-left transition-colors flex items-start gap-2 ${
+                                  selected
+                                    ? 'bg-rose-900/10 dark:bg-rose-500/20 border-rose-500 dark:border-rose-400 text-rose-950 dark:text-rose-100'
+                                    : 'bg-white dark:bg-stone-900 border-stone-200 dark:border-stone-800 text-stone-700 dark:text-stone-300 hover:border-rose-300'
+                                }`}
+                              >
+                                <span
+                                  className={`mt-0.5 w-3.5 h-3.5 rounded border flex items-center justify-center shrink-0 ${
+                                    selected
+                                      ? 'bg-rose-800 dark:bg-rose-500 border-rose-800 dark:border-rose-500 text-white'
+                                      : 'border-stone-300 dark:border-stone-600'
+                                  }`}
+                                >
+                                  {selected && <Check className="w-2.5 h-2.5" />}
+                                </span>
+                                <span className="min-w-0">
+                                  <span className="block text-xs font-semibold leading-tight">
+                                    {flag.label}
+                                  </span>
+                                  <span className="block text-[11px] text-stone-500 dark:text-stone-400 leading-snug mt-0.5">
+                                    {flag.description}
+                                  </span>
+                                </span>
+                              </button>
+                            );
+                          })}
+                        </div>
+
+                        {adultCharterBypass && (
+                          <div className="rounded-lg bg-white/90 dark:bg-stone-900/80 border border-rose-200/80 dark:border-rose-900/60 px-3 py-2 space-y-1.5">
+                            <p className="text-[11px] text-stone-700 dark:text-stone-300">
+                              Mise en garde affichée avant lecture :{' '}
+                              <strong className="text-rose-950 dark:text-rose-200">
+                                « Cette histoire et ce contenu sont destinés à un public avisé (+18). Voulez-vous vraiment le lire ? »
+                              </strong>
+                            </p>
+                            <AdultPreventionFlagsRow
+                              minAge={18}
+                              isMature={true}
+                              adultCharterBypass={true}
+                              preventionFlags={preventionFlags}
+                              matureReason={matureReason}
+                              compact
+                            />
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+
+                  {!adultCharterBypass && (
+                    <label className="flex items-start gap-2.5 text-xs text-stone-800 dark:text-stone-200 cursor-pointer pt-1">
+                      <input
+                        type="checkbox"
+                        checked={isMature || minAge >= 16}
+                        disabled={minAge >= 16}
+                        onChange={(e) => setIsMature(e.target.checked)}
+                        className="mt-0.5 rounded border-stone-300 dark:border-stone-600 text-[#1B365D] focus:ring-[#1B365D]"
+                      />
+                      <span className="leading-relaxed">
+                        Afficher un avertissement <strong>« Contenu mature »</strong> avant l’ouverture (thèmes sensibles).
+                      </span>
+                    </label>
+                  )}
+
+                  {(adultCharterBypass || isMature || minAge >= 16) && (
                     <input
                       id="story-mature-reason"
                       type="text"
@@ -2573,7 +2825,11 @@ export function StoryComposerModal({
                       maxLength={FIELD_LIMITS.matureReason.max}
                       value={matureReason}
                       onChange={(e) => setMatureReason(e.target.value)}
-                      placeholder="Précision facultative (ex. deuil, thèmes adultes…)"
+                      placeholder={
+                        adultCharterBypass
+                          ? 'Précision complémentaire de prévention (facultatif)…'
+                          : 'Précision facultative (ex. deuil, thèmes adultes…)'
+                      }
                       className="w-full px-3 py-2 bg-[#FBF9F5] dark:bg-stone-950 border border-stone-200 dark:border-stone-700 rounded-lg text-xs text-stone-800 dark:text-stone-100 placeholder:text-stone-400 dark:placeholder:text-stone-500 focus:outline-none focus:border-[#1B365D] dark:focus:border-[#93B4E2]"
                     />
                   )}
@@ -2793,7 +3049,9 @@ export function StoryComposerModal({
                     className="mt-0.5 rounded border-stone-300 dark:border-stone-600 text-[#1B365D] focus:ring-[#1B365D]"
                   />
                   <span className="leading-relaxed">
-                    Je respecte la charte anti-haine et de bienveillance de Lisière.
+                    {adultCharterBypass
+                      ? 'Je confirme que ce récit relève de la catégorie +18 · Public avisé (sans atteinte aux mineurs, haine réelle ni harcèlement) et affichera les drapeaux de prévention.'
+                      : 'Je respecte la charte anti-haine et de bienveillance de Lisière.'}
                   </span>
                 </label>
 
@@ -2815,12 +3073,25 @@ export function StoryComposerModal({
           )}
 
           {error && (
-            <p
+            <div
               role="alert"
-              className="text-sm text-red-800 dark:text-red-300 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900/60 rounded-xl px-4 py-2.5"
+              className="text-sm text-red-800 dark:text-red-300 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900/60 rounded-xl px-4 py-3 space-y-2.5"
             >
-              {error}
-            </p>
+              <p>{error}</p>
+              {bypassPromptHint && !adultCharterBypass && !isAppendMode && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    enableAdult18Category();
+                    setStep(3);
+                  }}
+                  className="min-h-[36px] px-3.5 py-1.5 rounded-lg bg-rose-900 dark:bg-rose-600 text-white text-xs font-semibold hover:opacity-90 inline-flex items-center gap-1.5"
+                >
+                  <ShieldAlert className="w-3.5 h-3.5 shrink-0" />
+                  <span>Activer la catégorie +18 · Public avisé et continuer</span>
+                </button>
+              )}
+            </div>
           )}
     </AppModal>
   );
