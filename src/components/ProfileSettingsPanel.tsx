@@ -214,7 +214,7 @@ export function ProfileSettingsPanel({
     setProfileMessage(null);
     setAvatarBusy(true);
     try {
-      const compressed = await compressAvatarForProfile(file);
+      const compressed = await compressAvatarForProfile(file, user.uid);
       setAvatarUrl(compressed);
       setAvatarPreviewFailed(false);
     } catch (err) {

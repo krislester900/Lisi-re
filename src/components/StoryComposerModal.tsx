@@ -637,7 +637,7 @@ export function StoryComposerModal({
     setCoverError(null);
     setCoverUploadBusy(true);
     try {
-      const compressed = await compressNovelCover(file);
+      const compressed = await compressNovelCover(file, authorId);
       setCoverUrl(compressed);
     } catch (err) {
       setCoverError(

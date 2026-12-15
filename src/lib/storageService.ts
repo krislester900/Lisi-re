@@ -9,8 +9,48 @@ import { auth, storage } from './firebase';
 import { addLocalAudioFiles } from './localAudioStore';
 import { sanitizeHttpUrl } from './urlSecurity';
 
-const MAX_WALL_DATA_URL_CHARS = 150000;
-const MAX_AVATAR_DATA_URL_CHARS = 45000;
+const MAX_INLINE_WALL_DATA_URL_CHARS = 52000;
+const MAX_INLINE_AVATAR_DATA_URL_CHARS = 42000;
+const IMAGE_STORAGE_TIMEOUT_MS = 7000;
+
+function canvasToJpegBlob(canvas: HTMLCanvasElement, quality: number): Promise<Blob | null> {
+  return new Promise((resolve) => {
+    canvas.toBlob((blob) => resolve(blob), 'image/jpeg', quality);
+  });
+}
+
+async function tryUploadImageBlobToStorage(
+  folder: 'wallPhotos' | 'avatars' | 'storyCovers',
+  ownerId: string | undefined,
+  blob: Blob | null
+): Promise<string | null> {
+  if (!blob) return null;
+  const effectiveUid = (ownerId || auth.currentUser?.uid || '').trim();
+  if (!effectiveUid) return null;
+
+  const safeUid = effectiveUid.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 128);
+  const safeId = `img_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+  const storagePath = `${folder}/${safeUid}/${safeId}.jpg`;
+
+  try {
+    const storageRef = ref(storage, storagePath);
+    const uploadPromise = uploadBytes(storageRef, blob, {
+      contentType: 'image/jpeg',
+    }).then((snap) => getDownloadURL(snap.ref));
+
+    const timeoutPromise = new Promise<never>((_, reject) => {
+      window.setTimeout(() => reject(new Error('IMAGE_STORAGE_TIMEOUT')), IMAGE_STORAGE_TIMEOUT_MS);
+    });
+
+    const downloadUrl = await Promise.race([uploadPromise, timeoutPromise]);
+    if (downloadUrl && downloadUrl.length <= 1000) {
+      return downloadUrl;
+    }
+  } catch {
+    // Graceful fallback to compact inline JPEG data URL below
+  }
+  return null;
+}
 
 async function loadImageFromFile(file: File): Promise<HTMLImageElement> {
   const isImageMime = file.type.startsWith('image/');
@@ -48,11 +88,27 @@ async function loadImageFromFile(file: File): Promise<HTMLImageElement> {
   });
 }
 
-export async function compressPhotoForWall(file: File): Promise<string> {
+export async function compressPhotoForWall(file: File, ownerId?: string): Promise<string> {
   const img = await loadImageFromFile(file);
 
-  const maxSideList = [760, 620, 500];
-  const qualities = [0.76, 0.62, 0.48];
+  const primaryScale = Math.min(1, 960 / Math.max(img.width || 1, img.height || 1));
+  const primaryCanvas = document.createElement('canvas');
+  primaryCanvas.width = Math.max(1, Math.round((img.width || 1) * primaryScale));
+  primaryCanvas.height = Math.max(1, Math.round((img.height || 1) * primaryScale));
+  const primaryCtx = primaryCanvas.getContext('2d');
+  if (!primaryCtx) {
+    throw new Error('Traitement d’image indisponible sur ce navigateur.');
+  }
+  primaryCtx.drawImage(img, 0, 0, primaryCanvas.width, primaryCanvas.height);
+
+  const primaryBlob = await canvasToJpegBlob(primaryCanvas, 0.82);
+  const uploadedUrl = await tryUploadImageBlobToStorage('wallPhotos', ownerId, primaryBlob);
+  if (uploadedUrl) {
+    return uploadedUrl;
+  }
+
+  const maxSideList = [640, 520, 420];
+  const qualities = [0.72, 0.58, 0.44];
 
   for (const maxSide of maxSideList) {
     const scale = Math.min(1, maxSide / Math.max(img.width || 1, img.height || 1));
@@ -70,7 +126,7 @@ export async function compressPhotoForWall(file: File): Promise<string> {
 
     for (const quality of qualities) {
       const compressed = canvas.toDataURL('image/jpeg', quality);
-      if (compressed.length <= MAX_WALL_DATA_URL_CHARS) {
+      if (compressed.length <= MAX_INLINE_WALL_DATA_URL_CHARS) {
         return compressed;
       }
     }
@@ -81,7 +137,7 @@ export async function compressPhotoForWall(file: File): Promise<string> {
   );
 }
 
-export async function compressAvatarForProfile(file: File): Promise<string> {
+export async function compressAvatarForProfile(file: File, userId?: string): Promise<string> {
   const img = await loadImageFromFile(file);
   const srcWidth = img.width || 1;
   const srcHeight = img.height || 1;
@@ -89,8 +145,22 @@ export async function compressAvatarForProfile(file: File): Promise<string> {
   const offsetX = Math.max(0, Math.round((srcWidth - cropSide) / 2));
   const offsetY = Math.max(0, Math.round((srcHeight - cropSide) / 2));
 
-  const targetSizes = [320, 256, 200];
-  const qualities = [0.8, 0.68, 0.54];
+  const primaryCanvas = document.createElement('canvas');
+  primaryCanvas.width = 400;
+  primaryCanvas.height = 400;
+  const primaryCtx = primaryCanvas.getContext('2d');
+  if (!primaryCtx) {
+    throw new Error('Traitement d’image indisponible sur ce navigateur.');
+  }
+  primaryCtx.drawImage(img, offsetX, offsetY, cropSide, cropSide, 0, 0, 400, 400);
+  const primaryBlob = await canvasToJpegBlob(primaryCanvas, 0.84);
+  const uploadedUrl = await tryUploadImageBlobToStorage('avatars', userId, primaryBlob);
+  if (uploadedUrl) {
+    return uploadedUrl;
+  }
+
+  const targetSizes = [300, 240, 192];
+  const qualities = [0.76, 0.64, 0.5];
 
   for (const size of targetSizes) {
     const canvas = document.createElement('canvas');
@@ -104,7 +174,7 @@ export async function compressAvatarForProfile(file: File): Promise<string> {
 
     for (const quality of qualities) {
       const compressed = canvas.toDataURL('image/jpeg', quality);
-      if (compressed.length <= MAX_AVATAR_DATA_URL_CHARS) {
+      if (compressed.length <= MAX_INLINE_AVATAR_DATA_URL_CHARS) {
         return compressed;
       }
     }
@@ -115,7 +185,7 @@ export async function compressAvatarForProfile(file: File): Promise<string> {
   );
 }
 
-export async function compressNovelCover(file: File): Promise<string> {
+export async function compressNovelCover(file: File, authorId?: string): Promise<string> {
   const img = await loadImageFromFile(file);
   const srcWidth = img.width || 1;
   const srcHeight = img.height || 1;
@@ -135,8 +205,22 @@ export async function compressNovelCover(file: File): Promise<string> {
     offsetY = Math.max(0, Math.round((srcHeight - cropH) / 2));
   }
 
-  const targetWidths = [560, 460, 380, 300];
-  const qualities = [0.82, 0.7, 0.56];
+  const primaryCanvas = document.createElement('canvas');
+  primaryCanvas.width = 600;
+  primaryCanvas.height = 900;
+  const primaryCtx = primaryCanvas.getContext('2d');
+  if (!primaryCtx) {
+    throw new Error('Traitement d’image indisponible sur ce navigateur.');
+  }
+  primaryCtx.drawImage(img, offsetX, offsetY, cropW, cropH, 0, 0, 600, 900);
+  const primaryBlob = await canvasToJpegBlob(primaryCanvas, 0.84);
+  const uploadedUrl = await tryUploadImageBlobToStorage('storyCovers', authorId, primaryBlob);
+  if (uploadedUrl) {
+    return uploadedUrl;
+  }
+
+  const targetWidths = [460, 380, 300, 240];
+  const qualities = [0.76, 0.62, 0.48];
 
   for (const width of targetWidths) {
     const height = Math.round(width * 1.5);
@@ -151,7 +235,7 @@ export async function compressNovelCover(file: File): Promise<string> {
 
     for (const quality of qualities) {
       const compressed = canvas.toDataURL('image/jpeg', quality);
-      if (compressed.length <= MAX_WALL_DATA_URL_CHARS) {
+      if (compressed.length <= MAX_INLINE_WALL_DATA_URL_CHARS) {
         return compressed;
       }
     }

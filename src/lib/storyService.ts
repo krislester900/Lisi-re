@@ -449,9 +449,13 @@ export async function updatePublicProfile(
   userId: string,
   payload: ProfileUpdatePayload
 ): Promise<void> {
+  const currentUser = assertVerifiedActiveAuthUser('mettre à jour votre profil');
   assertValidId(userId, 'userId');
+  if (currentUser.uid !== userId) {
+    throw new Error('Vous ne pouvez modifier que votre propre profil public.');
+  }
   const displayName = clampString(payload.displayName, FIELD_LIMITS.displayName.max);
-  if (displayName.length < FIELD_LIMITS.displayName.min) {
+  if (codePointLength(displayName) < FIELD_LIMITS.displayName.min) {
     throw new Error('Votre nom affiché doit contenir au moins 2 caractères.');
   }
 
@@ -475,10 +479,14 @@ export async function updatePublicProfile(
     );
   }
   if (payload.favoriteTrackUrl !== undefined) {
-    updateFields.favoriteTrackUrl = clampString(
-      payload.favoriteTrackUrl,
-      FIELD_LIMITS.favoriteTrackUrl.max
-    );
+    const normalizedTrackUrl = normalizePersistedMusicUrl(payload.favoriteTrackUrl);
+    if (normalizedTrackUrl.length > FIELD_LIMITS.favoriteTrackUrl.max) {
+      throw new Error('Le lien musical du profil dépasse 500 caractères.');
+    }
+    if (!isAllowedPersistedMusicUrl(normalizedTrackUrl)) {
+      throw new Error('Le lien musical du profil est invalide ou non sécurisé.');
+    }
+    updateFields.favoriteTrackUrl = normalizedTrackUrl;
   }
   if (payload.favoriteNovel !== undefined) {
     updateFields.favoriteNovel = clampString(payload.favoriteNovel, FIELD_LIMITS.favoriteNovel.max);
@@ -487,7 +495,16 @@ export async function updatePublicProfile(
     updateFields.interests = clampString(payload.interests, FIELD_LIMITS.interests.max);
   }
   if (payload.avatarUrl !== undefined) {
-    updateFields.avatarUrl = clampString(payload.avatarUrl, FIELD_LIMITS.avatarUrl.max);
+    const normalizedAvatarUrl = normalizePersistedImageUrl(payload.avatarUrl);
+    if (normalizedAvatarUrl.length > FIELD_LIMITS.avatarUrl.max) {
+      throw new Error('La photo de profil dépasse la taille maximale autorisée.');
+    }
+    if (!isAllowedPersistedImageUrl(normalizedAvatarUrl)) {
+      throw new Error(
+        'Le lien de photo de profil est invalide. Importez une image ou utilisez un lien https://.'
+      );
+    }
+    updateFields.avatarUrl = normalizedAvatarUrl;
   }
   if (payload.photoLayout !== undefined && VALID_PHOTO_LAYOUT_SET.has(payload.photoLayout)) {
     updateFields.photoLayout = payload.photoLayout;
@@ -669,15 +686,50 @@ export async function createWallItem(
   ownerName: string,
   input: CreateWallItemInput
 ): Promise<string> {
-  assertValidId(ownerId, 'ownerId');
+  const currentUser = assertVerifiedActiveAuthUser('publier sur votre mur');
+  const effectiveOwnerId = currentUser.uid;
+  assertValidId(effectiveOwnerId, 'ownerId');
+  if (ownerId && ownerId !== effectiveOwnerId) {
+    throw new Error('Vous ne pouvez publier que sur votre propre mur.');
+  }
+
   const title = clampString(input.title, FIELD_LIMITS.wallTitle.max);
-  if (title.length < FIELD_LIMITS.wallTitle.min) {
+  if (codePointLength(title) < FIELD_LIMITS.wallTitle.min) {
     throw new Error('Ajoutez un titre à votre carte du mur.');
+  }
+
+  let normalizedMediaUrl = '';
+  if (input.kind === 'photo') {
+    normalizedMediaUrl = normalizePersistedImageUrl(input.mediaUrl ?? '');
+    if (normalizedMediaUrl.length > FIELD_LIMITS.wallMediaUrl.max) {
+      throw new Error('L’image dépasse la taille maximale autorisée.');
+    }
+    if (!isAllowedPersistedImageUrl(normalizedMediaUrl)) {
+      throw new Error(
+        'L’adresse de la photo est invalide. Importez une image ou collez un lien https://.'
+      );
+    }
+  } else if (input.kind === 'music') {
+    normalizedMediaUrl = normalizePersistedMusicUrl(input.mediaUrl ?? '');
+    if (normalizedMediaUrl.length > FIELD_LIMITS.wallMediaUrl.max) {
+      throw new Error('Le lien musical dépasse la taille maximale autorisée.');
+    }
+    if (!isAllowedPersistedMusicUrl(normalizedMediaUrl)) {
+      throw new Error('Le lien musical est invalide ou non sécurisé.');
+    }
+  } else {
+    normalizedMediaUrl = normalizePersistedHttpUrl(input.mediaUrl ?? '');
+    if (normalizedMediaUrl.length > FIELD_LIMITS.wallMediaUrl.max) {
+      throw new Error('Le lien associé dépasse la taille maximale autorisée.');
+    }
+    if (!isAllowedPersistedHttpUrl(normalizedMediaUrl)) {
+      throw new Error('Le lien associé doit commencer par https:// ou http://.');
+    }
   }
 
   const cleanOwnerName = clampString(ownerName, FIELD_LIMITS.displayName.max);
   const itemId = generateSafeId('wall');
-  const path = `publicProfiles/${ownerId}/wallItems/${itemId}`;
+  const path = `publicProfiles/${effectiveOwnerId}/wallItems/${itemId}`;
   const cleanOrder =
     typeof input.displayOrder === 'number' && Number.isFinite(input.displayOrder)
       ? Math.max(0, Math.min(10000, Math.round(input.displayOrder)))
@@ -688,16 +740,16 @@ export async function createWallItem(
       : 'auto';
 
   try {
-    await setDoc(doc(db, 'publicProfiles', ownerId, 'wallItems', itemId), {
+    await setDoc(doc(db, 'publicProfiles', effectiveOwnerId, 'wallItems', itemId), {
       itemId,
-      ownerId,
-      ownerName: cleanOwnerName.length >= 2 ? cleanOwnerName : 'Auteur',
+      ownerId: effectiveOwnerId,
+      ownerName: codePointLength(cleanOwnerName) >= 2 ? cleanOwnerName : 'Auteur',
       visibility: 'public',
       kind: input.kind,
       title,
       subtitle: clampString(input.subtitle, FIELD_LIMITS.wallSubtitle.max),
       body: clampString(input.body, FIELD_LIMITS.wallBody.max),
-      mediaUrl: clampString(input.mediaUrl, FIELD_LIMITS.wallMediaUrl.max),
+      mediaUrl: normalizedMediaUrl,
       accentTone: input.accentTone,
       ...(input.kind === 'photo'
         ? { displayOrder: cleanOrder, photoPlacement: cleanPlacement }
@@ -889,11 +941,31 @@ function sanitizeAgeRating(raw?: AgeRating): AgeRating {
   return 0;
 }
 
+function normalizePersistedHttpUrl(rawUrl: string): string {
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return '';
+  if (/^https?:\/\//i.test(trimmed)) {
+    return trimmed.replace(/^(https?):\/\//i, (_, scheme: string) => `${scheme.toLowerCase()}://`);
+  }
+  if (/^www\./i.test(trimmed)) {
+    return `https://${trimmed}`;
+  }
+  return trimmed;
+}
+
+function isAllowedPersistedHttpUrl(url: string): boolean {
+  if (!url) return true;
+  return url.length >= 8 && /^https?:\/\/[^\s<>"'`]+$/.test(url);
+}
+
 function normalizePersistedImageUrl(rawUrl: string): string {
   const trimmed = rawUrl.trim();
   if (!trimmed) return '';
   if (/^https?:\/\//i.test(trimmed)) {
     return trimmed.replace(/^(https?):\/\//i, (_, scheme: string) => `${scheme.toLowerCase()}://`);
+  }
+  if (/^www\./i.test(trimmed)) {
+    return `https://${trimmed}`;
   }
   const dataMatch = trimmed.match(
     /^data:image\/(jpeg|jpg|png|webp|gif);base64,([A-Za-z0-9+/=]+)$/i
@@ -1506,14 +1578,34 @@ export async function addStoryChapter(params: {
   themeTrackSource?: ThemeTrackSource;
 }): Promise<string> {
   const currentUser = assertVerifiedActiveAuthUser('ajouter ce chapitre');
+  const effectiveAuthorId = currentUser.uid;
   assertValidId(params.story.storyId, 'storyId');
-  assertValidId(currentUser.uid, 'authorId');
+  assertValidId(effectiveAuthorId, 'authorId');
+
+  const storyRef = doc(db, 'stories', params.story.storyId);
+  let liveStory: Story;
+  try {
+    const storySnap = await getDoc(storyRef);
+    if (!storySnap.exists()) {
+      throw new Error('Ce roman n’existe plus.');
+    }
+    liveStory = storySnap.data() as Story;
+  } catch (err) {
+    if (err instanceof Error && err.message.includes('n’existe plus')) {
+      throw err;
+    }
+    throw new Error('Impossible de vérifier l’état actuel du roman avant la publication du chapitre.');
+  }
+
+  if (liveStory.authorId !== effectiveAuthorId) {
+    throw new Error('Seul l’auteur de ce roman peut y ajouter un chapitre.');
+  }
 
   const title = clampString(params.title, FIELD_LIMITS.chapterTitle.max);
   if (codePointLength(title) < FIELD_LIMITS.chapterTitle.min) {
     throw new Error('Le titre du chapitre doit contenir au moins 2 caractères.');
   }
-  const allowAdultBypass = Boolean(params.story.adultCharterBypass);
+  const allowAdultBypass = Boolean(liveStory.adultCharterBypass || params.story.adultCharterBypass);
   const titleHygiene = checkLocalContentHygiene(title, {
     label: 'Le titre du chapitre',
     minWords: 1,
@@ -1544,14 +1636,26 @@ export async function addStoryChapter(params: {
   const readingMinutes = estimateReadingMinutes(content);
   const chapterId = generateSafeId('chap');
   const chapterRef = doc(db, 'stories', params.story.storyId, 'chapters', chapterId);
-  const storyRef = doc(db, 'stories', params.story.storyId);
   const path = `stories/${params.story.storyId}/chapters/${chapterId}`;
 
-  const currentCount = params.story.chapterCount ?? 1;
+  const currentCount =
+    typeof liveStory.chapterCount === 'number' &&
+    Number.isFinite(liveStory.chapterCount) &&
+    liveStory.chapterCount >= 1
+      ? Math.round(liveStory.chapterCount)
+      : 1;
+  const nextChapterCount = currentCount + 1;
+  if (nextChapterCount > 500) {
+    throw new Error('Ce roman a atteint la limite maximale de 500 chapitres.');
+  }
+  const liveVisibility: StoryVisibility = liveStory.visibility === 'private' ? 'private' : 'public';
   const nextSeriesStatus: SeriesStatus =
-    params.nextSeriesStatus ?? params.story.seriesStatus ?? 'en-cours';
+    params.nextSeriesStatus ?? liveStory.seriesStatus ?? params.story.seriesStatus ?? 'en-cours';
 
-  const cleanTrackUrl = clampString(params.themeTrackUrl ?? '', FIELD_LIMITS.themeTrackUrl.max);
+  const cleanTrackUrl = normalizePersistedMusicUrl(params.themeTrackUrl ?? '');
+  if (cleanTrackUrl.length > FIELD_LIMITS.themeTrackUrl.max) {
+    throw new Error('Le lien audio du thème musical dépasse 1 000 caractères.');
+  }
   if (!isAllowedPersistedMusicUrl(cleanTrackUrl)) {
     throw new Error('Le lien audio du thème musical est invalide ou non sécurisé.');
   }
@@ -1569,9 +1673,9 @@ export async function addStoryChapter(params: {
     const chapterData: Record<string, unknown> = {
       chapterId,
       storyId: params.story.storyId,
-      authorId: currentUser.uid,
-      storyVisibility: params.story.visibility,
-      chapterNumber: params.chapterNumber,
+      authorId: effectiveAuthorId,
+      storyVisibility: liveVisibility,
+      chapterNumber: nextChapterCount,
       title,
       content,
       authorNote,
@@ -1587,7 +1691,7 @@ export async function addStoryChapter(params: {
     }
     batch.set(chapterRef, chapterData);
     batch.update(storyRef, {
-      chapterCount: currentCount + 1,
+      chapterCount: nextChapterCount,
       lastChapterId: chapterId,
       seriesStatus: nextSeriesStatus,
       updatedAt: serverTimestamp(),
@@ -1623,23 +1727,31 @@ export async function submitPlagiarismReport(params: {
   details: string;
   referenceUrl: string;
 }): Promise<void> {
+  const currentUser = assertVerifiedActiveAuthUser('signaler un plagiat');
+  const effectiveReporterId = currentUser.uid;
   assertValidId(params.storyId, 'storyId');
-  assertValidId(params.reporterId, 'reporterId');
+  assertValidId(effectiveReporterId, 'reporterId');
 
   const details = clampString(params.details, FIELD_LIMITS.plagiarismDetails.max);
-  if (details.length < FIELD_LIMITS.plagiarismDetails.min) {
+  if (codePointLength(details) < FIELD_LIMITS.plagiarismDetails.min) {
     throw new Error('Précisez votre signalement en au moins 10 caractères.');
   }
 
   const rawName = clampString(params.reporterName, FIELD_LIMITS.displayName.max);
-  const reporterName = rawName.length >= FIELD_LIMITS.displayName.min ? rawName : 'Lecteur';
-  const referenceUrl = clampString(params.referenceUrl, FIELD_LIMITS.plagiarismRefUrl.max);
-  const path = `stories/${params.storyId}/plagiarismReports/${params.reporterId}`;
+  const reporterName = codePointLength(rawName) >= FIELD_LIMITS.displayName.min ? rawName : 'Lecteur';
+  const referenceUrl = normalizePersistedHttpUrl(params.referenceUrl ?? '');
+  if (referenceUrl.length > FIELD_LIMITS.plagiarismRefUrl.max) {
+    throw new Error('Le lien de référence dépasse 300 caractères.');
+  }
+  if (!isAllowedPersistedHttpUrl(referenceUrl)) {
+    throw new Error('Le lien de référence doit commencer par https:// ou http://.');
+  }
+  const path = `stories/${params.storyId}/plagiarismReports/${effectiveReporterId}`;
 
   try {
-    await setDoc(doc(db, 'stories', params.storyId, 'plagiarismReports', params.reporterId), {
+    await setDoc(doc(db, 'stories', params.storyId, 'plagiarismReports', effectiveReporterId), {
       storyId: params.storyId,
-      reporterId: params.reporterId,
+      reporterId: effectiveReporterId,
       reporterName,
       reason: params.reason,
       details,
@@ -1679,15 +1791,17 @@ export function formatLocalDateKey(date: Date = new Date()): string {
 
 export async function toggleStoryResonance(
   storyId: string,
-  userId: string,
+  _userId: string,
   authorId: string
 ): Promise<boolean> {
+  const currentUser = assertVerifiedActiveAuthUser('réagir à ce récit');
+  const effectiveUserId = currentUser.uid;
   assertValidId(storyId, 'storyId');
-  assertValidId(userId, 'userId');
+  assertValidId(effectiveUserId, 'userId');
   assertValidId(authorId, 'authorId');
-  const resonanceRef = doc(db, 'stories', storyId, 'resonances', userId);
+  const resonanceRef = doc(db, 'stories', storyId, 'resonances', effectiveUserId);
   const storyRef = doc(db, 'stories', storyId);
-  const path = `stories/${storyId}/resonances/${userId}`;
+  const path = `stories/${storyId}/resonances/${effectiveUserId}`;
 
   try {
     const snap = await getDoc(resonanceRef);
@@ -1702,7 +1816,7 @@ export async function toggleStoryResonance(
       return false;
     } else {
       batch.set(resonanceRef, {
-        userId,
+        userId: effectiveUserId,
         storyId,
         authorId,
         createdAt: serverTimestamp(),
@@ -1826,16 +1940,18 @@ export function subscribeToStoryEchoes(
 
 export async function addStoryEcho(
   storyId: string,
-  authorId: string,
+  _authorId: string,
   authorName: string,
   replyType: EchoReplyType,
   rawContent: string
 ): Promise<void> {
+  const currentUser = assertVerifiedActiveAuthUser('publier un commentaire');
+  const effectiveAuthorId = currentUser.uid;
   assertValidId(storyId, 'storyId');
-  assertValidId(authorId, 'authorId');
+  assertValidId(effectiveAuthorId, 'authorId');
   const cleanName = clampString(authorName, FIELD_LIMITS.displayName.max);
   const content = clampString(rawContent, FIELD_LIMITS.echoContent.max);
-  if (content.length < FIELD_LIMITS.echoContent.min) {
+  if (codePointLength(content) < FIELD_LIMITS.echoContent.min) {
     throw new Error('Votre commentaire doit contenir au moins 2 caractères.');
   }
 
@@ -1850,8 +1966,8 @@ export async function addStoryEcho(
       echoId,
       storyId,
       storyVisibility: 'public',
-      authorId,
-      authorName: cleanName.length >= 2 ? cleanName : 'Auteur',
+      authorId: effectiveAuthorId,
+      authorName: codePointLength(cleanName) >= 2 ? cleanName : 'Auteur',
       replyType,
       content,
       createdAt: serverTimestamp(),
@@ -1949,8 +2065,10 @@ export async function upsertPassageReaction(params: {
   authorId: string;
   authorName: string;
 }): Promise<string> {
+  const currentUser = assertVerifiedActiveAuthUser('annoter ce passage');
+  const effectiveAuthorId = currentUser.uid;
   assertValidId(params.storyId, 'storyId');
-  assertValidId(params.authorId, 'authorId');
+  assertValidId(effectiveAuthorId, 'authorId');
 
   const chapterNumber = Math.max(1, Math.min(500, Math.round(params.chapterNumber)));
   const paragraphIndex = Math.max(0, Math.min(5000, Math.round(params.paragraphIndex)));
@@ -1959,9 +2077,9 @@ export async function upsertPassageReaction(params: {
   }
   const cleanNote = clampString(params.note ?? '', FIELD_LIMITS.passageNote.max);
   const rawName = clampString(params.authorName ?? '', FIELD_LIMITS.displayName.max);
-  const cleanAuthorName = rawName.length >= FIELD_LIMITS.displayName.min ? rawName : 'Lecteur';
+  const cleanAuthorName = codePointLength(rawName) >= FIELD_LIMITS.displayName.min ? rawName : 'Lecteur';
 
-  const reactionId = buildPassageReactionId(chapterNumber, paragraphIndex, params.authorId);
+  const reactionId = buildPassageReactionId(chapterNumber, paragraphIndex, effectiveAuthorId);
   assertValidId(reactionId, 'reactionId');
   const reactionRef = doc(db, 'stories', params.storyId, 'passageReactions', reactionId);
   const path = `stories/${params.storyId}/passageReactions/${reactionId}`;
@@ -1984,7 +2102,7 @@ export async function upsertPassageReaction(params: {
         paragraphIndex,
         emotion: params.emotion,
         note: cleanNote,
-        authorId: params.authorId,
+        authorId: effectiveAuthorId,
         authorName: cleanAuthorName,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
@@ -2041,11 +2159,13 @@ export async function sendSalonMessage(params: {
   senderName: string;
   rawContent: string;
 }): Promise<void> {
+  const currentUser = assertVerifiedActiveAuthUser('envoyer ce message dans le salon');
+  const effectiveSenderId = currentUser.uid;
   assertValidId(params.salonId, 'salonId');
-  assertValidId(params.senderId, 'senderId');
+  assertValidId(effectiveSenderId, 'senderId');
 
   const content = clampString(params.rawContent, FIELD_LIMITS.salonChatContent.max);
-  if (content.length < FIELD_LIMITS.salonChatContent.min) {
+  if (codePointLength(content) < FIELD_LIMITS.salonChatContent.min) {
     throw new Error('Écrivez un message avant d’envoyer.');
   }
 
@@ -2057,8 +2177,8 @@ export async function sendSalonMessage(params: {
     await setDoc(doc(db, 'salons', params.salonId, 'messages', messageId), {
       messageId,
       salonId: params.salonId,
-      senderId: params.senderId,
-      senderName: cleanName.length >= 2 ? cleanName : 'Auteur',
+      senderId: effectiveSenderId,
+      senderName: codePointLength(cleanName) >= 2 ? cleanName : 'Auteur',
       content,
       createdAt: serverTimestamp(),
     });
@@ -2139,21 +2259,23 @@ export async function createExchangeWithFirstMessage(params: {
   recipientName: string;
   firstMessage: string;
 }): Promise<string> {
+  const currentUser = assertVerifiedActiveAuthUser('ouvrir cette passerelle');
+  const effectiveInitiatorId = currentUser.uid;
   assertValidId(params.storyId, 'storyId');
-  assertValidId(params.initiatorId, 'initiatorId');
+  assertValidId(effectiveInitiatorId, 'initiatorId');
   assertValidId(params.recipientId, 'recipientId');
-  if (params.initiatorId === params.recipientId) {
+  if (effectiveInitiatorId === params.recipientId) {
     throw new Error('Vous ne pouvez pas ouvrir une passerelle avec vous-même.');
   }
 
   const content = clampString(params.firstMessage, FIELD_LIMITS.messageContent.max);
-  if (content.length < FIELD_LIMITS.messageContent.min) {
+  if (codePointLength(content) < FIELD_LIMITS.messageContent.min) {
     throw new Error('Écrivez quelques mots pour ouvrir cet échange.');
   }
 
-  const exchangeId = buildExchangeId(params.storyId, params.initiatorId, params.recipientId);
+  const exchangeId = buildExchangeId(params.storyId, effectiveInitiatorId, params.recipientId);
   const messageId = generateSafeId('msg');
-  const participantIds = [params.initiatorId, params.recipientId];
+  const participantIds = [effectiveInitiatorId, params.recipientId];
   const initiatorName = clampString(params.initiatorName, FIELD_LIMITS.displayName.max) || 'Auteur';
   const recipientName = clampString(params.recipientName, FIELD_LIMITS.displayName.max) || 'Auteur';
   const storyTitle = clampString(params.storyTitle, FIELD_LIMITS.title.max) || 'Récit partagé';
@@ -2169,15 +2291,15 @@ export async function createExchangeWithFirstMessage(params: {
       kind: 'story',
       storyId: params.storyId,
       storyTitle,
-      initiatorId: params.initiatorId,
-      initiatorName: initiatorName.length >= 2 ? initiatorName : 'Auteur',
+      initiatorId: effectiveInitiatorId,
+      initiatorName: codePointLength(initiatorName) >= 2 ? initiatorName : 'Auteur',
       recipientId: params.recipientId,
-      recipientName: recipientName.length >= 2 ? recipientName : 'Auteur',
+      recipientName: codePointLength(recipientName) >= 2 ? recipientName : 'Auteur',
       participantIds,
       hiddenFor: [],
       status: 'active',
       lastMessagePreview,
-      lastSenderId: params.initiatorId,
+      lastSenderId: effectiveInitiatorId,
       initiatorReadAt: serverTimestamp(),
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
@@ -2185,8 +2307,8 @@ export async function createExchangeWithFirstMessage(params: {
     batch.set(messageRef, {
       messageId,
       exchangeId,
-      senderId: params.initiatorId,
-      senderName: initiatorName.length >= 2 ? initiatorName : 'Auteur',
+      senderId: effectiveInitiatorId,
+      senderName: codePointLength(initiatorName) >= 2 ? initiatorName : 'Auteur',
       participantIds,
       hiddenFor: [],
       content,
@@ -2206,18 +2328,20 @@ export async function createDirectExchangeWithFirstMessage(params: {
   recipientName: string;
   firstMessage: string;
 }): Promise<string> {
-  assertValidId(params.initiatorId, 'initiatorId');
+  const currentUser = assertVerifiedActiveAuthUser('démarrer cette conversation privée');
+  const effectiveInitiatorId = currentUser.uid;
+  assertValidId(effectiveInitiatorId, 'initiatorId');
   assertValidId(params.recipientId, 'recipientId');
-  if (params.initiatorId === params.recipientId) {
+  if (effectiveInitiatorId === params.recipientId) {
     throw new Error('Vous ne pouvez pas ouvrir une conversation privée avec vous-même.');
   }
 
   const content = clampString(params.firstMessage, FIELD_LIMITS.messageContent.max);
-  if (content.length < FIELD_LIMITS.messageContent.min) {
+  if (codePointLength(content) < FIELD_LIMITS.messageContent.min) {
     throw new Error('Écrivez un premier message pour commencer la discussion.');
   }
 
-  const exchangeId = buildDirectExchangeId(params.initiatorId, params.recipientId);
+  const exchangeId = buildDirectExchangeId(effectiveInitiatorId, params.recipientId);
   const exchangeRef = doc(db, 'exchanges', exchangeId);
 
   try {
@@ -2229,7 +2353,7 @@ export async function createDirectExchangeWithFirstMessage(params: {
       }
       await sendExchangeMessage({
         exchange: { ...existingExchange, status: 'active' },
-        senderId: params.initiatorId,
+        senderId: effectiveInitiatorId,
         senderName: params.initiatorName,
         rawContent: content,
       });
@@ -2237,7 +2361,7 @@ export async function createDirectExchangeWithFirstMessage(params: {
     }
 
     const messageId = generateSafeId('msg');
-    const participantIds = [params.initiatorId, params.recipientId];
+    const participantIds = [effectiveInitiatorId, params.recipientId];
     const initiatorName =
       clampString(params.initiatorName, FIELD_LIMITS.displayName.max) || 'Auteur';
     const recipientName =
@@ -2251,15 +2375,15 @@ export async function createDirectExchangeWithFirstMessage(params: {
       kind: 'direct',
       storyId: 'direct',
       storyTitle: 'Discussion privée',
-      initiatorId: params.initiatorId,
-      initiatorName: initiatorName.length >= 2 ? initiatorName : 'Auteur',
+      initiatorId: effectiveInitiatorId,
+      initiatorName: codePointLength(initiatorName) >= 2 ? initiatorName : 'Auteur',
       recipientId: params.recipientId,
-      recipientName: recipientName.length >= 2 ? recipientName : 'Auteur',
+      recipientName: codePointLength(recipientName) >= 2 ? recipientName : 'Auteur',
       participantIds,
       hiddenFor: [],
       status: 'active',
       lastMessagePreview,
-      lastSenderId: params.initiatorId,
+      lastSenderId: effectiveInitiatorId,
       initiatorReadAt: serverTimestamp(),
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
@@ -2267,8 +2391,8 @@ export async function createDirectExchangeWithFirstMessage(params: {
     batch.set(messageRef, {
       messageId,
       exchangeId,
-      senderId: params.initiatorId,
-      senderName: initiatorName.length >= 2 ? initiatorName : 'Auteur',
+      senderId: effectiveInitiatorId,
+      senderName: codePointLength(initiatorName) >= 2 ? initiatorName : 'Auteur',
       participantIds,
       hiddenFor: [],
       content,
@@ -2287,10 +2411,12 @@ export async function sendExchangeMessage(params: {
   senderName: string;
   rawContent: string;
 }): Promise<void> {
+  const currentUser = assertVerifiedActiveAuthUser('envoyer ce message privé');
+  const effectiveSenderId = currentUser.uid;
   assertValidId(params.exchange.exchangeId, 'exchangeId');
-  assertValidId(params.senderId, 'senderId');
+  assertValidId(effectiveSenderId, 'senderId');
   const content = clampString(params.rawContent, FIELD_LIMITS.messageContent.max);
-  if (content.length < FIELD_LIMITS.messageContent.min) {
+  if (codePointLength(content) < FIELD_LIMITS.messageContent.min) {
     throw new Error('Le message ne peut pas être vide.');
   }
 
@@ -2312,8 +2438,8 @@ export async function sendExchangeMessage(params: {
     batch.set(messageRef, {
       messageId,
       exchangeId: params.exchange.exchangeId,
-      senderId: params.senderId,
-      senderName: senderName.length >= 2 ? senderName : 'Auteur',
+      senderId: effectiveSenderId,
+      senderName: codePointLength(senderName) >= 2 ? senderName : 'Auteur',
       participantIds: params.exchange.participantIds,
       hiddenFor: [],
       content,
@@ -2321,9 +2447,9 @@ export async function sendExchangeMessage(params: {
     });
     batch.update(exchangeRef, {
       lastMessagePreview,
-      lastSenderId: params.senderId,
+      lastSenderId: effectiveSenderId,
       hiddenFor: [],
-      ...(params.senderId === params.exchange.initiatorId
+      ...(effectiveSenderId === params.exchange.initiatorId
         ? { initiatorReadAt: serverTimestamp() }
         : { recipientReadAt: serverTimestamp() }),
       updatedAt: serverTimestamp(),
@@ -2690,7 +2816,7 @@ export async function revokePredefinedSalonModerator(
 function buildValidatedSalonFields(input: CustomSalonInput, ownerName: string) {
   const cleanOwnerName = clampString(ownerName, FIELD_LIMITS.displayName.max);
   const name = clampString(input.name, FIELD_LIMITS.salonName.max);
-  if (name.length < FIELD_LIMITS.salonName.min) {
+  if (codePointLength(name) < FIELD_LIMITS.salonName.min) {
     throw new Error('Le nom du salon doit contenir au moins 3 caractères.');
   }
   const nameHygiene = checkLocalContentHygiene(name, { label: 'Le nom du salon' });
@@ -2699,7 +2825,7 @@ function buildValidatedSalonFields(input: CustomSalonInput, ownerName: string) {
   }
 
   const description = clampString(input.description, FIELD_LIMITS.salonDescription.max);
-  if (description.length < FIELD_LIMITS.salonDescription.min) {
+  if (codePointLength(description) < FIELD_LIMITS.salonDescription.min) {
     throw new Error('La présentation du salon doit contenir au moins 10 caractères.');
   }
   const descHygiene = checkLocalContentHygiene(description, {
@@ -2711,29 +2837,41 @@ function buildValidatedSalonFields(input: CustomSalonInput, ownerName: string) {
     throw new Error(descHygiene.reason);
   }
 
+  const normalizedAvatarUrl = normalizePersistedImageUrl(input.avatarUrl ?? '');
+  if (normalizedAvatarUrl.length > FIELD_LIMITS.avatarUrl.max) {
+    throw new Error('L’image de ce salon dépasse la taille maximale autorisée.');
+  }
+  if (!isAllowedPersistedImageUrl(normalizedAvatarUrl)) {
+    throw new Error(
+      'L’adresse de l’image du salon est invalide. Importez une image ou collez un lien https://.'
+    );
+  }
+
   return {
     name,
     description,
     promptQuestion: clampString(input.promptQuestion, FIELD_LIMITS.salonPrompt.max),
     admissionRules: clampString(input.admissionRules, FIELD_LIMITS.salonAdmissionRules.max),
     visibility: input.visibility,
-    ownerName: cleanOwnerName.length >= 2 ? cleanOwnerName : 'Auteur',
+    ownerName: codePointLength(cleanOwnerName) >= 2 ? cleanOwnerName : 'Auteur',
     accentTone: input.accentTone,
-    avatarUrl: clampString(input.avatarUrl ?? '', FIELD_LIMITS.avatarUrl.max),
+    avatarUrl: normalizedAvatarUrl,
     minAge: sanitizeAgeRating(input.minAge),
   };
 }
 
 export async function createCustomSalon(
-  ownerId: string,
+  _ownerId: string,
   ownerName: string,
   input: CustomSalonInput
 ): Promise<string> {
-  assertValidId(ownerId, 'ownerId');
+  const currentUser = assertVerifiedActiveAuthUser('créer ce salon');
+  const effectiveOwnerId = currentUser.uid;
+  assertValidId(effectiveOwnerId, 'ownerId');
   const fields = buildValidatedSalonFields(input, ownerName);
   const salonId = generateSafeId('salon');
   const salonRef = doc(db, 'customSalons', salonId);
-  const ownerMemberRef = doc(db, 'customSalons', salonId, 'members', ownerId);
+  const ownerMemberRef = doc(db, 'customSalons', salonId, 'members', effectiveOwnerId);
   const path = `customSalons/${salonId}`;
 
   try {
@@ -2741,15 +2879,15 @@ export async function createCustomSalon(
     batch.set(salonRef, {
       salonId,
       ...fields,
-      ownerId,
+      ownerId: effectiveOwnerId,
       memberCount: 1,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
     batch.set(ownerMemberRef, {
-      userId: ownerId,
+      userId: effectiveOwnerId,
       salonId,
-      salonOwnerId: ownerId,
+      salonOwnerId: effectiveOwnerId,
       userName: fields.ownerName,
       requestNote: '',
       status: 'approved',
@@ -2769,6 +2907,7 @@ export async function updateCustomSalon(
   ownerName: string,
   input: CustomSalonInput
 ): Promise<void> {
+  assertVerifiedActiveAuthUser('modifier ce salon');
   assertValidId(salonId, 'salonId');
   const fields = buildValidatedSalonFields(input, ownerName);
   const path = `customSalons/${salonId}`;
@@ -3018,11 +3157,13 @@ export async function sendCustomSalonMessage(params: {
   senderName: string;
   rawContent: string;
 }): Promise<void> {
+  const currentUser = assertVerifiedActiveAuthUser('envoyer ce message dans le salon');
+  const effectiveSenderId = currentUser.uid;
   assertValidId(params.salonId, 'salonId');
-  assertValidId(params.senderId, 'senderId');
+  assertValidId(effectiveSenderId, 'senderId');
 
   const content = clampString(params.rawContent, FIELD_LIMITS.salonChatContent.max);
-  if (content.length < FIELD_LIMITS.salonChatContent.min) {
+  if (codePointLength(content) < FIELD_LIMITS.salonChatContent.min) {
     throw new Error('Écrivez un message avant d’envoyer.');
   }
 
@@ -3034,8 +3175,8 @@ export async function sendCustomSalonMessage(params: {
     await setDoc(doc(db, 'customSalons', params.salonId, 'messages', messageId), {
       messageId,
       salonId: params.salonId,
-      senderId: params.senderId,
-      senderName: cleanName.length >= 2 ? cleanName : 'Auteur',
+      senderId: effectiveSenderId,
+      senderName: codePointLength(cleanName) >= 2 ? cleanName : 'Auteur',
       content,
       createdAt: serverTimestamp(),
     });
@@ -3129,11 +3270,13 @@ export async function createSalonThread(params: {
   isMature?: boolean;
   matureReason?: string;
 }): Promise<string> {
+  const currentUser = assertVerifiedActiveAuthUser('créer ce fil de discussion');
+  const effectiveAuthorId = currentUser.uid;
   assertValidId(params.salonId, 'salonId');
-  assertValidId(params.authorId, 'authorId');
+  assertValidId(effectiveAuthorId, 'authorId');
 
   const title = clampString(params.title, FIELD_LIMITS.threadTitle.max);
-  if (title.length < FIELD_LIMITS.threadTitle.min) {
+  if (codePointLength(title) < FIELD_LIMITS.threadTitle.min) {
     throw new Error('Le titre du fil doit contenir au moins 4 caractères.');
   }
   const titleHygiene = checkLocalContentHygiene(title, {
@@ -3158,7 +3301,8 @@ export async function createSalonThread(params: {
   }
 
   const cleanAuthor = clampString(params.authorName, FIELD_LIMITS.displayName.max);
-  const authorName = cleanAuthor.length >= FIELD_LIMITS.displayName.min ? cleanAuthor : 'Auteur';
+  const authorName =
+    codePointLength(cleanAuthor) >= FIELD_LIMITS.displayName.min ? cleanAuthor : 'Auteur';
   const threadId = generateSafeId('th');
   const minAge = sanitizeAgeRating(params.minAge);
   const isMature = Boolean(params.isMature || minAge >= 16);
@@ -3173,7 +3317,7 @@ export async function createSalonThread(params: {
       threadId,
       salonScope: params.scope,
       salonId: params.salonId,
-      authorId: params.authorId,
+      authorId: effectiveAuthorId,
       authorName,
       title,
       body,
@@ -3247,12 +3391,14 @@ export async function addSalonThreadReply(params: {
   authorName: string;
   content: string;
 }): Promise<string> {
+  const currentUser = assertVerifiedActiveAuthUser('répondre à ce fil de discussion');
+  const effectiveAuthorId = currentUser.uid;
   assertValidId(params.salonId, 'salonId');
   assertValidId(params.threadId, 'threadId');
-  assertValidId(params.authorId, 'authorId');
+  assertValidId(effectiveAuthorId, 'authorId');
 
   const content = clampString(params.content, FIELD_LIMITS.threadReply.max);
-  if (content.length < FIELD_LIMITS.threadReply.min) {
+  if (codePointLength(content) < FIELD_LIMITS.threadReply.min) {
     throw new Error('Votre réponse doit contenir au moins 2 caractères.');
   }
   const hygiene = checkLocalContentHygiene(content, {
@@ -3265,7 +3411,8 @@ export async function addSalonThreadReply(params: {
   }
 
   const cleanAuthor = clampString(params.authorName, FIELD_LIMITS.displayName.max);
-  const authorName = cleanAuthor.length >= FIELD_LIMITS.displayName.min ? cleanAuthor : 'Auteur';
+  const authorName =
+    codePointLength(cleanAuthor) >= FIELD_LIMITS.displayName.min ? cleanAuthor : 'Auteur';
   const replyId = generateSafeId('rep');
   const threadRef = getThreadDocRef(params.scope, params.salonId, params.threadId);
   const replyRef = getThreadReplyDocRef(params.scope, params.salonId, params.threadId, replyId);
@@ -3280,7 +3427,7 @@ export async function addSalonThreadReply(params: {
       replyId,
       threadId: params.threadId,
       salonId: params.salonId,
-      authorId: params.authorId,
+      authorId: effectiveAuthorId,
       authorName,
       content,
       createdAt: serverTimestamp(),
@@ -3400,11 +3547,13 @@ export function subscribeToUserBookmarks(
   );
 }
 
-export async function toggleStoryBookmark(userId: string, story: Story): Promise<boolean> {
-  assertValidId(userId, 'userId');
+export async function toggleStoryBookmark(_userId: string, story: Story): Promise<boolean> {
+  const currentUser = assertVerifiedActiveAuthUser('enregistrer ce récit');
+  const effectiveUserId = currentUser.uid;
+  assertValidId(effectiveUserId, 'userId');
   assertValidId(story.storyId, 'storyId');
-  const path = `users/${userId}/bookmarks/${story.storyId}`;
-  const bookmarkRef = doc(db, 'users', userId, 'bookmarks', story.storyId);
+  const path = `users/${effectiveUserId}/bookmarks/${story.storyId}`;
+  const bookmarkRef = doc(db, 'users', effectiveUserId, 'bookmarks', story.storyId);
 
   try {
     const existing = await getDoc(bookmarkRef);
@@ -3414,7 +3563,7 @@ export async function toggleStoryBookmark(userId: string, story: Story): Promise
     }
     const snapshotFields = buildStorySnapshotFields(story);
     await setDoc(bookmarkRef, {
-      userId,
+      userId: effectiveUserId,
       storyId: story.storyId,
       ...snapshotFields,
       createdAt: serverTimestamp(),
@@ -3633,10 +3782,12 @@ export async function upsertStoryRepost(params: {
   allowedViewerIds?: string[];
   favoriteContactIds?: string[];
 }): Promise<RepostVisibility> {
-  assertValidId(params.userId, 'userId');
+  const currentUser = assertVerifiedActiveAuthUser('repartager ce récit');
+  const effectiveUserId = currentUser.uid;
+  assertValidId(effectiveUserId, 'userId');
   assertValidId(params.story.storyId, 'storyId');
-  const path = `publicProfiles/${params.userId}/reposts/${params.story.storyId}`;
-  const repostRef = doc(db, 'publicProfiles', params.userId, 'reposts', params.story.storyId);
+  const path = `publicProfiles/${effectiveUserId}/reposts/${params.story.storyId}`;
+  const repostRef = doc(db, 'publicProfiles', effectiveUserId, 'reposts', params.story.storyId);
 
   const isSourceRestricted =
     params.story.visibility !== 'public' || params.story.customSalonVisibility === 'private';
@@ -3646,7 +3797,7 @@ export async function upsertStoryRepost(params: {
   if (effectiveVisibility === 'custom') {
     effectiveAllowedViewerIds = sanitizeRepostAllowedViewerIds(
       params.allowedViewerIds,
-      params.userId
+      effectiveUserId
     );
     if (effectiveAllowedViewerIds.length === 0) {
       throw new Error('Sélectionnez au moins un membre autorisé à voir ce repartage.');
@@ -3654,12 +3805,13 @@ export async function upsertStoryRepost(params: {
   } else if (effectiveVisibility === 'contacts') {
     effectiveAllowedViewerIds = sanitizeRepostAllowedViewerIds(
       params.allowedViewerIds ?? params.favoriteContactIds,
-      params.userId
+      effectiveUserId
     );
   }
 
   const rawReposter = clampString(params.reposterName, FIELD_LIMITS.displayName.max);
-  const cleanReposter = rawReposter.length >= FIELD_LIMITS.displayName.min ? rawReposter : 'Auteur';
+  const cleanReposter =
+    codePointLength(rawReposter) >= FIELD_LIMITS.displayName.min ? rawReposter : 'Auteur';
   const cleanNote = clampString(params.note, FIELD_LIMITS.repostNote.max);
 
   try {
@@ -3676,7 +3828,7 @@ export async function upsertStoryRepost(params: {
       const snapshotFields = buildStorySnapshotFields(params.story);
       await setDoc(repostRef, {
         repostId: params.story.storyId,
-        reposterId: params.userId,
+        reposterId: effectiveUserId,
         reposterName: cleanReposter,
         storyId: params.story.storyId,
         ...snapshotFields,
@@ -3858,28 +4010,30 @@ export async function createStoryQuote(params: {
   paragraphIndex: number;
   quoteText: string;
 }): Promise<string> {
-  assertValidId(params.userId, 'userId');
+  const currentUser = assertVerifiedActiveAuthUser('enregistrer cette citation');
+  const effectiveUserId = currentUser.uid;
+  assertValidId(effectiveUserId, 'userId');
   assertValidId(params.story.storyId, 'storyId');
 
   const normalizedQuote = clampString(
     params.quoteText.replace(/\s+/g, ' '),
     FIELD_LIMITS.quoteText.max
   );
-  if (normalizedQuote.length < FIELD_LIMITS.quoteText.min) {
+  if (codePointLength(normalizedQuote) < FIELD_LIMITS.quoteText.min) {
     throw new Error('Sélectionnez au moins quelques mots pour enregistrer une citation.');
   }
 
   const chapterNumber = Math.min(500, Math.max(1, Math.round(params.chapterNumber || 1)));
   const paragraphIndex = Math.min(5000, Math.max(0, Math.round(params.paragraphIndex || 0)));
 
-  const quoteRef = doc(collection(db, 'users', params.userId, 'quotes'));
+  const quoteRef = doc(collection(db, 'users', effectiveUserId, 'quotes'));
   const quoteId = quoteRef.id;
-  const path = `users/${params.userId}/quotes/${quoteId}`;
+  const path = `users/${effectiveUserId}/quotes/${quoteId}`;
 
   const snapshotFields = buildStorySnapshotFields(params.story);
   const payload: Record<string, unknown> = {
     quoteId,
-    userId: params.userId,
+    userId: effectiveUserId,
     storyId: params.story.storyId,
     chapterNumber,
     paragraphIndex,

@@ -133,7 +133,7 @@ export function CustomSalonModal({
     setError(null);
     setAvatarBusy(true);
     try {
-      const compressed = await compressAvatarForProfile(file);
+      const compressed = await compressAvatarForProfile(file, ownerId);
       setAvatarUrl(compressed);
       setAvatarPreviewFailed(false);
     } catch (err) {

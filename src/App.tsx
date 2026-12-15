@@ -1555,7 +1555,9 @@ function SalonApp({ introActive }: { introActive: boolean }) {
 
   const leadStory = filteredPublicStories[0] ?? null;
   const secondaryStories = filteredPublicStories.slice(1);
-  const authorDisplayName = profile?.displayName || user?.displayName || 'Auteur';
+  const rawAuthorCandidate = (profile?.displayName || user?.displayName || '').trim();
+  const authorDisplayName =
+    Array.from(rawAuthorCandidate).length >= 2 ? rawAuthorCandidate : 'Auteur';
 
   const isMyProfileActive = Boolean(
     user &&

@@ -372,7 +372,7 @@ export function ProfileWallView({
     setAvatarError(null);
     setAvatarBusy(true);
     try {
-      const compressed = await compressAvatarForProfile(file);
+      const compressed = await compressAvatarForProfile(file, user?.uid);
       setAvatarDraftUrl(compressed);
       setAvatarDraftFailed(false);
     } catch (err) {
@@ -423,7 +423,7 @@ export function ProfileWallView({
     setItemError(null);
     setPhotoBusy(true);
     try {
-      const compressed = await compressPhotoForWall(file);
+      const compressed = await compressPhotoForWall(file, user?.uid);
       setMediaUrl(compressed);
       if (!title.trim()) {
         const cleanName = file.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim();
