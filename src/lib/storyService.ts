@@ -92,6 +92,32 @@ import {
   WarningSeverity,
 } from '../types/story';
 
+declare const __LISIERE_BUILD_ID__: string | undefined;
+
+const LISIERE_CLIENT_BUILD_ID =
+  typeof __LISIERE_BUILD_ID__ === 'string' && __LISIERE_BUILD_ID__
+    ? __LISIERE_BUILD_ID__
+    : 'dev';
+
+function isPermissionDeniedError(err: unknown): boolean {
+  if (!err || typeof err !== 'object') return false;
+  const code = (err as { code?: unknown }).code;
+  if (typeof code === 'string' && code.toLowerCase().includes('permission')) {
+    return true;
+  }
+  const message = err instanceof Error ? err.message : String(err);
+  return message.toLowerCase().includes('permission');
+}
+
+function buildSafeDiagnosticTag(parsed?: {
+  operationType?: string;
+  path?: string | null;
+}): string {
+  const op = parsed?.operationType || 'write';
+  const rootPath = parsed?.path ? parsed.path.split('/').filter(Boolean)[0] || 'doc' : 'doc';
+  return `${op} · ${rootPath} · v${LISIERE_CLIENT_BUILD_ID}`;
+}
+
 export function formatFriendlyFirestoreError(
   err: unknown,
   fallback: string,
@@ -99,13 +125,28 @@ export function formatFriendlyFirestoreError(
 ): string {
   if (!(err instanceof Error)) return fallback;
   try {
-    const parsed = JSON.parse(err.message) as { error?: string };
+    const parsed = JSON.parse(err.message) as {
+      error?: string;
+      operationType?: string;
+      path?: string | null;
+      authInfo?: {
+        userId?: string | null;
+        emailVerified?: boolean | null;
+      };
+    };
     if (parsed?.error) {
       if (parsed.error.toLowerCase().includes('permission')) {
-        return (
+        if (parsed.authInfo?.userId === null || (!parsed.authInfo && !auth.currentUser)) {
+          return 'Votre session Google n’est plus active sur cet appareil. Reconnectez-vous avec Google puis réessayez.';
+        }
+        if (parsed.authInfo?.emailVerified === false) {
+          return 'Votre adresse e-mail Google n’est pas encore vérifiée. Reconnectez-vous avec Google pour actualiser votre session.';
+        }
+        const diag = buildSafeDiagnosticTag(parsed);
+        const baseMsg =
           permissionMessage ||
-          'Action refusée par les règles de sécurité. Vérifiez votre connexion Google ou si un blocage est actif.'
-        );
+          'Action refusée par les règles de sécurité. Vérifiez votre connexion Google ou actualisez l’application.';
+        return `${baseMsg} [${diag}]`;
       }
       return parsed.error;
     }
@@ -113,10 +154,13 @@ export function formatFriendlyFirestoreError(
     // Not JSON
   }
   if (err.message.toLowerCase().includes('permission')) {
-    return (
+    if (!auth.currentUser) {
+      return 'Votre session Google n’est plus active sur cet appareil. Reconnectez-vous avec Google puis réessayez.';
+    }
+    const baseMsg =
       permissionMessage ||
-      'Action refusée par les règles de sécurité. Vérifiez votre connexion Google ou si un blocage est actif.'
-    );
+      'Action refusée par les règles de sécurité. Vérifiez votre connexion Google ou actualisez l’application.';
+    return `${baseMsg} [v${LISIERE_CLIENT_BUILD_ID}]`;
   }
   return err.message || fallback;
 }
@@ -1036,6 +1080,16 @@ function assertVerifiedActiveAuthUser(actionLabel: string) {
   return currentUser;
 }
 
+async function ensureFreshVerifiedAuthUser(actionLabel: string) {
+  const currentUser = assertVerifiedActiveAuthUser(actionLabel);
+  try {
+    await currentUser.getIdToken(false);
+  } catch {
+    // Ignore transient token lookup error; write call will verify live state
+  }
+  return currentUser;
+}
+
 function buildValidatedStoryFields(
   input: StoryInput,
   authorName: string,
@@ -1296,7 +1350,7 @@ export async function createStory(
   authorName: string,
   input: StoryInput
 ): Promise<string> {
-  const currentUser = assertVerifiedActiveAuthUser('publier ce texte');
+  const currentUser = await ensureFreshVerifiedAuthUser('publier ce texte');
   const effectiveAuthorId = currentUser.uid;
   assertValidId(effectiveAuthorId, 'authorId');
   const storyId = generateSafeId('story');
@@ -1366,6 +1420,15 @@ export async function createStory(
     await setDoc(doc(db, 'stories', storyId), docData);
     return storyId;
   } catch (error) {
+    if (isPermissionDeniedError(error)) {
+      try {
+        await currentUser.getIdToken(true);
+        await setDoc(doc(db, 'stories', storyId), docData);
+        return storyId;
+      } catch (retryError) {
+        handleFirestoreError(retryError, OperationType.CREATE, path);
+      }
+    }
     handleFirestoreError(error, OperationType.CREATE, path);
   }
 }
@@ -1376,18 +1439,28 @@ export async function updateStory(
   input: StoryInput
 ): Promise<void> {
   assertValidId(storyId, 'storyId');
-  const currentUser = assertVerifiedActiveAuthUser('modifier ce texte');
+  const currentUser = await ensureFreshVerifiedAuthUser('modifier ce texte');
   const fields = buildValidatedStoryFields(input, authorName, currentUser.uid, {
     isCreate: false,
   });
   const path = `stories/${storyId}`;
+  const updatePayload = {
+    ...fields,
+    updatedAt: serverTimestamp(),
+  };
 
   try {
-    await updateDoc(doc(db, 'stories', storyId), {
-      ...fields,
-      updatedAt: serverTimestamp(),
-    });
+    await updateDoc(doc(db, 'stories', storyId), updatePayload);
   } catch (error) {
+    if (isPermissionDeniedError(error)) {
+      try {
+        await currentUser.getIdToken(true);
+        await updateDoc(doc(db, 'stories', storyId), updatePayload);
+        return;
+      } catch (retryError) {
+        handleFirestoreError(retryError, OperationType.UPDATE, path);
+      }
+    }
     handleFirestoreError(error, OperationType.UPDATE, path);
   }
 }
@@ -1577,7 +1650,7 @@ export async function addStoryChapter(params: {
   themeTrackUrl?: string;
   themeTrackSource?: ThemeTrackSource;
 }): Promise<string> {
-  const currentUser = assertVerifiedActiveAuthUser('ajouter ce chapitre');
+  const currentUser = await ensureFreshVerifiedAuthUser('ajouter ce chapitre');
   const effectiveAuthorId = currentUser.uid;
   assertValidId(params.story.storyId, 'storyId');
   assertValidId(effectiveAuthorId, 'authorId');
@@ -1668,7 +1741,7 @@ export async function addStoryChapter(params: {
     FIELD_LIMITS.themeTrackArtist.max
   );
 
-  try {
+  const commitChapterBatch = async () => {
     const batch = writeBatch(db);
     const chapterData: Record<string, unknown> = {
       chapterId,
@@ -1697,8 +1770,21 @@ export async function addStoryChapter(params: {
       updatedAt: serverTimestamp(),
     });
     await batch.commit();
+  };
+
+  try {
+    await commitChapterBatch();
     return chapterId;
   } catch (error) {
+    if (isPermissionDeniedError(error)) {
+      try {
+        await currentUser.getIdToken(true);
+        await commitChapterBatch();
+        return chapterId;
+      } catch (retryError) {
+        handleFirestoreError(retryError, OperationType.WRITE, path);
+      }
+    }
     handleFirestoreError(error, OperationType.WRITE, path);
   }
 }
