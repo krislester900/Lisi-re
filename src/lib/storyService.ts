@@ -1586,12 +1586,16 @@ function buildValidatedStoryFields(
   if (!isCreate || allowAdultBypass) {
     result.adultCharterBypass = allowAdultBypass;
   }
-  if (!isCreate || cleanPreventionFlags.length > 0) {
+  if (cleanPreventionFlags.length > 0) {
     result.preventionFlags = cleanPreventionFlags;
+  } else if (!isCreate) {
+    result.preventionFlags = deleteField();
   }
 
-  if (!isCreate || matureReason !== '') {
+  if (matureReason !== '') {
     result.matureReason = matureReason;
+  } else if (!isCreate) {
+    result.matureReason = deleteField();
   }
 
   if (storyFormat === 'roman') {
@@ -1612,14 +1616,19 @@ function buildValidatedStoryFields(
         'L’adresse de la couverture est invalide. Collez un lien commençant par https:// (sans espaces) ou importez une image depuis votre appareil.'
       );
     }
-    if (!isCreate || normalizedCoverUrl !== '') {
+    if (!isCreate) {
+      // Sur une mise à jour, un champ vide doit supprimer la valeur précédente
+      // plutôt qu'écrire une chaîne vide : le document fusionné reste ainsi
+      // plus léger pour l'évaluation des règles Firestore.
+      result.coverUrl = normalizedCoverUrl !== '' ? normalizedCoverUrl : deleteField();
+    } else if (normalizedCoverUrl !== '') {
       result.coverUrl = normalizedCoverUrl;
     }
     if (input.plagiarismAttested !== undefined) {
       result.plagiarismAttested = Boolean(input.plagiarismAttested);
     }
   } else if (!isCreate && input.coverUrl !== undefined) {
-    result.coverUrl = '';
+    result.coverUrl = deleteField();
   }
 
   if (
@@ -1642,18 +1651,23 @@ function buildValidatedStoryFields(
       input.themeTrackArtist ?? '',
       FIELD_LIMITS.themeTrackArtist.max
     );
-    if (!isCreate || normalizedTrackUrl !== '') {
+    if (normalizedTrackUrl !== '') {
       result.themeTrackUrl = normalizedTrackUrl;
-      result.themeTrackTitle = normalizedTrackUrl ? cleanTrackTitle || 'Son à thème' : '';
-      result.themeTrackArtist = normalizedTrackUrl ? cleanTrackArtist : '';
+      result.themeTrackTitle = cleanTrackTitle || 'Son à thème';
+      result.themeTrackArtist = cleanTrackArtist;
       result.themeTrackSource = input.themeTrackSource === 'device' ? 'device' : 'online';
+    } else if (!isCreate) {
+      result.themeTrackUrl = deleteField();
+      result.themeTrackTitle = deleteField();
+      result.themeTrackArtist = deleteField();
+      result.themeTrackSource = deleteField();
     }
   }
 
   if (input.capsuleUnlockAt !== undefined) {
     if (input.capsuleUnlockAt === null) {
       if (!isCreate) {
-        result.capsuleUnlockAt = null;
+        result.capsuleUnlockAt = deleteField();
       }
     } else if (input.capsuleUnlockAt instanceof Timestamp) {
       result.capsuleUnlockAt = input.capsuleUnlockAt;
@@ -1692,17 +1706,20 @@ function buildValidatedStoryFields(
     } else if (cleanQuestion.length > 0) {
       throw new Error('Veuillez saisir une réponse secrète pour verrouiller votre énigme.');
     } else if (!isCreate) {
-      result.riddleQuestion = '';
-      result.riddleHint = '';
-      result.riddleAnswerHash = '';
+      result.riddleQuestion = deleteField();
+      result.riddleHint = deleteField();
+      result.riddleAnswerHash = deleteField();
     }
   }
 
   if (input.taggedMembers !== undefined || storyFormat === 'roman') {
     const sanitizedTags = sanitizeTaggedMembersForStory(input.taggedMembers, authorId, storyFormat);
-    if (!isCreate || sanitizedTags.ids.length > 0) {
+    if (sanitizedTags.ids.length > 0) {
       result.taggedMemberIds = sanitizedTags.ids;
       result.taggedMembers = sanitizedTags.members;
+    } else if (!isCreate) {
+      result.taggedMemberIds = deleteField();
+      result.taggedMembers = deleteField();
     }
   }
 

@@ -702,6 +702,7 @@ service cloud.firestore {
     function isValidLegacyStorySafeUpdate(data, oldData, storyId) {
       let added = data.diff(oldData).addedKeys();
       let changed = data.diff(oldData).changedKeys();
+      let affected = data.diff(oldData).affectedKeys();
       let legacySafeKeys = [
         'storyId', 'createdAt', 'resonanceCount', 'echoCount',
         'visibility', 'isAnonymous', 'authorName', 'seriesStatus',
@@ -719,7 +720,7 @@ service cloud.firestore {
         && 'theme' in data && data.theme == oldData.theme
         && 'visibility' in data && data.visibility in ['public', 'private']
         && (
-          !('visibility' in data.diff(oldData).affectedKeys())
+          !('visibility' in affected)
           || data.visibility == 'private'
           || (
             data.visibility == 'public'
@@ -758,18 +759,18 @@ service cloud.firestore {
             ? ('lastChapterId' in data && data.lastChapterId == oldData.lastChapterId)
             : !('lastChapterId' in data)
         )
-        && (!('isAnonymous' in data.diff(oldData).affectedKeys()) || data.isAnonymous is bool)
-        && (!('authorName' in data.diff(oldData).affectedKeys()) || (data.authorName is string && data.authorName.size() >= 2 && data.authorName.size() <= 60))
-        && (!('seriesStatus' in data.diff(oldData).affectedKeys()) || data.seriesStatus in ['complet', 'en-cours', 'termine'])
-        && (!('excerpt' in data.diff(oldData).affectedKeys()) || (data.excerpt is string && data.excerpt.size() >= 10 && data.excerpt.size() <= 300))
-        && (!('readingMinutes' in data.diff(oldData).affectedKeys()) || (data.readingMinutes is int && data.readingMinutes >= 1 && data.readingMinutes <= 60))
-        && (!('promptQuestion' in data.diff(oldData).affectedKeys()) || (data.promptQuestion is string && data.promptQuestion.size() <= 240))
-        && (!('taggedMemberIds' in data.diff(oldData).affectedKeys()) || isValidUidList10(data.taggedMemberIds))
-        && (!('taggedMembers' in data.diff(oldData).affectedKeys()) || isValidTaggedMembersList(data.taggedMembers))
-        && (!('minAge' in data.diff(oldData).affectedKeys()) || (data.minAge is int && data.minAge in [0, 13, 16, 18]))
-        && (!('isMature' in data.diff(oldData).affectedKeys()) || data.isMature is bool)
-        && (!('coverUrl' in data.diff(oldData).affectedKeys()) || (data.coverUrl is string && data.coverUrl.size() <= 160000 && isValidSafeImageUrl(data.coverUrl)))
-        && (!('themeTrackUrl' in data.diff(oldData).affectedKeys()) || (data.themeTrackUrl is string && data.themeTrackUrl.size() <= 1000 && isValidSafeMusicUrl(data.themeTrackUrl)))
+        && (!('isAnonymous' in affected) || data.isAnonymous is bool)
+        && (!('authorName' in affected) || (data.authorName is string && data.authorName.size() >= 2 && data.authorName.size() <= 60))
+        && (!('seriesStatus' in affected) || data.seriesStatus in ['complet', 'en-cours', 'termine'])
+        && (!('excerpt' in affected) || (data.excerpt is string && data.excerpt.size() >= 10 && data.excerpt.size() <= 300))
+        && (!('readingMinutes' in affected) || (data.readingMinutes is int && data.readingMinutes >= 1 && data.readingMinutes <= 60))
+        && (!('promptQuestion' in affected) || (data.promptQuestion is string && data.promptQuestion.size() <= 240))
+        && (!('taggedMemberIds' in affected) || isValidUidList10(data.taggedMemberIds))
+        && (!('taggedMembers' in affected) || isValidTaggedMembersList(data.taggedMembers))
+        && (!('minAge' in affected) || (data.minAge is int && data.minAge in [0, 13, 16, 18]))
+        && (!('isMature' in affected) || data.isMature is bool)
+        && (!('coverUrl' in affected) || (data.coverUrl is string && data.coverUrl.size() <= 160000 && isValidSafeImageUrl(data.coverUrl)))
+        && (!('themeTrackUrl' in affected) || (data.themeTrackUrl is string && data.themeTrackUrl.size() <= 1000 && isValidSafeMusicUrl(data.themeTrackUrl)))
         && (
           ('resonanceCount' in oldData && oldData.resonanceCount is int && oldData.resonanceCount >= 0)
             ? ('resonanceCount' in data && data.resonanceCount == oldData.resonanceCount)
@@ -1727,87 +1728,37 @@ service cloud.firestore {
         && (
           // Action A: Author edits story content, format, age metadata, cadence, or visibility
           (
-            isValidStory(incoming())
+            ('resonanceCount' in existing() && 'resonanceCount' in incoming() && incoming().resonanceCount == existing().resonanceCount
+              && 'echoCount' in existing() && 'echoCount' in incoming() && incoming().echoCount == existing().echoCount)
+            && ((!('chapterCount' in existing()) && !('chapterCount' in incoming()))
+              || ('chapterCount' in existing() && 'chapterCount' in incoming() && incoming().chapterCount == existing().chapterCount))
+            && ((!('customSalonId' in existing()) && !('customSalonId' in incoming()))
+              || ('customSalonId' in existing() && 'customSalonId' in incoming() && incoming().customSalonId == existing().customSalonId))
+            && (('viewCount' in existing() && existing().viewCount is int && existing().viewCount >= 0) ? ('viewCount' in incoming() && incoming().viewCount == existing().viewCount) : !('viewCount' in incoming()))
+            && (('lastChapterId' in existing() && isValidId(existing().lastChapterId)) ? ('lastChapterId' in incoming() && incoming().lastChapterId == existing().lastChapterId) : !('lastChapterId' in incoming()))
+            && isValidStory(incoming())
             && incoming().storyId == storyId
             && incoming().updatedAt == request.time
             && existing().authorId == request.auth.uid
-            && (
-              ('resonanceCount' in existing() && existing().resonanceCount is int && existing().resonanceCount >= 0)
-                ? incoming().resonanceCount == existing().resonanceCount
-                : incoming().resonanceCount == 0
-            )
-            && (
-              ('echoCount' in existing() && existing().echoCount is int && existing().echoCount >= 0)
-                ? incoming().echoCount == existing().echoCount
-                : incoming().echoCount == 0
-            )
             && (!('customSalonVisibility' in existing()) || existing().customSalonVisibility != 'private' || incoming().visibility == 'private')
+          )
+          ||
+          // Action D: Author atomically publishes a new chapter in serialized novel
+          (
+            'lastChapterId' in incoming()
+            && incoming().updatedAt == request.time
+            && existing().authorId == request.auth.uid
+            && 'chapterCount' in incoming()
             && (
-              ('customSalonId' in existing() && isValidId(existing().customSalonId))
-                ? ('customSalonId' in incoming() && incoming().customSalonId == existing().customSalonId)
-                : !('customSalonId' in incoming())
+              ('chapterCount' in existing() && incoming().chapterCount == existing().chapterCount + 1)
+              || (!('chapterCount' in existing()) && incoming().chapterCount == 2)
             )
-            && (
-              ('customSalonId' in existing() && isValidId(existing().customSalonId) && 'customSalonName' in existing() && existing().customSalonName is string && existing().customSalonName.size() >= 3)
-                ? ('customSalonName' in incoming() && incoming().customSalonName == existing().customSalonName)
-                : !('customSalonName' in incoming())
-            )
-            && (
-              ('customSalonId' in existing() && isValidId(existing().customSalonId) && 'customSalonVisibility' in existing() && existing().customSalonVisibility in ['public', 'private'])
-                ? ('customSalonVisibility' in incoming() && incoming().customSalonVisibility == existing().customSalonVisibility)
-                : !('customSalonVisibility' in incoming())
-            )
-            && (
-              ('viewCount' in existing() && existing().viewCount is int && existing().viewCount >= 0)
-                ? ('viewCount' in incoming() && incoming().viewCount == existing().viewCount)
-                : !('viewCount' in incoming())
-            )
-            && (
-              ('lastViewId' in existing() && isValidId(existing().lastViewId))
-                ? ('lastViewId' in incoming() && incoming().lastViewId == existing().lastViewId)
-                : !('lastViewId' in incoming())
-            )
-            && (
-              ('lastEchoId' in existing() && isValidId(existing().lastEchoId))
-                ? ('lastEchoId' in incoming() && incoming().lastEchoId == existing().lastEchoId)
-                : !('lastEchoId' in incoming())
-            )
-            && (
-              ('lastChapterId' in existing() && isValidId(existing().lastChapterId))
-                ? ('lastChapterId' in incoming() && incoming().lastChapterId == existing().lastChapterId)
-                : !('lastChapterId' in incoming())
-            )
-            && (
-              ('chapterCount' in existing() && existing().chapterCount is int && existing().chapterCount >= 0 && existing().chapterCount <= 500)
-                ? ('chapterCount' in incoming() && incoming().chapterCount == existing().chapterCount)
-                : !('chapterCount' in incoming())
-            )
-            && incoming().diff(existing()).addedKeys().hasOnly([
-              'storyId', 'createdAt', 'resonanceCount', 'echoCount',
-              'authorName', 'title', 'excerpt', 'content', 'theme', 'storyScope',
-              'storyFormat', 'novelGenre', 'coverUrl', 'plagiarismAttested',
-              'releaseCadence', 'seriesStatus', 'minAge', 'isMature', 'matureReason',
-              'adultCharterBypass', 'preventionFlags',
-              'charterAttested', 'themeTrackTitle', 'themeTrackArtist', 'themeTrackUrl',
-              'themeTrackSource', 'capsuleUnlockAt', 'riddleQuestion', 'riddleHint',
-              'riddleAnswerHash', 'promptQuestion', 'visibility', 'isAnonymous',
-              'readingMinutes', 'taggedMemberIds', 'taggedMembers', 'updatedAt'
+            && 'seriesStatus' in incoming() && incoming().seriesStatus in ['complet', 'en-cours', 'termine']
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'chapterCount', 'lastChapterId', 'seriesStatus', 'updatedAt'
             ])
-            && incoming().diff(existing()).changedKeys().hasOnly([
-              'storyId', 'createdAt', 'resonanceCount', 'echoCount',
-              'authorName', 'title', 'excerpt', 'content', 'theme', 'storyScope',
-              'storyFormat', 'novelGenre', 'coverUrl', 'plagiarismAttested',
-              'releaseCadence', 'seriesStatus', 'minAge', 'isMature', 'matureReason',
-              'adultCharterBypass', 'preventionFlags',
-              'charterAttested', 'themeTrackTitle', 'themeTrackArtist', 'themeTrackUrl',
-              'themeTrackSource', 'capsuleUnlockAt', 'riddleQuestion', 'riddleHint',
-              'riddleAnswerHash', 'promptQuestion', 'visibility', 'isAnonymous',
-              'readingMinutes', 'taggedMemberIds', 'taggedMembers', 'updatedAt'
-            ])
-            && (
-              (!('content' in incoming().diff(existing()).affectedKeys()) && !('storyFormat' in incoming().diff(existing()).affectedKeys()))
-              || meetsStoryFormatMinLength(incoming())
-            )
+            && !exists(/databases/$(database)/documents/stories/$(storyId)/chapters/$(incoming().lastChapterId))
+            && existsAfter(/databases/$(database)/documents/stories/$(storyId)/chapters/$(incoming().lastChapterId))
           )
           ||
           // Action A2: Author privatizes or updates metadata/anonymity on legacy or short stories safely
@@ -1819,8 +1770,7 @@ service cloud.firestore {
           ||
           // Action B: Atomic resonance toggle on a public story
           (
-            isValidStory(incoming())
-            && incoming().updatedAt == request.time
+            incoming().updatedAt == request.time
             && existing().visibility == 'public'
             && incoming().diff(existing()).affectedKeys().hasOnly(['resonanceCount', 'updatedAt'])
             && (
@@ -1840,8 +1790,7 @@ service cloud.firestore {
           ||
           // Action C: Atomic echo/comment increment on a public story
           (
-            isValidStory(incoming())
-            && incoming().updatedAt == request.time
+            incoming().updatedAt == request.time
             && existing().visibility == 'public'
             && 'lastEchoId' in incoming()
             && incoming().echoCount == existing().echoCount + 1
@@ -1850,28 +1799,9 @@ service cloud.firestore {
             && existsAfter(/databases/$(database)/documents/stories/$(storyId)/echoes/$(incoming().lastEchoId))
           )
           ||
-          // Action D: Author atomically publishes a new chapter in serialized novel
-          (
-            isValidStory(incoming())
-            && incoming().updatedAt == request.time
-            && existing().authorId == request.auth.uid
-            && 'lastChapterId' in incoming()
-            && 'chapterCount' in incoming()
-            && (
-              ('chapterCount' in existing() && incoming().chapterCount == existing().chapterCount + 1)
-              || (!('chapterCount' in existing()) && incoming().chapterCount == 2)
-            )
-            && incoming().diff(existing()).affectedKeys().hasOnly([
-              'chapterCount', 'lastChapterId', 'seriesStatus', 'updatedAt'
-            ])
-            && !exists(/databases/$(database)/documents/stories/$(storyId)/chapters/$(incoming().lastChapterId))
-            && existsAfter(/databases/$(database)/documents/stories/$(storyId)/chapters/$(incoming().lastChapterId))
-          )
-          ||
           // Action E: Atomic view increment on a public story (preserves updatedAt so reading does not bump feed order)
           (
-            isValidStory(incoming())
-            && incoming().updatedAt == existing().updatedAt
+            incoming().updatedAt == existing().updatedAt
             && existing().visibility == 'public'
             && 'lastViewId' in incoming()
             && (
@@ -1885,8 +1815,7 @@ service cloud.firestore {
           ||
           // Action F: Admin removes an echo and decrements echoCount atomically
           (
-            isValidStory(incoming())
-            && incoming().updatedAt == request.time
+            incoming().updatedAt == request.time
             && isAdminEmail()
             && existing().echoCount > 0
             && incoming().echoCount == existing().echoCount - 1
