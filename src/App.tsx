@@ -1027,6 +1027,10 @@ function SalonApp({ introActive }: { introActive: boolean }) {
       await signInWithGoogle();
       return;
     }
+    if (options?.edit && options.edit.authorId !== user.uid) {
+      showNotice('Ce récit appartient à un autre compte Google et ne peut pas être modifié ici.');
+      return;
+    }
     setEditingStory(options?.edit ?? null);
     setComposerDefaults({
       theme: options?.theme ?? 'creation',
@@ -1144,13 +1148,23 @@ function SalonApp({ introActive }: { introActive: boolean }) {
     [visiblePublicStories]
   );
 
+  const ownedStories = useMemo(
+    () => (user ? myStories.filter((story) => story.authorId === user.uid) : []),
+    [myStories, user]
+  );
+
+  const effectiveEditingStory = useMemo(
+    () => (editingStory && user && editingStory.authorId === user.uid ? editingStory : null),
+    [editingStory, user]
+  );
+
   const nonCompliantMyPublicStories = useMemo(
     () =>
-      myStories.filter(
+      ownedStories.filter(
         (story) =>
           story.visibility === 'public' && !evaluateStoryFormatCompliance(story).compliant
       ),
-    [myStories]
+    [ownedStories]
   );
 
   const unacknowledgedWarnings = useMemo(
@@ -1908,7 +1922,7 @@ function SalonApp({ introActive }: { introActive: boolean }) {
             salon={activeCustomSalon}
             salonsLoaded={customSalonsLoaded}
             publicStories={regulatedPublicStories}
-            myStories={myStories}
+            myStories={ownedStories}
             hiddenUserIds={hiddenUserIds}
             bookmarkedStoryIds={bookmarkedStoryIds}
             repostedStoryIds={repostedStoryIds}
@@ -1979,7 +1993,7 @@ function SalonApp({ introActive }: { introActive: boolean }) {
               }
             }}
             publicStories={regulatedPublicStories}
-            myStories={myStories}
+            myStories={ownedStories}
             myReposts={myReposts}
             existingExchanges={exchanges}
             customSalons={customSalons}
@@ -2935,7 +2949,7 @@ function SalonApp({ introActive }: { introActive: boolean }) {
           <ThemesView
             stories={openFeedStories}
             storiesLoaded={storiesLoaded}
-            myStories={myStories}
+            myStories={ownedStories}
             customSalons={customSalons}
             discoverableProfiles={discoverableProfiles}
             bookmarkedStoryIds={bookmarkedStoryIds}
@@ -2978,7 +2992,7 @@ function SalonApp({ introActive }: { introActive: boolean }) {
 
         {activeTab === 'carnet' && (
           <JournalView
-            myStories={myStories}
+            myStories={ownedStories}
             publicStories={openFeedStories}
             existingExchanges={exchanges}
             bookmarks={bookmarks}
@@ -3155,7 +3169,7 @@ function SalonApp({ introActive }: { introActive: boolean }) {
         story={readingStory}
         onClose={closeStoryReader}
         existingExchanges={exchanges}
-        existingStories={[...publicStories, ...myStories]}
+        existingStories={[...publicStories, ...ownedStories]}
         customSalons={customSalons}
         userQuotes={userQuotes}
         discoverableProfiles={discoverableProfiles}
@@ -3268,10 +3282,10 @@ function SalonApp({ introActive }: { introActive: boolean }) {
           initialNovelGenre={composerDefaults.novelGenre}
           customSalons={customSalons}
           initialCustomSalonId={composerDefaults.customSalonId ?? null}
-          myStories={myStories}
+          myStories={ownedStories}
           publicStories={publicStories}
           discoverableProfiles={discoverableProfiles}
-          editingStory={editingStory}
+          editingStory={effectiveEditingStory}
           onChapterSaved={(novel) => {
             showNotice(
               `Le chapitre ${(novel.chapterCount ?? 1) + 1} a été ajouté à « ${novel.title} ».`

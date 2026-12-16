@@ -1090,6 +1090,94 @@ async function ensureFreshVerifiedAuthUser(actionLabel: string) {
   return currentUser;
 }
 
+async function fetchAndVerifyOwnedStory(
+  storyId: string,
+  currentUser: User,
+  actionLabel: string
+): Promise<Story> {
+  const storyRef = doc(db, 'stories', storyId);
+  const path = `stories/${storyId}`;
+  let snap;
+  try {
+    snap = await getDoc(storyRef);
+  } catch (err) {
+    if (isPermissionDeniedError(err)) {
+      try {
+        await currentUser.getIdToken(true);
+        snap = await getDoc(storyRef);
+      } catch (retryErr) {
+        if (isPermissionDeniedError(retryErr)) {
+          throw new Error(
+            `Ce récit appartient à un autre compte Google ou n’est pas accessible avec la session active pour ${actionLabel}.`
+          );
+        }
+        handleFirestoreError(retryErr, OperationType.GET, path);
+      }
+    } else {
+      handleFirestoreError(err, OperationType.GET, path);
+    }
+  }
+
+  if (!snap.exists()) {
+    throw new Error('Ce récit n’existe plus ou a été supprimé.');
+  }
+
+  const liveStory = snap.data() as Story;
+  if (liveStory.authorId !== currentUser.uid) {
+    throw new Error(
+      `Ce récit appartient à un autre compte Google. Reconnectez-vous avec le compte auteur pour ${actionLabel}.`
+    );
+  }
+
+  return liveStory;
+}
+
+async function runOwnedStoryMutationWithRetry(
+  storyId: string,
+  currentUser: User,
+  operationType: OperationType.UPDATE | OperationType.DELETE,
+  mutation: () => Promise<void>
+): Promise<void> {
+  const path = `stories/${storyId}`;
+  try {
+    await mutation();
+  } catch (error) {
+    if (isPermissionDeniedError(error)) {
+      try {
+        await currentUser.getIdToken(true);
+        await mutation();
+        return;
+      } catch (retryError) {
+        handleFirestoreError(retryError, operationType, path);
+      }
+    }
+    handleFirestoreError(error, operationType, path);
+  }
+}
+
+async function verifyOwnedStoriesForBatch(
+  storyIds: string[],
+  currentUser: User,
+  actionLabel: string
+): Promise<Story[]> {
+  const results = await Promise.all(
+    storyIds.map(async (storyId) => {
+      try {
+        return await fetchAndVerifyOwnedStory(storyId, currentUser, actionLabel);
+      } catch {
+        return null;
+      }
+    })
+  );
+  const owned = results.filter((item): item is Story => item !== null);
+  if (owned.length === 0 && storyIds.length > 0) {
+    throw new Error(
+      `Ces récits appartiennent à un autre compte Google ou ne sont plus disponibles pour ${actionLabel}.`
+    );
+  }
+  return owned;
+}
+
 function buildValidatedStoryFields(
   input: StoryInput,
   authorName: string,
@@ -1440,29 +1528,21 @@ export async function updateStory(
 ): Promise<void> {
   assertValidId(storyId, 'storyId');
   const currentUser = await ensureFreshVerifiedAuthUser('modifier ce texte');
+  const liveStory = await fetchAndVerifyOwnedStory(storyId, currentUser, 'modifier ce texte');
   const fields = buildValidatedStoryFields(input, authorName, currentUser.uid, {
     isCreate: false,
   });
-  const path = `stories/${storyId}`;
+  if (liveStory.customSalonVisibility === 'private') {
+    fields.visibility = 'private';
+  }
   const updatePayload = {
     ...fields,
     updatedAt: serverTimestamp(),
   };
 
-  try {
-    await updateDoc(doc(db, 'stories', storyId), updatePayload);
-  } catch (error) {
-    if (isPermissionDeniedError(error)) {
-      try {
-        await currentUser.getIdToken(true);
-        await updateDoc(doc(db, 'stories', storyId), updatePayload);
-        return;
-      } catch (retryError) {
-        handleFirestoreError(retryError, OperationType.UPDATE, path);
-      }
-    }
-    handleFirestoreError(error, OperationType.UPDATE, path);
-  }
+  await runOwnedStoryMutationWithRetry(storyId, currentUser, OperationType.UPDATE, () =>
+    updateDoc(doc(db, 'stories', storyId), updatePayload)
+  );
 }
 
 export async function updateStoryVisibility(
@@ -1470,25 +1550,50 @@ export async function updateStoryVisibility(
   visibility: StoryVisibility
 ): Promise<void> {
   assertValidId(storyId, 'storyId');
-  const path = `stories/${storyId}`;
-  try {
-    await updateDoc(doc(db, 'stories', storyId), {
+  const currentUser = await ensureFreshVerifiedAuthUser('modifier la visibilité de ce récit');
+  const liveStory = await fetchAndVerifyOwnedStory(
+    storyId,
+    currentUser,
+    'modifier la visibilité de ce récit'
+  );
+  if (liveStory.customSalonVisibility === 'private' && visibility !== 'private') {
+    throw new Error(
+      'Un récit publié dans un salon privé ne peut pas être rendu public.'
+    );
+  }
+  if (liveStory.visibility === visibility) {
+    return;
+  }
+
+  await runOwnedStoryMutationWithRetry(storyId, currentUser, OperationType.UPDATE, () =>
+    updateDoc(doc(db, 'stories', storyId), {
       visibility,
       updatedAt: serverTimestamp(),
-    });
-  } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, path);
-  }
+    })
+  );
 }
 
 export async function privatizeStoriesBatch(storyIds: string[]): Promise<number> {
   const uniqueIds = Array.from(new Set(storyIds)).filter((id) => ID_PATTERN.test(id));
   if (uniqueIds.length === 0) return 0;
 
+  const currentUser = await ensureFreshVerifiedAuthUser(
+    'passer ces récits en brouillon privé'
+  );
+  const ownedStories = await verifyOwnedStoriesForBatch(
+    uniqueIds,
+    currentUser,
+    'passer ces récits en brouillon privé'
+  );
+  const idsToPrivatize = ownedStories
+    .filter((s) => s.visibility !== 'private')
+    .map((s) => s.storyId);
+  if (idsToPrivatize.length === 0) return 0;
+
   const CHUNK_SIZE = 400;
-  try {
-    for (let i = 0; i < uniqueIds.length; i += CHUNK_SIZE) {
-      const slice = uniqueIds.slice(i, i + CHUNK_SIZE);
+  const commitAllChunks = async () => {
+    for (let i = 0; i < idsToPrivatize.length; i += CHUNK_SIZE) {
+      const slice = idsToPrivatize.slice(i, i + CHUNK_SIZE);
       const batch = writeBatch(db);
       for (const storyId of slice) {
         batch.update(doc(db, 'stories', storyId), {
@@ -1498,9 +1603,22 @@ export async function privatizeStoriesBatch(storyIds: string[]): Promise<number>
       }
       await batch.commit();
     }
-    return uniqueIds.length;
+  };
+
+  try {
+    await commitAllChunks();
+    return idsToPrivatize.length;
   } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, `stories/${uniqueIds[0]}`);
+    if (isPermissionDeniedError(error)) {
+      try {
+        await currentUser.getIdToken(true);
+        await commitAllChunks();
+        return idsToPrivatize.length;
+      } catch (retryError) {
+        handleFirestoreError(retryError, OperationType.UPDATE, `stories/${idsToPrivatize[0]}`);
+      }
+    }
+    handleFirestoreError(error, OperationType.UPDATE, `stories/${idsToPrivatize[0]}`);
   }
 }
 
@@ -1509,21 +1627,24 @@ export async function claimAnonymousStory(
   authorName: string
 ): Promise<string> {
   assertValidId(storyId, 'storyId');
+  const currentUser = await ensureFreshVerifiedAuthUser('revendiquer cet écrit');
   const cleanName = clampString(authorName, FIELD_LIMITS.displayName.max);
   if (codePointLength(cleanName) < FIELD_LIMITS.displayName.min) {
     throw new Error('Votre nom d’auteur doit contenir au moins 2 caractères pour revendiquer cet écrit.');
   }
-  const path = `stories/${storyId}`;
-  try {
-    await updateDoc(doc(db, 'stories', storyId), {
+  const liveStory = await fetchAndVerifyOwnedStory(storyId, currentUser, 'revendiquer cet écrit');
+  if (liveStory.isAnonymous === false && liveStory.authorName === cleanName) {
+    return cleanName;
+  }
+
+  await runOwnedStoryMutationWithRetry(storyId, currentUser, OperationType.UPDATE, () =>
+    updateDoc(doc(db, 'stories', storyId), {
       isAnonymous: false,
       authorName: cleanName,
       updatedAt: serverTimestamp(),
-    });
-    return cleanName;
-  } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, path);
-  }
+    })
+  );
+  return cleanName;
 }
 
 export async function setStoryAnonymity(
@@ -1532,6 +1653,7 @@ export async function setStoryAnonymity(
   realAuthorName: string
 ): Promise<string> {
   assertValidId(storyId, 'storyId');
+  const currentUser = await ensureFreshVerifiedAuthUser('modifier la signature de ce récit');
   const cleanName = clampString(realAuthorName, FIELD_LIMITS.displayName.max);
   if (!isAnonymous && codePointLength(cleanName) < FIELD_LIMITS.displayName.min) {
     throw new Error(
@@ -1539,17 +1661,23 @@ export async function setStoryAnonymity(
     );
   }
   const nextAuthorName = isAnonymous ? 'Auteur anonyme' : cleanName;
-  const path = `stories/${storyId}`;
-  try {
-    await updateDoc(doc(db, 'stories', storyId), {
+  const liveStory = await fetchAndVerifyOwnedStory(
+    storyId,
+    currentUser,
+    'modifier la signature de ce récit'
+  );
+  if (Boolean(liveStory.isAnonymous) === isAnonymous && liveStory.authorName === nextAuthorName) {
+    return nextAuthorName;
+  }
+
+  await runOwnedStoryMutationWithRetry(storyId, currentUser, OperationType.UPDATE, () =>
+    updateDoc(doc(db, 'stories', storyId), {
       isAnonymous,
       authorName: nextAuthorName,
       updatedAt: serverTimestamp(),
-    });
-    return nextAuthorName;
-  } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, path);
-  }
+    })
+  );
+  return nextAuthorName;
 }
 
 export async function setStoriesAnonymityBatch(
@@ -1559,7 +1687,7 @@ export async function setStoriesAnonymityBatch(
 ): Promise<string> {
   const uniqueIds = Array.from(new Set(storyIds)).filter((id) => ID_PATTERN.test(id));
   const cleanName = clampString(realAuthorName, FIELD_LIMITS.displayName.max);
-  if (!isAnonymous && cleanName.length < FIELD_LIMITS.displayName.min) {
+  if (!isAnonymous && codePointLength(cleanName) < FIELD_LIMITS.displayName.min) {
     throw new Error(
       'Votre nom d’auteur doit contenir au moins 2 caractères pour afficher votre identité réelle.'
     );
@@ -1567,10 +1695,25 @@ export async function setStoriesAnonymityBatch(
   const nextAuthorName = isAnonymous ? 'Auteur anonyme' : cleanName;
   if (uniqueIds.length === 0) return nextAuthorName;
 
+  const currentUser = await ensureFreshVerifiedAuthUser(
+    'modifier la signature de vos récits'
+  );
+  const ownedStories = await verifyOwnedStoriesForBatch(
+    uniqueIds,
+    currentUser,
+    'modifier la signature de vos récits'
+  );
+  const idsToUpdate = ownedStories
+    .filter(
+      (s) => Boolean(s.isAnonymous) !== isAnonymous || s.authorName !== nextAuthorName
+    )
+    .map((s) => s.storyId);
+  if (idsToUpdate.length === 0) return nextAuthorName;
+
   const CHUNK_SIZE = 400;
-  try {
-    for (let i = 0; i < uniqueIds.length; i += CHUNK_SIZE) {
-      const slice = uniqueIds.slice(i, i + CHUNK_SIZE);
+  const commitAllChunks = async () => {
+    for (let i = 0; i < idsToUpdate.length; i += CHUNK_SIZE) {
+      const slice = idsToUpdate.slice(i, i + CHUNK_SIZE);
       const batch = writeBatch(db);
       for (const storyId of slice) {
         batch.update(doc(db, 'stories', storyId), {
@@ -1581,20 +1724,32 @@ export async function setStoriesAnonymityBatch(
       }
       await batch.commit();
     }
+  };
+
+  try {
+    await commitAllChunks();
     return nextAuthorName;
   } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, `stories/${uniqueIds[0]}`);
+    if (isPermissionDeniedError(error)) {
+      try {
+        await currentUser.getIdToken(true);
+        await commitAllChunks();
+        return nextAuthorName;
+      } catch (retryError) {
+        handleFirestoreError(retryError, OperationType.UPDATE, `stories/${idsToUpdate[0]}`);
+      }
+    }
+    handleFirestoreError(error, OperationType.UPDATE, `stories/${idsToUpdate[0]}`);
   }
 }
 
 export async function deleteStory(storyId: string): Promise<void> {
   assertValidId(storyId, 'storyId');
-  const path = `stories/${storyId}`;
-  try {
-    await deleteDoc(doc(db, 'stories', storyId));
-  } catch (error) {
-    handleFirestoreError(error, OperationType.DELETE, path);
-  }
+  const currentUser = await ensureFreshVerifiedAuthUser('supprimer ce récit');
+  await fetchAndVerifyOwnedStory(storyId, currentUser, 'supprimer ce récit');
+  await runOwnedStoryMutationWithRetry(storyId, currentUser, OperationType.DELETE, () =>
+    deleteDoc(doc(db, 'stories', storyId))
+  );
 }
 
 export function subscribeToStoryChapters(
@@ -1794,15 +1949,27 @@ export async function updateNovelSeriesStatus(
   seriesStatus: SeriesStatus
 ): Promise<void> {
   assertValidId(storyId, 'storyId');
-  const path = `stories/${storyId}`;
-  try {
-    await updateDoc(doc(db, 'stories', storyId), {
+  const currentUser = await ensureFreshVerifiedAuthUser(
+    'mettre à jour le statut de ce roman'
+  );
+  const liveStory = await fetchAndVerifyOwnedStory(
+    storyId,
+    currentUser,
+    'mettre à jour le statut de ce roman'
+  );
+  if (liveStory.storyFormat !== 'roman') {
+    throw new Error('Seuls les romans à chapitres disposent d’un statut de parution.');
+  }
+  if (liveStory.seriesStatus === seriesStatus) {
+    return;
+  }
+
+  await runOwnedStoryMutationWithRetry(storyId, currentUser, OperationType.UPDATE, () =>
+    updateDoc(doc(db, 'stories', storyId), {
       seriesStatus,
       updatedAt: serverTimestamp(),
-    });
-  } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, path);
-  }
+    })
+  );
 }
 
 export async function submitPlagiarismReport(params: {

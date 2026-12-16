@@ -1075,6 +1075,12 @@ export function StoryComposerModal({
         riddleAnswerHash: finalRiddleAnswerHash,
       };
       if (editingStory) {
+        if (editingStory.authorId !== authorId) {
+          setError(
+            'Ce récit appartient à un autre compte Google. Fermez cette fenêtre puis reconnectez-vous avec le compte auteur pour le modifier.'
+          );
+          return;
+        }
         await updateStory(editingStory.storyId, authorName, payload);
         onSaved(
           editingStory.storyId,
