@@ -216,10 +216,16 @@ export function buildDirectExchangeId(uidA: string, uidB: string): string {
 
 export async function ensureUserProfiles(user: User): Promise<void> {
   assertValidId(user.uid, 'userId');
+  try {
+    await user.getIdToken(false);
+  } catch {
+    // Ignore transient token lookup failure; write paths retry with force-refresh if needed
+  }
+
   const publicPath = `publicProfiles/${user.uid}`;
   const publicRef = doc(db, 'publicProfiles', user.uid);
 
-  try {
+  const syncPublicProfileAndWelcome = async (): Promise<void> => {
     const shouldBeAdmin = isModerationAdminEmail(user.email) && user.emailVerified !== false;
     const publicSnap = await getDoc(publicRef);
     if (!publicSnap.exists()) {
@@ -228,10 +234,10 @@ export async function ensureUserProfiles(user: User): Promise<void> {
         rawName.length >= FIELD_LIMITS.displayName.min
           ? rawName.slice(0, FIELD_LIMITS.displayName.max)
           : 'Auteur';
-      const rawPhotoUrl = (user.photoURL || '').trim();
+      const normalizedPhotoUrl = normalizePersistedImageUrl(user.photoURL || '');
       const safePhotoUrl =
-        rawPhotoUrl.length >= 8 && /^https?:\/\/[^\s<>"'`]+$/i.test(rawPhotoUrl)
-          ? clampString(rawPhotoUrl, FIELD_LIMITS.avatarUrl.max)
+        normalizedPhotoUrl.length >= 8 && /^https?:\/\/[^\s<>"'`]+$/.test(normalizedPhotoUrl)
+          ? clampString(normalizedPhotoUrl, FIELD_LIMITS.avatarUrl.max)
           : '';
       const batch = writeBatch(db);
       batch.set(publicRef, {
@@ -298,13 +304,26 @@ export async function ensureUserProfiles(user: User): Promise<void> {
         await updateDoc(publicRef, patch);
       }
     }
+  };
+
+  try {
+    await syncPublicProfileAndWelcome();
   } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, publicPath);
+    if (isPermissionDeniedError(error)) {
+      try {
+        await user.getIdToken(true);
+        await syncPublicProfileAndWelcome();
+      } catch (retryError) {
+        handleFirestoreError(retryError, OperationType.WRITE, publicPath);
+      }
+    } else {
+      handleFirestoreError(error, OperationType.WRITE, publicPath);
+    }
   }
 
   const privatePath = `users/${user.uid}/private/info`;
   const privateRef = doc(db, 'users', user.uid, 'private', 'info');
-  try {
+  const syncPrivateInfo = async (): Promise<void> => {
     const privateSnap = await getDoc(privateRef);
     if (!privateSnap.exists()) {
       const email = clampString(user.email || 'utilisateur@lisiere.app', 200);
@@ -315,8 +334,21 @@ export async function ensureUserProfiles(user: User): Promise<void> {
         updatedAt: serverTimestamp(),
       });
     }
+  };
+
+  try {
+    await syncPrivateInfo();
   } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, privatePath);
+    if (isPermissionDeniedError(error)) {
+      try {
+        await user.getIdToken(true);
+        await syncPrivateInfo();
+      } catch (retryError) {
+        handleFirestoreError(retryError, OperationType.WRITE, privatePath);
+      }
+    } else {
+      handleFirestoreError(error, OperationType.WRITE, privatePath);
+    }
   }
 }
 
@@ -354,7 +386,11 @@ export function subscribeToPrivateInfo(
 }
 
 export async function updateUserAgeProfile(userId: string, rawAge: number): Promise<number> {
+  const currentUser = await ensureFreshVerifiedAuthUser('enregistrer votre âge');
   assertValidId(userId, 'userId');
+  if (currentUser.uid !== userId) {
+    throw new Error('Vous ne pouvez modifier que votre propre profil privé.');
+  }
   const parsed = Math.round(Number(rawAge));
   if (!Number.isFinite(parsed) || parsed < FIELD_LIMITS.userAge.min || parsed > FIELD_LIMITS.userAge.max) {
     throw new Error(
@@ -367,11 +403,10 @@ export async function updateUserAgeProfile(userId: string, rawAge: number): Prom
   const privatePath = `users/${userId}/private/info`;
   const privateRef = doc(db, 'users', userId, 'private', 'info');
 
-  try {
+  return runVerifiedMutationWithRetry(currentUser, OperationType.WRITE, privatePath, async () => {
     const snap = await getDoc(privateRef);
     if (!snap.exists()) {
-      const currentUser = auth.currentUser;
-      const email = clampString(currentUser?.email || 'utilisateur@lisiere.app', 200);
+      const email = clampString(currentUser.email || 'utilisateur@lisiere.app', 200);
       await setDoc(privateRef, {
         userId,
         email: email.length >= 3 ? email : 'utilisateur@lisiere.app',
@@ -390,9 +425,7 @@ export async function updateUserAgeProfile(userId: string, rawAge: number): Prom
       });
     }
     return parsed;
-  } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, privatePath);
-  }
+  });
 }
 
 const VALID_SALON_THEME_SET = new Set<StoryThemeId>([
@@ -408,7 +441,11 @@ export async function updateUserFavoriteThemes(
   userId: string,
   rawThemes: StoryThemeId[]
 ): Promise<StoryThemeId[]> {
+  const currentUser = await ensureFreshVerifiedAuthUser('enregistrer vos salons favoris');
   assertValidId(userId, 'userId');
+  if (currentUser.uid !== userId) {
+    throw new Error('Vous ne pouvez modifier que vos propres préférences.');
+  }
   const sanitized = Array.from(
     new Set(rawThemes.filter((t): t is StoryThemeId => VALID_SALON_THEME_SET.has(t)))
   ).slice(0, 6);
@@ -416,11 +453,10 @@ export async function updateUserFavoriteThemes(
   const privatePath = `users/${userId}/private/info`;
   const privateRef = doc(db, 'users', userId, 'private', 'info');
 
-  try {
+  return runVerifiedMutationWithRetry(currentUser, OperationType.WRITE, privatePath, async () => {
     const snap = await getDoc(privateRef);
     if (!snap.exists()) {
-      const currentUser = auth.currentUser;
-      const email = clampString(currentUser?.email || 'utilisateur@lisiere.app', 200);
+      const email = clampString(currentUser.email || 'utilisateur@lisiere.app', 200);
       await setDoc(privateRef, {
         userId,
         email: email.length >= 3 ? email : 'utilisateur@lisiere.app',
@@ -435,9 +471,7 @@ export async function updateUserFavoriteThemes(
       });
     }
     return sanitized;
-  } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, privatePath);
-  }
+  });
 }
 
 export function subscribeToDiscoverableProfiles(
@@ -493,7 +527,7 @@ export async function updatePublicProfile(
   userId: string,
   payload: ProfileUpdatePayload
 ): Promise<void> {
-  const currentUser = assertVerifiedActiveAuthUser('mettre à jour votre profil');
+  const currentUser = await ensureFreshVerifiedAuthUser('mettre à jour votre profil');
   assertValidId(userId, 'userId');
   if (currentUser.uid !== userId) {
     throw new Error('Vous ne pouvez modifier que votre propre profil public.');
@@ -573,11 +607,10 @@ export async function updatePublicProfile(
   }
 
   const path = `publicProfiles/${userId}`;
-  try {
-    await updateDoc(doc(db, 'publicProfiles', userId), updateFields);
-  } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, path);
-  }
+  await ensurePublicProfileReady(currentUser);
+  await runVerifiedMutationWithRetry(currentUser, OperationType.UPDATE, path, () =>
+    updateDoc(doc(db, 'publicProfiles', userId), updateFields)
+  );
 
   try {
     const welcomeRef = doc(db, 'memberWelcomes', userId);
@@ -616,7 +649,11 @@ export async function updateProfilePhotoGallerySettings(
     photoAlbumNote?: string;
   }
 ): Promise<void> {
+  const currentUser = await ensureFreshVerifiedAuthUser('mettre à jour votre galerie photo');
   assertValidId(userId, 'userId');
+  if (currentUser.uid !== userId) {
+    throw new Error('Vous ne pouvez modifier que votre propre profil public.');
+  }
   const updateFields: Record<string, unknown> = {
     updatedAt: serverTimestamp(),
   };
@@ -638,27 +675,27 @@ export async function updateProfilePhotoGallerySettings(
   if (Object.keys(updateFields).length <= 1) return;
 
   const path = `publicProfiles/${userId}`;
-  try {
-    await updateDoc(doc(db, 'publicProfiles', userId), updateFields);
-  } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, path);
-  }
+  await runVerifiedMutationWithRetry(currentUser, OperationType.UPDATE, path, () =>
+    updateDoc(doc(db, 'publicProfiles', userId), updateFields)
+  );
 }
 
 export async function updateProfileCommentsDisabled(
   userId: string,
   commentsDisabled: boolean
 ): Promise<void> {
+  const currentUser = await ensureFreshVerifiedAuthUser('modifier ce réglage des commentaires');
   assertValidId(userId, 'userId');
+  if (currentUser.uid !== userId) {
+    throw new Error('Vous ne pouvez modifier que votre propre profil public.');
+  }
   const path = `publicProfiles/${userId}`;
-  try {
-    await updateDoc(doc(db, 'publicProfiles', userId), {
+  await runVerifiedMutationWithRetry(currentUser, OperationType.UPDATE, path, () =>
+    updateDoc(doc(db, 'publicProfiles', userId), {
       commentsDisabled: Boolean(commentsDisabled),
       updatedAt: serverTimestamp(),
-    });
-  } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, path);
-  }
+    })
+  );
 }
 
 export async function updateMemberProfileBadges(
@@ -666,22 +703,20 @@ export async function updateMemberProfileBadges(
   rawBadges: MemberBadgeId[]
 ): Promise<MemberBadgeId[]> {
   assertValidId(targetUserId, 'targetUserId');
-  const currentUser = auth.currentUser;
-  if (!currentUser || !isModerationAdminEmail(currentUser.email)) {
+  const currentUser = await ensureFreshVerifiedAuthUser('attribuer ou retirer des badges');
+  if (!isModerationAdminEmail(currentUser.email)) {
     throw new Error('Seul l’administrateur de Lisière peut attribuer ou retirer des badges.');
   }
 
   const sanitized = sanitizeMemberBadges(rawBadges);
   const path = `publicProfiles/${targetUserId}`;
-  try {
+  return runVerifiedMutationWithRetry(currentUser, OperationType.UPDATE, path, async () => {
     await updateDoc(doc(db, 'publicProfiles', targetUserId), {
       badges: sanitized,
       updatedAt: serverTimestamp(),
     });
     return sanitized;
-  } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, path);
-  }
+  });
 }
 
 // --- Yope-style Profile Wall Items ---
@@ -730,7 +765,7 @@ export async function createWallItem(
   ownerName: string,
   input: CreateWallItemInput
 ): Promise<string> {
-  const currentUser = assertVerifiedActiveAuthUser('publier sur votre mur');
+  const currentUser = await ensureFreshVerifiedAuthUser('publier sur votre mur');
   const effectiveOwnerId = currentUser.uid;
   assertValidId(effectiveOwnerId, 'ownerId');
   if (ownerId && ownerId !== effectiveOwnerId) {
@@ -783,7 +818,8 @@ export async function createWallItem(
       ? input.photoPlacement
       : 'auto';
 
-  try {
+  await ensurePublicProfileReady(currentUser);
+  return runVerifiedMutationWithRetry(currentUser, OperationType.CREATE, path, async () => {
     await setDoc(doc(db, 'publicProfiles', effectiveOwnerId, 'wallItems', itemId), {
       itemId,
       ownerId: effectiveOwnerId,
@@ -802,9 +838,7 @@ export async function createWallItem(
       updatedAt: serverTimestamp(),
     });
     return itemId;
-  } catch (error) {
-    handleFirestoreError(error, OperationType.CREATE, path);
-  }
+  });
 }
 
 export async function updateWallItemPhotoSettings(
@@ -812,8 +846,12 @@ export async function updateWallItemPhotoSettings(
   itemId: string,
   patch: { displayOrder?: number; photoPlacement?: WallPhotoPlacement }
 ): Promise<void> {
+  const currentUser = await ensureFreshVerifiedAuthUser('modifier cette photo du mur');
   assertValidId(ownerId, 'ownerId');
   assertValidId(itemId, 'itemId');
+  if (currentUser.uid !== ownerId) {
+    throw new Error('Vous ne pouvez modifier que les éléments de votre propre mur.');
+  }
   const updateFields: Record<string, unknown> = {
     updatedAt: serverTimestamp(),
   };
@@ -826,11 +864,9 @@ export async function updateWallItemPhotoSettings(
   if (Object.keys(updateFields).length <= 1) return;
 
   const path = `publicProfiles/${ownerId}/wallItems/${itemId}`;
-  try {
-    await updateDoc(doc(db, 'publicProfiles', ownerId, 'wallItems', itemId), updateFields);
-  } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, path);
-  }
+  await runVerifiedMutationWithRetry(currentUser, OperationType.UPDATE, path, () =>
+    updateDoc(doc(db, 'publicProfiles', ownerId, 'wallItems', itemId), updateFields)
+  );
 }
 
 export async function reorderWallPhotos(
@@ -841,40 +877,43 @@ export async function reorderWallPhotos(
     photoPlacement?: WallPhotoPlacement;
   }>
 ): Promise<void> {
+  const currentUser = await ensureFreshVerifiedAuthUser('réorganiser vos photos du mur');
   assertValidId(ownerId, 'ownerId');
+  if (currentUser.uid !== ownerId) {
+    throw new Error('Vous ne pouvez réorganiser que les photos de votre propre mur.');
+  }
   if (orderedUpdates.length === 0) return;
 
-  const batch = writeBatch(db);
-  for (const entry of orderedUpdates) {
-    assertValidId(entry.itemId, 'itemId');
-    const ref = doc(db, 'publicProfiles', ownerId, 'wallItems', entry.itemId);
-    const fields: Record<string, unknown> = {
-      displayOrder: Math.max(0, Math.min(10000, Math.round(entry.displayOrder))),
-      updatedAt: serverTimestamp(),
-    };
-    if (entry.photoPlacement && VALID_PHOTO_PLACEMENT_SET.has(entry.photoPlacement)) {
-      fields.photoPlacement = entry.photoPlacement;
-    }
-    batch.update(ref, fields);
-  }
-
   const path = `publicProfiles/${ownerId}/wallItems`;
-  try {
+  await runVerifiedMutationWithRetry(currentUser, OperationType.UPDATE, path, async () => {
+    const batch = writeBatch(db);
+    for (const entry of orderedUpdates) {
+      assertValidId(entry.itemId, 'itemId');
+      const ref = doc(db, 'publicProfiles', ownerId, 'wallItems', entry.itemId);
+      const fields: Record<string, unknown> = {
+        displayOrder: Math.max(0, Math.min(10000, Math.round(entry.displayOrder))),
+        updatedAt: serverTimestamp(),
+      };
+      if (entry.photoPlacement && VALID_PHOTO_PLACEMENT_SET.has(entry.photoPlacement)) {
+        fields.photoPlacement = entry.photoPlacement;
+      }
+      batch.update(ref, fields);
+    }
     await batch.commit();
-  } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, path);
-  }
+  });
 }
 
 export async function deleteWallItem(ownerId: string, itemId: string): Promise<void> {
+  const currentUser = await ensureFreshVerifiedAuthUser('supprimer cet élément du mur');
   assertValidId(ownerId, 'ownerId');
   assertValidId(itemId, 'itemId');
-  const path = `publicProfiles/${ownerId}/wallItems/${itemId}`;
-  try {
-    await deleteDoc(doc(db, 'publicProfiles', ownerId, 'wallItems', itemId));
-  } catch (error) {
-    handleFirestoreError(error, OperationType.DELETE, path);
+  if (currentUser.uid !== ownerId) {
+    throw new Error('Vous ne pouvez supprimer que les éléments de votre propre mur.');
   }
+  const path = `publicProfiles/${ownerId}/wallItems/${itemId}`;
+  await runVerifiedMutationWithRetry(currentUser, OperationType.DELETE, path, () =>
+    deleteDoc(doc(db, 'publicProfiles', ownerId, 'wallItems', itemId))
+  );
 }
 
 // --- Stories & Wattpad-style Serialized Novels ---
@@ -1080,7 +1119,7 @@ function assertVerifiedActiveAuthUser(actionLabel: string) {
   return currentUser;
 }
 
-async function ensureFreshVerifiedAuthUser(actionLabel: string) {
+export async function ensureFreshVerifiedAuthUser(actionLabel: string) {
   const currentUser = assertVerifiedActiveAuthUser(actionLabel);
   try {
     await currentUser.getIdToken(false);
@@ -1088,6 +1127,39 @@ async function ensureFreshVerifiedAuthUser(actionLabel: string) {
     // Ignore transient token lookup error; write call will verify live state
   }
   return currentUser;
+}
+
+export async function runVerifiedMutationWithRetry<T>(
+  currentUser: User,
+  operationType: OperationType,
+  path: string,
+  mutation: () => Promise<T>
+): Promise<T> {
+  try {
+    return await mutation();
+  } catch (error) {
+    if (isPermissionDeniedError(error)) {
+      try {
+        await currentUser.getIdToken(true);
+        return await mutation();
+      } catch (retryError) {
+        handleFirestoreError(retryError, operationType, path);
+      }
+    }
+    handleFirestoreError(error, operationType, path);
+  }
+}
+
+async function ensurePublicProfileReady(currentUser: User): Promise<void> {
+  const publicRef = doc(db, 'publicProfiles', currentUser.uid);
+  try {
+    const snap = await getDoc(publicRef);
+    if (!snap.exists()) {
+      await ensureUserProfiles(currentUser);
+    }
+  } catch {
+    await ensureUserProfiles(currentUser);
+  }
 }
 
 async function fetchAndVerifyOwnedStory(
@@ -1980,7 +2052,7 @@ export async function submitPlagiarismReport(params: {
   details: string;
   referenceUrl: string;
 }): Promise<void> {
-  const currentUser = assertVerifiedActiveAuthUser('signaler un plagiat');
+  const currentUser = await ensureFreshVerifiedAuthUser('signaler un plagiat');
   const effectiveReporterId = currentUser.uid;
   assertValidId(params.storyId, 'storyId');
   assertValidId(effectiveReporterId, 'reporterId');
@@ -2001,8 +2073,8 @@ export async function submitPlagiarismReport(params: {
   }
   const path = `stories/${params.storyId}/plagiarismReports/${effectiveReporterId}`;
 
-  try {
-    await setDoc(doc(db, 'stories', params.storyId, 'plagiarismReports', effectiveReporterId), {
+  await runVerifiedMutationWithRetry(currentUser, OperationType.CREATE, path, () =>
+    setDoc(doc(db, 'stories', params.storyId, 'plagiarismReports', effectiveReporterId), {
       storyId: params.storyId,
       reporterId: effectiveReporterId,
       reporterName,
@@ -2010,10 +2082,8 @@ export async function submitPlagiarismReport(params: {
       details,
       referenceUrl,
       createdAt: serverTimestamp(),
-    });
-  } catch (error) {
-    handleFirestoreError(error, OperationType.CREATE, path);
-  }
+    })
+  );
 }
 
 // --- Resonances & Comments / Echoes ---
@@ -2047,7 +2117,7 @@ export async function toggleStoryResonance(
   _userId: string,
   authorId: string
 ): Promise<boolean> {
-  const currentUser = assertVerifiedActiveAuthUser('réagir à ce récit');
+  const currentUser = await ensureFreshVerifiedAuthUser('réagir à ce récit');
   const effectiveUserId = currentUser.uid;
   assertValidId(storyId, 'storyId');
   assertValidId(effectiveUserId, 'userId');
@@ -2056,7 +2126,7 @@ export async function toggleStoryResonance(
   const storyRef = doc(db, 'stories', storyId);
   const path = `stories/${storyId}/resonances/${effectiveUserId}`;
 
-  try {
+  return runVerifiedMutationWithRetry(currentUser, OperationType.WRITE, path, async () => {
     const snap = await getDoc(resonanceRef);
     const batch = writeBatch(db);
     if (snap.exists()) {
@@ -2067,23 +2137,20 @@ export async function toggleStoryResonance(
       });
       await batch.commit();
       return false;
-    } else {
-      batch.set(resonanceRef, {
-        userId: effectiveUserId,
-        storyId,
-        authorId,
-        createdAt: serverTimestamp(),
-      });
-      batch.update(storyRef, {
-        resonanceCount: increment(1),
-        updatedAt: serverTimestamp(),
-      });
-      await batch.commit();
-      return true;
     }
-  } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, path);
-  }
+    batch.set(resonanceRef, {
+      userId: effectiveUserId,
+      storyId,
+      authorId,
+      createdAt: serverTimestamp(),
+    });
+    batch.update(storyRef, {
+      resonanceCount: increment(1),
+      updatedAt: serverTimestamp(),
+    });
+    await batch.commit();
+    return true;
+  });
 }
 
 export async function recordStoryView(
@@ -2198,7 +2265,7 @@ export async function addStoryEcho(
   replyType: EchoReplyType,
   rawContent: string
 ): Promise<void> {
-  const currentUser = assertVerifiedActiveAuthUser('publier un commentaire');
+  const currentUser = await ensureFreshVerifiedAuthUser('publier un commentaire');
   const effectiveAuthorId = currentUser.uid;
   assertValidId(storyId, 'storyId');
   assertValidId(effectiveAuthorId, 'authorId');
@@ -2213,7 +2280,7 @@ export async function addStoryEcho(
   const storyRef = doc(db, 'stories', storyId);
   const path = `stories/${storyId}/echoes/${echoId}`;
 
-  try {
+  await runVerifiedMutationWithRetry(currentUser, OperationType.WRITE, path, async () => {
     const batch = writeBatch(db);
     batch.set(echoRef, {
       echoId,
@@ -2231,19 +2298,18 @@ export async function addStoryEcho(
       updatedAt: serverTimestamp(),
     });
     await batch.commit();
-  } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, path);
-  }
+  });
 }
 
 export async function deleteStoryEcho(storyId: string, echoId: string): Promise<void> {
+  const currentUser = await ensureFreshVerifiedAuthUser('supprimer ce commentaire');
   assertValidId(storyId, 'storyId');
   assertValidId(echoId, 'echoId');
   const storyRef = doc(db, 'stories', storyId);
   const echoRef = doc(db, 'stories', storyId, 'echoes', echoId);
   const path = `stories/${storyId}/echoes/${echoId}`;
 
-  try {
+  await runVerifiedMutationWithRetry(currentUser, OperationType.DELETE, path, async () => {
     const storySnap = await getDoc(storyRef);
     const currentCount = storySnap.exists()
       ? Number((storySnap.data() as Partial<Story>).echoCount ?? 0)
@@ -2259,9 +2325,7 @@ export async function deleteStoryEcho(storyId: string, echoId: string): Promise<
     } else {
       await deleteDoc(echoRef);
     }
-  } catch (error) {
-    handleFirestoreError(error, OperationType.DELETE, path);
-  }
+  });
 }
 
 // --- Paragraph-Level Passage Micro-Reactions & Margin Notes ---
@@ -2318,7 +2382,7 @@ export async function upsertPassageReaction(params: {
   authorId: string;
   authorName: string;
 }): Promise<string> {
-  const currentUser = assertVerifiedActiveAuthUser('annoter ce passage');
+  const currentUser = await ensureFreshVerifiedAuthUser('annoter ce passage');
   const effectiveAuthorId = currentUser.uid;
   assertValidId(params.storyId, 'storyId');
   assertValidId(effectiveAuthorId, 'authorId');
@@ -2337,7 +2401,7 @@ export async function upsertPassageReaction(params: {
   const reactionRef = doc(db, 'stories', params.storyId, 'passageReactions', reactionId);
   const path = `stories/${params.storyId}/passageReactions/${reactionId}`;
 
-  try {
+  return runVerifiedMutationWithRetry(currentUser, OperationType.WRITE, path, async () => {
     const existing = await getDoc(reactionRef);
     if (existing.exists()) {
       await updateDoc(reactionRef, {
@@ -2362,23 +2426,20 @@ export async function upsertPassageReaction(params: {
       });
     }
     return reactionId;
-  } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, path);
-  }
+  });
 }
 
 export async function deletePassageReaction(
   storyId: string,
   reactionId: string
 ): Promise<void> {
+  const currentUser = await ensureFreshVerifiedAuthUser('supprimer cette note de passage');
   assertValidId(storyId, 'storyId');
   assertValidId(reactionId, 'reactionId');
   const path = `stories/${storyId}/passageReactions/${reactionId}`;
-  try {
-    await deleteDoc(doc(db, 'stories', storyId, 'passageReactions', reactionId));
-  } catch (error) {
-    handleFirestoreError(error, OperationType.DELETE, path);
-  }
+  await runVerifiedMutationWithRetry(currentUser, OperationType.DELETE, path, () =>
+    deleteDoc(doc(db, 'stories', storyId, 'passageReactions', reactionId))
+  );
 }
 
 // --- Salon Public Text-Only Chat ---
@@ -2412,7 +2473,7 @@ export async function sendSalonMessage(params: {
   senderName: string;
   rawContent: string;
 }): Promise<void> {
-  const currentUser = assertVerifiedActiveAuthUser('envoyer ce message dans le salon');
+  const currentUser = await ensureFreshVerifiedAuthUser('envoyer ce message dans le salon');
   const effectiveSenderId = currentUser.uid;
   assertValidId(params.salonId, 'salonId');
   assertValidId(effectiveSenderId, 'senderId');
@@ -2426,32 +2487,29 @@ export async function sendSalonMessage(params: {
   const messageId = generateSafeId('smsg');
   const path = `salons/${params.salonId}/messages/${messageId}`;
 
-  try {
-    await setDoc(doc(db, 'salons', params.salonId, 'messages', messageId), {
+  await runVerifiedMutationWithRetry(currentUser, OperationType.CREATE, path, () =>
+    setDoc(doc(db, 'salons', params.salonId, 'messages', messageId), {
       messageId,
       salonId: params.salonId,
       senderId: effectiveSenderId,
       senderName: codePointLength(cleanName) >= 2 ? cleanName : 'Auteur',
       content,
       createdAt: serverTimestamp(),
-    });
-  } catch (error) {
-    handleFirestoreError(error, OperationType.CREATE, path);
-  }
+    })
+  );
 }
 
 export async function deleteSalonMessage(
   salonId: StoryThemeId,
   messageId: string
 ): Promise<void> {
+  const currentUser = await ensureFreshVerifiedAuthUser('supprimer ce message du salon');
   assertValidId(salonId, 'salonId');
   assertValidId(messageId, 'messageId');
   const path = `salons/${salonId}/messages/${messageId}`;
-  try {
-    await deleteDoc(doc(db, 'salons', salonId, 'messages', messageId));
-  } catch (error) {
-    handleFirestoreError(error, OperationType.DELETE, path);
-  }
+  await runVerifiedMutationWithRetry(currentUser, OperationType.DELETE, path, () =>
+    deleteDoc(doc(db, 'salons', salonId, 'messages', messageId))
+  );
 }
 
 // --- 1-on-1 Private Exchanges (Story-Anchored OR Direct Member Chat) ---
@@ -2512,7 +2570,7 @@ export async function createExchangeWithFirstMessage(params: {
   recipientName: string;
   firstMessage: string;
 }): Promise<string> {
-  const currentUser = assertVerifiedActiveAuthUser('ouvrir cette passerelle');
+  const currentUser = await ensureFreshVerifiedAuthUser('ouvrir cette passerelle');
   const effectiveInitiatorId = currentUser.uid;
   assertValidId(params.storyId, 'storyId');
   assertValidId(effectiveInitiatorId, 'initiatorId');
@@ -2537,41 +2595,44 @@ export async function createExchangeWithFirstMessage(params: {
   const exchangeRef = doc(db, 'exchanges', exchangeId);
   const messageRef = doc(db, 'exchanges', exchangeId, 'messages', messageId);
 
-  try {
-    const batch = writeBatch(db);
-    batch.set(exchangeRef, {
-      exchangeId,
-      kind: 'story',
-      storyId: params.storyId,
-      storyTitle,
-      initiatorId: effectiveInitiatorId,
-      initiatorName: codePointLength(initiatorName) >= 2 ? initiatorName : 'Auteur',
-      recipientId: params.recipientId,
-      recipientName: codePointLength(recipientName) >= 2 ? recipientName : 'Auteur',
-      participantIds,
-      hiddenFor: [],
-      status: 'active',
-      lastMessagePreview,
-      lastSenderId: effectiveInitiatorId,
-      initiatorReadAt: serverTimestamp(),
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-    });
-    batch.set(messageRef, {
-      messageId,
-      exchangeId,
-      senderId: effectiveInitiatorId,
-      senderName: codePointLength(initiatorName) >= 2 ? initiatorName : 'Auteur',
-      participantIds,
-      hiddenFor: [],
-      content,
-      createdAt: serverTimestamp(),
-    });
-    await batch.commit();
-    return exchangeId;
-  } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, `exchanges/${exchangeId}`);
-  }
+  return runVerifiedMutationWithRetry(
+    currentUser,
+    OperationType.WRITE,
+    `exchanges/${exchangeId}`,
+    async () => {
+      const batch = writeBatch(db);
+      batch.set(exchangeRef, {
+        exchangeId,
+        kind: 'story',
+        storyId: params.storyId,
+        storyTitle,
+        initiatorId: effectiveInitiatorId,
+        initiatorName: codePointLength(initiatorName) >= 2 ? initiatorName : 'Auteur',
+        recipientId: params.recipientId,
+        recipientName: codePointLength(recipientName) >= 2 ? recipientName : 'Auteur',
+        participantIds,
+        hiddenFor: [],
+        status: 'active',
+        lastMessagePreview,
+        lastSenderId: effectiveInitiatorId,
+        initiatorReadAt: serverTimestamp(),
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+      batch.set(messageRef, {
+        messageId,
+        exchangeId,
+        senderId: effectiveInitiatorId,
+        senderName: codePointLength(initiatorName) >= 2 ? initiatorName : 'Auteur',
+        participantIds,
+        hiddenFor: [],
+        content,
+        createdAt: serverTimestamp(),
+      });
+      await batch.commit();
+      return exchangeId;
+    }
+  );
 }
 
 export async function createDirectExchangeWithFirstMessage(params: {
@@ -2581,7 +2642,7 @@ export async function createDirectExchangeWithFirstMessage(params: {
   recipientName: string;
   firstMessage: string;
 }): Promise<string> {
-  const currentUser = assertVerifiedActiveAuthUser('démarrer cette conversation privée');
+  const currentUser = await ensureFreshVerifiedAuthUser('démarrer cette conversation privée');
   const effectiveInitiatorId = currentUser.uid;
   assertValidId(effectiveInitiatorId, 'initiatorId');
   assertValidId(params.recipientId, 'recipientId');
@@ -2597,65 +2658,68 @@ export async function createDirectExchangeWithFirstMessage(params: {
   const exchangeId = buildDirectExchangeId(effectiveInitiatorId, params.recipientId);
   const exchangeRef = doc(db, 'exchanges', exchangeId);
 
-  try {
-    const existingSnap = await getDoc(exchangeRef);
-    if (existingSnap.exists()) {
-      const existingExchange = existingSnap.data() as Exchange;
-      if (existingExchange.status !== 'active') {
-        await updateExchangeStatus(exchangeId, 'active');
+  return runVerifiedMutationWithRetry(
+    currentUser,
+    OperationType.WRITE,
+    `exchanges/${exchangeId}`,
+    async () => {
+      const existingSnap = await getDoc(exchangeRef);
+      if (existingSnap.exists()) {
+        const existingExchange = existingSnap.data() as Exchange;
+        if (existingExchange.status !== 'active') {
+          await updateExchangeStatus(exchangeId, 'active');
+        }
+        await sendExchangeMessage({
+          exchange: { ...existingExchange, status: 'active' },
+          senderId: effectiveInitiatorId,
+          senderName: params.initiatorName,
+          rawContent: content,
+        });
+        return exchangeId;
       }
-      await sendExchangeMessage({
-        exchange: { ...existingExchange, status: 'active' },
-        senderId: effectiveInitiatorId,
-        senderName: params.initiatorName,
-        rawContent: content,
+
+      const messageId = generateSafeId('msg');
+      const participantIds = [effectiveInitiatorId, params.recipientId];
+      const initiatorName =
+        clampString(params.initiatorName, FIELD_LIMITS.displayName.max) || 'Auteur';
+      const recipientName =
+        clampString(params.recipientName, FIELD_LIMITS.displayName.max) || 'Auteur';
+      const lastMessagePreview = clampString(content, FIELD_LIMITS.lastMessagePreview.max);
+
+      const messageRef = doc(db, 'exchanges', exchangeId, 'messages', messageId);
+      const batch = writeBatch(db);
+      batch.set(exchangeRef, {
+        exchangeId,
+        kind: 'direct',
+        storyId: 'direct',
+        storyTitle: 'Discussion privée',
+        initiatorId: effectiveInitiatorId,
+        initiatorName: codePointLength(initiatorName) >= 2 ? initiatorName : 'Auteur',
+        recipientId: params.recipientId,
+        recipientName: codePointLength(recipientName) >= 2 ? recipientName : 'Auteur',
+        participantIds,
+        hiddenFor: [],
+        status: 'active',
+        lastMessagePreview,
+        lastSenderId: effectiveInitiatorId,
+        initiatorReadAt: serverTimestamp(),
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
       });
+      batch.set(messageRef, {
+        messageId,
+        exchangeId,
+        senderId: effectiveInitiatorId,
+        senderName: codePointLength(initiatorName) >= 2 ? initiatorName : 'Auteur',
+        participantIds,
+        hiddenFor: [],
+        content,
+        createdAt: serverTimestamp(),
+      });
+      await batch.commit();
       return exchangeId;
     }
-
-    const messageId = generateSafeId('msg');
-    const participantIds = [effectiveInitiatorId, params.recipientId];
-    const initiatorName =
-      clampString(params.initiatorName, FIELD_LIMITS.displayName.max) || 'Auteur';
-    const recipientName =
-      clampString(params.recipientName, FIELD_LIMITS.displayName.max) || 'Auteur';
-    const lastMessagePreview = clampString(content, FIELD_LIMITS.lastMessagePreview.max);
-
-    const messageRef = doc(db, 'exchanges', exchangeId, 'messages', messageId);
-    const batch = writeBatch(db);
-    batch.set(exchangeRef, {
-      exchangeId,
-      kind: 'direct',
-      storyId: 'direct',
-      storyTitle: 'Discussion privée',
-      initiatorId: effectiveInitiatorId,
-      initiatorName: codePointLength(initiatorName) >= 2 ? initiatorName : 'Auteur',
-      recipientId: params.recipientId,
-      recipientName: codePointLength(recipientName) >= 2 ? recipientName : 'Auteur',
-      participantIds,
-      hiddenFor: [],
-      status: 'active',
-      lastMessagePreview,
-      lastSenderId: effectiveInitiatorId,
-      initiatorReadAt: serverTimestamp(),
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-    });
-    batch.set(messageRef, {
-      messageId,
-      exchangeId,
-      senderId: effectiveInitiatorId,
-      senderName: codePointLength(initiatorName) >= 2 ? initiatorName : 'Auteur',
-      participantIds,
-      hiddenFor: [],
-      content,
-      createdAt: serverTimestamp(),
-    });
-    await batch.commit();
-    return exchangeId;
-  } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, `exchanges/${exchangeId}`);
-  }
+  );
 }
 
 export async function sendExchangeMessage(params: {
@@ -2664,7 +2728,7 @@ export async function sendExchangeMessage(params: {
   senderName: string;
   rawContent: string;
 }): Promise<void> {
-  const currentUser = assertVerifiedActiveAuthUser('envoyer ce message privé');
+  const currentUser = await ensureFreshVerifiedAuthUser('envoyer ce message privé');
   const effectiveSenderId = currentUser.uid;
   assertValidId(params.exchange.exchangeId, 'exchangeId');
   assertValidId(effectiveSenderId, 'senderId');
@@ -2685,8 +2749,9 @@ export async function sendExchangeMessage(params: {
     'messages',
     messageId
   );
+  const path = `exchanges/${params.exchange.exchangeId}/messages/${messageId}`;
 
-  try {
+  await runVerifiedMutationWithRetry(currentUser, OperationType.WRITE, path, async () => {
     const batch = writeBatch(db);
     batch.set(messageRef, {
       messageId,
@@ -2708,13 +2773,7 @@ export async function sendExchangeMessage(params: {
       updatedAt: serverTimestamp(),
     });
     await batch.commit();
-  } catch (error) {
-    handleFirestoreError(
-      error,
-      OperationType.WRITE,
-      `exchanges/${params.exchange.exchangeId}/messages/${messageId}`
-    );
-  }
+  });
 }
 
 export async function markExchangeAsRead(params: {
@@ -3118,7 +3177,7 @@ export async function createCustomSalon(
   ownerName: string,
   input: CustomSalonInput
 ): Promise<string> {
-  const currentUser = assertVerifiedActiveAuthUser('créer ce salon');
+  const currentUser = await ensureFreshVerifiedAuthUser('créer ce salon');
   const effectiveOwnerId = currentUser.uid;
   assertValidId(effectiveOwnerId, 'ownerId');
   const fields = buildValidatedSalonFields(input, ownerName);
@@ -3127,7 +3186,7 @@ export async function createCustomSalon(
   const ownerMemberRef = doc(db, 'customSalons', salonId, 'members', effectiveOwnerId);
   const path = `customSalons/${salonId}`;
 
-  try {
+  return runVerifiedMutationWithRetry(currentUser, OperationType.CREATE, path, async () => {
     const batch = writeBatch(db);
     batch.set(salonRef, {
       salonId,
@@ -3150,9 +3209,7 @@ export async function createCustomSalon(
     });
     await batch.commit();
     return salonId;
-  } catch (error) {
-    handleFirestoreError(error, OperationType.CREATE, path);
-  }
+  });
 }
 
 export async function updateCustomSalon(
@@ -3160,29 +3217,26 @@ export async function updateCustomSalon(
   ownerName: string,
   input: CustomSalonInput
 ): Promise<void> {
-  assertVerifiedActiveAuthUser('modifier ce salon');
+  const currentUser = await ensureFreshVerifiedAuthUser('modifier ce salon');
   assertValidId(salonId, 'salonId');
   const fields = buildValidatedSalonFields(input, ownerName);
   const path = `customSalons/${salonId}`;
 
-  try {
-    await updateDoc(doc(db, 'customSalons', salonId), {
+  await runVerifiedMutationWithRetry(currentUser, OperationType.UPDATE, path, () =>
+    updateDoc(doc(db, 'customSalons', salonId), {
       ...fields,
       updatedAt: serverTimestamp(),
-    });
-  } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, path);
-  }
+    })
+  );
 }
 
 export async function deleteCustomSalon(salonId: string): Promise<void> {
+  const currentUser = await ensureFreshVerifiedAuthUser('supprimer ce salon');
   assertValidId(salonId, 'salonId');
   const path = `customSalons/${salonId}`;
-  try {
-    await deleteDoc(doc(db, 'customSalons', salonId));
-  } catch (error) {
-    handleFirestoreError(error, OperationType.DELETE, path);
-  }
+  await runVerifiedMutationWithRetry(currentUser, OperationType.DELETE, path, () =>
+    deleteDoc(doc(db, 'customSalons', salonId))
+  );
 }
 
 export async function joinOrRequestCustomSalon(params: {
@@ -3191,17 +3245,19 @@ export async function joinOrRequestCustomSalon(params: {
   userName: string;
   requestNote?: string;
 }): Promise<SalonMemberStatus> {
+  const currentUser = await ensureFreshVerifiedAuthUser('rejoindre ce salon');
+  const effectiveUserId = currentUser.uid;
   assertValidId(params.salon.salonId, 'salonId');
-  assertValidId(params.userId, 'userId');
+  assertValidId(effectiveUserId, 'userId');
   const cleanUserName = clampString(params.userName, FIELD_LIMITS.displayName.max);
   const safeUserName = cleanUserName.length >= 2 ? cleanUserName : 'Auteur';
   const cleanNote = clampString(params.requestNote ?? '', FIELD_LIMITS.salonRequestNote.max);
 
   const salonRef = doc(db, 'customSalons', params.salon.salonId);
-  const memberRef = doc(db, 'customSalons', params.salon.salonId, 'members', params.userId);
-  const path = `customSalons/${params.salon.salonId}/members/${params.userId}`;
+  const memberRef = doc(db, 'customSalons', params.salon.salonId, 'members', effectiveUserId);
+  const path = `customSalons/${params.salon.salonId}/members/${effectiveUserId}`;
 
-  try {
+  return runVerifiedMutationWithRetry(currentUser, OperationType.WRITE, path, async () => {
     const existingSnap = await getDoc(memberRef);
 
     if (params.salon.visibility === 'public') {
@@ -3215,7 +3271,7 @@ export async function joinOrRequestCustomSalon(params: {
 
       const batch = writeBatch(db);
       batch.set(memberRef, {
-        userId: params.userId,
+        userId: effectiveUserId,
         salonId: params.salon.salonId,
         salonOwnerId: params.salon.ownerId,
         userName: safeUserName,
@@ -3249,7 +3305,7 @@ export async function joinOrRequestCustomSalon(params: {
     }
 
     await setDoc(memberRef, {
-      userId: params.userId,
+      userId: effectiveUserId,
       salonId: params.salon.salonId,
       salonOwnerId: params.salon.ownerId,
       userName: safeUserName,
@@ -3260,9 +3316,7 @@ export async function joinOrRequestCustomSalon(params: {
       updatedAt: serverTimestamp(),
     });
     return 'pending';
-  } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, path);
-  }
+  });
 }
 
 export async function respondToSalonMemberRequest(params: {
@@ -3271,13 +3325,14 @@ export async function respondToSalonMemberRequest(params: {
   decision: 'approved' | 'rejected';
   previousStatus: SalonMemberStatus;
 }): Promise<void> {
+  const currentUser = await ensureFreshVerifiedAuthUser('gérer cette demande d’admission');
   assertValidId(params.salonId, 'salonId');
   assertValidId(params.targetUserId, 'targetUserId');
   const salonRef = doc(db, 'customSalons', params.salonId);
   const memberRef = doc(db, 'customSalons', params.salonId, 'members', params.targetUserId);
   const path = `customSalons/${params.salonId}/members/${params.targetUserId}`;
 
-  try {
+  await runVerifiedMutationWithRetry(currentUser, OperationType.UPDATE, path, async () => {
     if (params.decision === 'approved' && params.previousStatus !== 'approved') {
       const batch = writeBatch(db);
       batch.update(memberRef, {
@@ -3310,9 +3365,7 @@ export async function respondToSalonMemberRequest(params: {
       status: params.decision,
       updatedAt: serverTimestamp(),
     });
-  } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, path);
-  }
+  });
 }
 
 export async function leaveOrRemoveSalonMember(params: {
@@ -3320,13 +3373,14 @@ export async function leaveOrRemoveSalonMember(params: {
   targetUserId: string;
   wasApproved: boolean;
 }): Promise<void> {
+  const currentUser = await ensureFreshVerifiedAuthUser('quitter ou retirer ce membre du salon');
   assertValidId(params.salonId, 'salonId');
   assertValidId(params.targetUserId, 'targetUserId');
   const salonRef = doc(db, 'customSalons', params.salonId);
   const memberRef = doc(db, 'customSalons', params.salonId, 'members', params.targetUserId);
   const path = `customSalons/${params.salonId}/members/${params.targetUserId}`;
 
-  try {
+  await runVerifiedMutationWithRetry(currentUser, OperationType.DELETE, path, async () => {
     if (params.wasApproved) {
       const batch = writeBatch(db);
       batch.delete(memberRef);
@@ -3338,9 +3392,7 @@ export async function leaveOrRemoveSalonMember(params: {
     } else {
       await deleteDoc(memberRef);
     }
-  } catch (error) {
-    handleFirestoreError(error, OperationType.DELETE, path);
-  }
+  });
 }
 
 export function subscribeToCustomSalonStories(
@@ -3410,7 +3462,7 @@ export async function sendCustomSalonMessage(params: {
   senderName: string;
   rawContent: string;
 }): Promise<void> {
-  const currentUser = assertVerifiedActiveAuthUser('envoyer ce message dans le salon');
+  const currentUser = await ensureFreshVerifiedAuthUser('envoyer ce message dans le salon');
   const effectiveSenderId = currentUser.uid;
   assertValidId(params.salonId, 'salonId');
   assertValidId(effectiveSenderId, 'senderId');
@@ -3424,32 +3476,29 @@ export async function sendCustomSalonMessage(params: {
   const messageId = generateSafeId('csmsg');
   const path = `customSalons/${params.salonId}/messages/${messageId}`;
 
-  try {
-    await setDoc(doc(db, 'customSalons', params.salonId, 'messages', messageId), {
+  await runVerifiedMutationWithRetry(currentUser, OperationType.CREATE, path, () =>
+    setDoc(doc(db, 'customSalons', params.salonId, 'messages', messageId), {
       messageId,
       salonId: params.salonId,
       senderId: effectiveSenderId,
       senderName: codePointLength(cleanName) >= 2 ? cleanName : 'Auteur',
       content,
       createdAt: serverTimestamp(),
-    });
-  } catch (error) {
-    handleFirestoreError(error, OperationType.CREATE, path);
-  }
+    })
+  );
 }
 
 export async function deleteCustomSalonMessage(
   salonId: string,
   messageId: string
 ): Promise<void> {
+  const currentUser = await ensureFreshVerifiedAuthUser('supprimer ce message du salon');
   assertValidId(salonId, 'salonId');
   assertValidId(messageId, 'messageId');
   const path = `customSalons/${salonId}/messages/${messageId}`;
-  try {
-    await deleteDoc(doc(db, 'customSalons', salonId, 'messages', messageId));
-  } catch (error) {
-    handleFirestoreError(error, OperationType.DELETE, path);
-  }
+  await runVerifiedMutationWithRetry(currentUser, OperationType.DELETE, path, () =>
+    deleteDoc(doc(db, 'customSalons', salonId, 'messages', messageId))
+  );
 }
 
 // --- Salon Discussion Threads & Replies (Predefined & Custom Salons) ---
@@ -3523,7 +3572,7 @@ export async function createSalonThread(params: {
   isMature?: boolean;
   matureReason?: string;
 }): Promise<string> {
-  const currentUser = assertVerifiedActiveAuthUser('créer ce fil de discussion');
+  const currentUser = await ensureFreshVerifiedAuthUser('créer ce fil de discussion');
   const effectiveAuthorId = currentUser.uid;
   assertValidId(params.salonId, 'salonId');
   assertValidId(effectiveAuthorId, 'authorId');
@@ -3565,7 +3614,7 @@ export async function createSalonThread(params: {
       ? `salons/${params.salonId}/threads/${threadId}`
       : `customSalons/${params.salonId}/threads/${threadId}`;
 
-  try {
+  return runVerifiedMutationWithRetry(currentUser, OperationType.CREATE, path, async () => {
     await setDoc(getThreadDocRef(params.scope, params.salonId, threadId), {
       threadId,
       salonScope: params.scope,
@@ -3582,9 +3631,7 @@ export async function createSalonThread(params: {
       updatedAt: serverTimestamp(),
     });
     return threadId;
-  } catch (error) {
-    handleFirestoreError(error, OperationType.CREATE, path);
-  }
+  });
 }
 
 export async function deleteSalonThread(
@@ -3592,17 +3639,16 @@ export async function deleteSalonThread(
   salonId: string,
   threadId: string
 ): Promise<void> {
+  const currentUser = await ensureFreshVerifiedAuthUser('supprimer ce fil de discussion');
   assertValidId(salonId, 'salonId');
   assertValidId(threadId, 'threadId');
   const path =
     scope === 'predefined'
       ? `salons/${salonId}/threads/${threadId}`
       : `customSalons/${salonId}/threads/${threadId}`;
-  try {
-    await deleteDoc(getThreadDocRef(scope, salonId, threadId));
-  } catch (error) {
-    handleFirestoreError(error, OperationType.DELETE, path);
-  }
+  await runVerifiedMutationWithRetry(currentUser, OperationType.DELETE, path, () =>
+    deleteDoc(getThreadDocRef(scope, salonId, threadId))
+  );
 }
 
 export function subscribeToSalonThreadReplies(
@@ -3644,7 +3690,7 @@ export async function addSalonThreadReply(params: {
   authorName: string;
   content: string;
 }): Promise<string> {
-  const currentUser = assertVerifiedActiveAuthUser('répondre à ce fil de discussion');
+  const currentUser = await ensureFreshVerifiedAuthUser('répondre à ce fil de discussion');
   const effectiveAuthorId = currentUser.uid;
   assertValidId(params.salonId, 'salonId');
   assertValidId(params.threadId, 'threadId');
@@ -3674,7 +3720,7 @@ export async function addSalonThreadReply(params: {
       ? `salons/${params.salonId}/threads/${params.threadId}/replies/${replyId}`
       : `customSalons/${params.salonId}/threads/${params.threadId}/replies/${replyId}`;
 
-  try {
+  return runVerifiedMutationWithRetry(currentUser, OperationType.WRITE, path, async () => {
     const batch = writeBatch(db);
     batch.set(replyRef, {
       replyId,
@@ -3692,9 +3738,7 @@ export async function addSalonThreadReply(params: {
     });
     await batch.commit();
     return replyId;
-  } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, path);
-  }
+  });
 }
 
 export async function deleteSalonThreadReply(
@@ -3703,6 +3747,7 @@ export async function deleteSalonThreadReply(
   threadId: string,
   replyId: string
 ): Promise<void> {
+  const currentUser = await ensureFreshVerifiedAuthUser('supprimer cette réponse');
   assertValidId(salonId, 'salonId');
   assertValidId(threadId, 'threadId');
   assertValidId(replyId, 'replyId');
@@ -3710,11 +3755,9 @@ export async function deleteSalonThreadReply(
     scope === 'predefined'
       ? `salons/${salonId}/threads/${threadId}/replies/${replyId}`
       : `customSalons/${salonId}/threads/${threadId}/replies/${replyId}`;
-  try {
-    await deleteDoc(getThreadReplyDocRef(scope, salonId, threadId, replyId));
-  } catch (error) {
-    handleFirestoreError(error, OperationType.DELETE, path);
-  }
+  await runVerifiedMutationWithRetry(currentUser, OperationType.DELETE, path, () =>
+    deleteDoc(getThreadReplyDocRef(scope, salonId, threadId, replyId))
+  );
 }
 
 // --- Bookmarks ("À lire plus tard") & Reposts ("Repartages") ---
@@ -3801,14 +3844,14 @@ export function subscribeToUserBookmarks(
 }
 
 export async function toggleStoryBookmark(_userId: string, story: Story): Promise<boolean> {
-  const currentUser = assertVerifiedActiveAuthUser('enregistrer ce récit');
+  const currentUser = await ensureFreshVerifiedAuthUser('enregistrer ce récit');
   const effectiveUserId = currentUser.uid;
   assertValidId(effectiveUserId, 'userId');
   assertValidId(story.storyId, 'storyId');
   const path = `users/${effectiveUserId}/bookmarks/${story.storyId}`;
   const bookmarkRef = doc(db, 'users', effectiveUserId, 'bookmarks', story.storyId);
 
-  try {
+  return runVerifiedMutationWithRetry(currentUser, OperationType.WRITE, path, async () => {
     const existing = await getDoc(bookmarkRef);
     if (existing.exists()) {
       await deleteDoc(bookmarkRef);
@@ -3822,20 +3865,20 @@ export async function toggleStoryBookmark(_userId: string, story: Story): Promis
       createdAt: serverTimestamp(),
     });
     return true;
-  } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, path);
-  }
+  });
 }
 
 export async function removeStoryBookmark(userId: string, storyId: string): Promise<void> {
+  const currentUser = await ensureFreshVerifiedAuthUser('retirer ce récit enregistré');
   assertValidId(userId, 'userId');
   assertValidId(storyId, 'storyId');
-  const path = `users/${userId}/bookmarks/${storyId}`;
-  try {
-    await deleteDoc(doc(db, 'users', userId, 'bookmarks', storyId));
-  } catch (error) {
-    handleFirestoreError(error, OperationType.DELETE, path);
+  if (currentUser.uid !== userId) {
+    throw new Error('Vous ne pouvez modifier que vos propres favoris.');
   }
+  const path = `users/${userId}/bookmarks/${storyId}`;
+  await runVerifiedMutationWithRetry(currentUser, OperationType.DELETE, path, () =>
+    deleteDoc(doc(db, 'users', userId, 'bookmarks', storyId))
+  );
 }
 
 function sanitizeRepostAllowedViewerIds(
@@ -4035,7 +4078,7 @@ export async function upsertStoryRepost(params: {
   allowedViewerIds?: string[];
   favoriteContactIds?: string[];
 }): Promise<RepostVisibility> {
-  const currentUser = assertVerifiedActiveAuthUser('repartager ce récit');
+  const currentUser = await ensureFreshVerifiedAuthUser('repartager ce récit');
   const effectiveUserId = currentUser.uid;
   assertValidId(effectiveUserId, 'userId');
   assertValidId(params.story.storyId, 'storyId');
@@ -4067,7 +4110,8 @@ export async function upsertStoryRepost(params: {
     codePointLength(rawReposter) >= FIELD_LIMITS.displayName.min ? rawReposter : 'Auteur';
   const cleanNote = clampString(params.note, FIELD_LIMITS.repostNote.max);
 
-  try {
+  await ensurePublicProfileReady(currentUser);
+  return runVerifiedMutationWithRetry(currentUser, OperationType.WRITE, path, async () => {
     const existing = await getDoc(repostRef);
     if (existing.exists()) {
       await updateDoc(repostRef, {
@@ -4093,9 +4137,7 @@ export async function upsertStoryRepost(params: {
       });
     }
     return effectiveVisibility;
-  } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, path);
-  }
+  });
 }
 
 export async function updateRepostVisibility(
@@ -4104,61 +4146,68 @@ export async function updateRepostVisibility(
   nextVisibility: RepostVisibility,
   allowedViewerIds?: string[]
 ): Promise<RepostVisibility> {
-  assertValidId(userId, 'userId');
+  const currentUser = await ensureFreshVerifiedAuthUser('modifier la visibilité de ce repartage');
+  const effectiveUserId = currentUser.uid;
+  assertValidId(effectiveUserId, 'userId');
   assertValidId(storyId, 'storyId');
-  const path = `publicProfiles/${userId}/reposts/${storyId}`;
+  if (userId && userId !== effectiveUserId) {
+    throw new Error('Vous ne pouvez modifier que vos propres repartages.');
+  }
+  const path = `publicProfiles/${effectiveUserId}/reposts/${storyId}`;
 
   const cleanAllowedViewerIds =
     nextVisibility === 'custom' || nextVisibility === 'contacts'
-      ? sanitizeRepostAllowedViewerIds(allowedViewerIds, userId)
+      ? sanitizeRepostAllowedViewerIds(allowedViewerIds, effectiveUserId)
       : [];
 
   if (nextVisibility === 'custom' && cleanAllowedViewerIds.length === 0) {
     throw new Error('Sélectionnez au moins un membre autorisé à voir ce repartage.');
   }
 
-  try {
-    if (nextVisibility !== 'private') {
-      const storySnap = await getDoc(doc(db, 'stories', storyId));
-      if (!storySnap.exists()) {
-        throw new Error('Ce récit d’origine n’existe plus.');
-      }
-      const storyData = storySnap.data() as Partial<Story>;
-      if (storyData.visibility !== 'public' || storyData.customSalonVisibility === 'private') {
-        throw new Error(
-          'Ce récit est privé ou provient d’un salon privé : son repartage reste uniquement privé.'
-        );
-      }
+  if (nextVisibility !== 'private') {
+    let storySnap;
+    try {
+      storySnap = await getDoc(doc(db, 'stories', storyId));
+    } catch (error) {
+      handleFirestoreError(error, OperationType.GET, `stories/${storyId}`);
     }
+    if (!storySnap.exists()) {
+      throw new Error('Ce récit d’origine n’existe plus.');
+    }
+    const storyData = storySnap.data() as Partial<Story>;
+    if (storyData.visibility !== 'public' || storyData.customSalonVisibility === 'private') {
+      throw new Error(
+        'Ce récit est privé ou provient d’un salon privé : son repartage reste uniquement privé.'
+      );
+    }
+  }
 
-    await updateDoc(doc(db, 'publicProfiles', userId, 'reposts', storyId), {
+  await runVerifiedMutationWithRetry(currentUser, OperationType.UPDATE, path, () =>
+    updateDoc(doc(db, 'publicProfiles', effectiveUserId, 'reposts', storyId), {
       visibility: nextVisibility,
       allowedViewerIds: cleanAllowedViewerIds,
       updatedAt: serverTimestamp(),
-    });
-    return nextVisibility;
-  } catch (error) {
-    if (
-      error instanceof Error &&
-      (error.message.includes('salon privé') || error.message.includes('Sélectionnez'))
-    ) {
-      throw error;
-    }
-    handleFirestoreError(error, OperationType.UPDATE, path);
-  }
+    })
+  );
+  return nextVisibility;
 }
 
 export async function syncUserRepostsVisibility(
   userId: string,
   nextVisibility: StoryVisibility
 ): Promise<{ updated: number; keptPrivate: number }> {
-  assertValidId(userId, 'userId');
-  const path = `publicProfiles/${userId}/reposts`;
-  try {
+  const currentUser = await ensureFreshVerifiedAuthUser('mettre à jour vos repartages');
+  const effectiveUserId = currentUser.uid;
+  assertValidId(effectiveUserId, 'userId');
+  if (userId && userId !== effectiveUserId) {
+    throw new Error('Vous ne pouvez modifier que vos propres repartages.');
+  }
+  const path = `publicProfiles/${effectiveUserId}/reposts`;
+  return runVerifiedMutationWithRetry(currentUser, OperationType.UPDATE, path, async () => {
     const snap = await getDocs(
       query(
-        collection(db, 'publicProfiles', userId, 'reposts'),
-        where('reposterId', '==', userId),
+        collection(db, 'publicProfiles', effectiveUserId, 'reposts'),
+        where('reposterId', '==', effectiveUserId),
         limit(120)
       )
     );
@@ -4203,7 +4252,7 @@ export async function syncUserRepostsVisibility(
     if (updatableIds.length > 0) {
       const batch = writeBatch(db);
       for (const id of updatableIds) {
-        batch.update(doc(db, 'publicProfiles', userId, 'reposts', id), {
+        batch.update(doc(db, 'publicProfiles', effectiveUserId, 'reposts', id), {
           visibility: nextVisibility,
           allowedViewerIds: [],
           updatedAt: serverTimestamp(),
@@ -4213,20 +4262,20 @@ export async function syncUserRepostsVisibility(
     }
 
     return { updated: updatableIds.length, keptPrivate };
-  } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, path);
-  }
+  });
 }
 
 export async function deleteStoryRepost(userId: string, storyId: string): Promise<void> {
+  const currentUser = await ensureFreshVerifiedAuthUser('supprimer ce repartage');
   assertValidId(userId, 'userId');
   assertValidId(storyId, 'storyId');
-  const path = `publicProfiles/${userId}/reposts/${storyId}`;
-  try {
-    await deleteDoc(doc(db, 'publicProfiles', userId, 'reposts', storyId));
-  } catch (error) {
-    handleFirestoreError(error, OperationType.DELETE, path);
+  if (currentUser.uid !== userId) {
+    throw new Error('Vous ne pouvez supprimer que vos propres repartages.');
   }
+  const path = `publicProfiles/${userId}/reposts/${storyId}`;
+  await runVerifiedMutationWithRetry(currentUser, OperationType.DELETE, path, () =>
+    deleteDoc(doc(db, 'publicProfiles', userId, 'reposts', storyId))
+  );
 }
 
 // --- Favorite Quotes / Story Highlights ("Citations favorites") ---
@@ -4263,7 +4312,7 @@ export async function createStoryQuote(params: {
   paragraphIndex: number;
   quoteText: string;
 }): Promise<string> {
-  const currentUser = assertVerifiedActiveAuthUser('enregistrer cette citation');
+  const currentUser = await ensureFreshVerifiedAuthUser('enregistrer cette citation');
   const effectiveUserId = currentUser.uid;
   assertValidId(effectiveUserId, 'userId');
   assertValidId(params.story.storyId, 'storyId');
@@ -4317,23 +4366,23 @@ export async function createStoryQuote(params: {
     payload.chapterTitle = cleanChapterTitle;
   }
 
-  try {
+  return runVerifiedMutationWithRetry(currentUser, OperationType.CREATE, path, async () => {
     await setDoc(quoteRef, payload);
     return quoteId;
-  } catch (error) {
-    handleFirestoreError(error, OperationType.CREATE, path);
-  }
+  });
 }
 
 export async function deleteStoryQuote(userId: string, quoteId: string): Promise<void> {
+  const currentUser = await ensureFreshVerifiedAuthUser('supprimer cette citation');
   assertValidId(userId, 'userId');
   assertValidId(quoteId, 'quoteId');
-  const path = `users/${userId}/quotes/${quoteId}`;
-  try {
-    await deleteDoc(doc(db, 'users', userId, 'quotes', quoteId));
-  } catch (error) {
-    handleFirestoreError(error, OperationType.DELETE, path);
+  if (currentUser.uid !== userId) {
+    throw new Error('Vous ne pouvez supprimer que vos propres citations.');
   }
+  const path = `users/${userId}/quotes/${quoteId}`;
+  await runVerifiedMutationWithRetry(currentUser, OperationType.DELETE, path, () =>
+    deleteDoc(doc(db, 'users', userId, 'quotes', quoteId))
+  );
 }
 
 // --- User Relationships ("Bloquer" & "Pas intéressé") ---
@@ -4372,19 +4421,21 @@ export async function upsertUserRelationship(params: {
   relation: UserRelationshipKind;
   reason?: string;
 }): Promise<void> {
-  assertValidId(params.ownerId, 'ownerId');
+  const currentUser = await ensureFreshVerifiedAuthUser('enregistrer cette préférence');
+  const effectiveOwnerId = currentUser.uid;
+  assertValidId(effectiveOwnerId, 'ownerId');
   assertValidId(params.targetUserId, 'targetUserId');
-  if (params.ownerId === params.targetUserId) {
+  if (effectiveOwnerId === params.targetUserId) {
     throw new Error('Vous ne pouvez pas appliquer cette préférence à vous-même.');
   }
 
   const rawName = clampString(params.targetName, FIELD_LIMITS.displayName.max);
   const targetName = rawName.length >= FIELD_LIMITS.displayName.min ? rawName : 'Membre';
   const reason = clampString(params.reason ?? '', FIELD_LIMITS.relationshipReason.max);
-  const relRef = doc(db, 'users', params.ownerId, 'relationships', params.targetUserId);
-  const path = `users/${params.ownerId}/relationships/${params.targetUserId}`;
+  const relRef = doc(db, 'users', effectiveOwnerId, 'relationships', params.targetUserId);
+  const path = `users/${effectiveOwnerId}/relationships/${params.targetUserId}`;
 
-  try {
+  await runVerifiedMutationWithRetry(currentUser, OperationType.WRITE, path, async () => {
     const existing = await getDoc(relRef);
     if (existing.exists()) {
       await updateDoc(relRef, {
@@ -4395,7 +4446,7 @@ export async function upsertUserRelationship(params: {
       });
     } else {
       await setDoc(relRef, {
-        ownerId: params.ownerId,
+        ownerId: effectiveOwnerId,
         targetUserId: params.targetUserId,
         targetName,
         relation: params.relation,
@@ -4404,23 +4455,23 @@ export async function upsertUserRelationship(params: {
         updatedAt: serverTimestamp(),
       });
     }
-  } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, path);
-  }
+  });
 }
 
 export async function removeUserRelationship(
   ownerId: string,
   targetUserId: string
 ): Promise<void> {
+  const currentUser = await ensureFreshVerifiedAuthUser('retirer cette préférence');
   assertValidId(ownerId, 'ownerId');
   assertValidId(targetUserId, 'targetUserId');
-  const path = `users/${ownerId}/relationships/${targetUserId}`;
-  try {
-    await deleteDoc(doc(db, 'users', ownerId, 'relationships', targetUserId));
-  } catch (error) {
-    handleFirestoreError(error, OperationType.DELETE, path);
+  if (currentUser.uid !== ownerId) {
+    throw new Error('Vous ne pouvez modifier que vos propres préférences.');
   }
+  const path = `users/${ownerId}/relationships/${targetUserId}`;
+  await runVerifiedMutationWithRetry(currentUser, OperationType.DELETE, path, () =>
+    deleteDoc(doc(db, 'users', ownerId, 'relationships', targetUserId))
+  );
 }
 
 // --- Favorite Authors ("Auteurs favoris" for the personalized "Pour vous" feed) ---
@@ -4454,16 +4505,21 @@ export async function toggleFavoriteAuthor(
   authorId: string,
   authorName: string
 ): Promise<boolean> {
-  assertValidId(ownerId, 'ownerId');
+  const currentUser = await ensureFreshVerifiedAuthUser('suivre ou ne plus suivre cet auteur');
+  const effectiveOwnerId = currentUser.uid;
+  assertValidId(effectiveOwnerId, 'ownerId');
   assertValidId(authorId, 'authorId');
-  if (ownerId === authorId) {
+  if (ownerId && ownerId !== effectiveOwnerId) {
+    throw new Error('Vous ne pouvez modifier que votre propre liste d’auteurs favoris.');
+  }
+  if (effectiveOwnerId === authorId) {
     throw new Error('Vous ne pouvez pas vous ajouter vous-même en auteur favori.');
   }
-  const path = `users/${ownerId}/favoriteAuthors/${authorId}`;
-  const favRef = doc(db, 'users', ownerId, 'favoriteAuthors', authorId);
-  const followerLinkRef = doc(db, 'users', authorId, 'followerLinks', ownerId);
+  const path = `users/${effectiveOwnerId}/favoriteAuthors/${authorId}`;
+  const favRef = doc(db, 'users', effectiveOwnerId, 'favoriteAuthors', authorId);
+  const followerLinkRef = doc(db, 'users', authorId, 'followerLinks', effectiveOwnerId);
 
-  try {
+  return runVerifiedMutationWithRetry(currentUser, OperationType.WRITE, path, async () => {
     const [existing, existingLink] = await Promise.all([
       getDoc(favRef),
       getDoc(followerLinkRef).catch(() => null),
@@ -4480,23 +4536,21 @@ export async function toggleFavoriteAuthor(
     const rawName = clampString(authorName, FIELD_LIMITS.displayName.max);
     const cleanName = rawName.length >= FIELD_LIMITS.displayName.min ? rawName : 'Auteur';
     batch.set(favRef, {
-      ownerId,
+      ownerId: effectiveOwnerId,
       authorId,
       authorName: cleanName,
       createdAt: serverTimestamp(),
     });
     if (!existingLink?.exists()) {
       batch.set(followerLinkRef, {
-        followerId: ownerId,
+        followerId: effectiveOwnerId,
         targetUserId: authorId,
         createdAt: serverTimestamp(),
       });
     }
     await batch.commit();
     return true;
-  } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, path);
-  }
+  });
 }
 
 export async function removeFavoriteAuthor(
@@ -4823,11 +4877,13 @@ export async function submitModerationCase(params: {
   description: string;
   aiAnalysis?: ModerationAiAnalysis;
 }): Promise<string> {
-  assertValidId(params.reporterId, 'reporterId');
+  const currentUser = await ensureFreshVerifiedAuthUser('envoyer ce signalement');
+  const effectiveReporterId = currentUser.uid;
+  assertValidId(effectiveReporterId, 'reporterId');
   assertValidId(params.targetUserId, 'targetUserId');
   assertValidId(params.targetId, 'targetId');
 
-  if (params.reporterId === params.targetUserId) {
+  if (effectiveReporterId === params.targetUserId) {
     throw new Error('Vous ne pouvez pas signaler votre propre compte.');
   }
 
@@ -4849,7 +4905,7 @@ export async function submitModerationCase(params: {
 
   const payload: Record<string, unknown> = {
     caseId,
-    reporterId: params.reporterId,
+    reporterId: effectiveReporterId,
     reporterName,
     targetUserId: params.targetUserId,
     targetUserName,
@@ -4874,28 +4930,25 @@ export async function submitModerationCase(params: {
     payload.aiAnalysis = sanitizeModerationAiAnalysis(params.aiAnalysis);
   }
 
-  try {
+  return runVerifiedMutationWithRetry(currentUser, OperationType.CREATE, path, async () => {
     await setDoc(doc(db, 'moderationCases', caseId), payload);
     return caseId;
-  } catch (error) {
-    handleFirestoreError(error, OperationType.CREATE, path);
-  }
+  });
 }
 
 export async function saveModerationCaseAiAnalysis(
   caseId: string,
   aiAnalysis: ModerationAiAnalysis
 ): Promise<void> {
+  const currentUser = await ensureFreshVerifiedAuthUser('enregistrer cette analyse IA');
   assertValidId(caseId, 'caseId');
   const path = `moderationCases/${caseId}`;
-  try {
-    await updateDoc(doc(db, 'moderationCases', caseId), {
+  await runVerifiedMutationWithRetry(currentUser, OperationType.UPDATE, path, () =>
+    updateDoc(doc(db, 'moderationCases', caseId), {
       aiAnalysis: sanitizeModerationAiAnalysis(aiAnalysis),
       updatedAt: serverTimestamp(),
-    });
-  } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, path);
-  }
+    })
+  );
 }
 
 export async function updateModerationCaseStudy(params: {
@@ -4907,8 +4960,10 @@ export async function updateModerationCaseStudy(params: {
   reviewerId: string;
   reviewerName: string;
 }): Promise<void> {
+  const currentUser = await ensureFreshVerifiedAuthUser('mettre à jour ce dossier de modération');
+  const effectiveReviewerId = currentUser.uid;
   assertValidId(params.caseId, 'caseId');
-  assertValidId(params.reviewerId, 'reviewerId');
+  assertValidId(effectiveReviewerId, 'reviewerId');
 
   const rawReviewer = clampString(params.reviewerName, FIELD_LIMITS.displayName.max);
   const reviewerName = rawReviewer.length >= FIELD_LIMITS.displayName.min ? rawReviewer : 'Modérateur';
@@ -4919,20 +4974,18 @@ export async function updateModerationCaseStudy(params: {
   const caseNotes = clampString(params.caseNotes, FIELD_LIMITS.moderationNotes.max);
 
   const path = `moderationCases/${params.caseId}`;
-  try {
-    await updateDoc(doc(db, 'moderationCases', params.caseId), {
+  await runVerifiedMutationWithRetry(currentUser, OperationType.UPDATE, path, () =>
+    updateDoc(doc(db, 'moderationCases', params.caseId), {
       status: 'under_review',
       reviewStep: params.reviewStep === 'decision_prise' ? 'evaluation_gravite' : params.reviewStep,
       evaluationCriteria: safeCriteria,
       gravityLevel: params.gravityLevel,
       caseNotes,
-      reviewerId: params.reviewerId,
+      reviewerId: effectiveReviewerId,
       reviewerName,
       updatedAt: serverTimestamp(),
-    });
-  } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, path);
-  }
+    })
+  );
 }
 
 export async function resolveModerationCaseWithWarning(params: {
@@ -4944,8 +4997,10 @@ export async function resolveModerationCaseWithWarning(params: {
   reviewerId: string;
   reviewerName: string;
 }): Promise<string> {
+  const currentUser = await ensureFreshVerifiedAuthUser('émettre cet avertissement');
+  const effectiveReviewerId = currentUser.uid;
   assertValidId(params.moderationCase.caseId, 'caseId');
-  assertValidId(params.reviewerId, 'reviewerId');
+  assertValidId(effectiveReviewerId, 'reviewerId');
 
   const decisionReason = clampString(
     params.decisionReason,
@@ -4970,7 +5025,7 @@ export async function resolveModerationCaseWithWarning(params: {
   const warningRef = doc(db, 'warnings', warningId);
   const path = `warnings/${warningId}`;
 
-  try {
+  return runVerifiedMutationWithRetry(currentUser, OperationType.WRITE, path, async () => {
     const batch = writeBatch(db);
     batch.set(warningRef, {
       warningId,
@@ -4984,7 +5039,7 @@ export async function resolveModerationCaseWithWarning(params: {
         params.moderationCase.targetExcerpt,
         FIELD_LIMITS.moderationExcerpt.max
       ),
-      issuedById: params.reviewerId,
+      issuedById: effectiveReviewerId,
       issuedByName: reviewerName,
       acknowledged: false,
       createdAt: serverTimestamp(),
@@ -4999,16 +5054,14 @@ export async function resolveModerationCaseWithWarning(params: {
       decisionReason,
       warningIssued: true,
       warningId,
-      reviewerId: params.reviewerId,
+      reviewerId: effectiveReviewerId,
       reviewerName,
       reviewedAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
     await batch.commit();
     return warningId;
-  } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, path);
-  }
+  });
 }
 
 export async function dismissModerationCase(params: {
@@ -5019,8 +5072,10 @@ export async function dismissModerationCase(params: {
   reviewerId: string;
   reviewerName: string;
 }): Promise<void> {
+  const currentUser = await ensureFreshVerifiedAuthUser('classer ce signalement');
+  const effectiveReviewerId = currentUser.uid;
   assertValidId(params.moderationCase.caseId, 'caseId');
-  assertValidId(params.reviewerId, 'reviewerId');
+  assertValidId(effectiveReviewerId, 'reviewerId');
 
   const decisionReason = clampString(
     params.decisionReason,
@@ -5039,22 +5094,20 @@ export async function dismissModerationCase(params: {
   const caseNotes = clampString(params.caseNotes, FIELD_LIMITS.moderationNotes.max);
 
   const path = `moderationCases/${params.moderationCase.caseId}`;
-  try {
-    await updateDoc(doc(db, 'moderationCases', params.moderationCase.caseId), {
+  await runVerifiedMutationWithRetry(currentUser, OperationType.UPDATE, path, () =>
+    updateDoc(doc(db, 'moderationCases', params.moderationCase.caseId), {
       status: 'resolved_dismissed',
       reviewStep: 'decision_prise',
       evaluationCriteria: safeCriteria,
       gravityLevel: 'aucune',
       caseNotes,
       decisionReason,
-      reviewerId: params.reviewerId,
+      reviewerId: effectiveReviewerId,
       reviewerName,
       reviewedAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
-    });
-  } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, path);
-  }
+    })
+  );
 }
 
 export function subscribeToUserWarnings(
@@ -5098,17 +5151,16 @@ export function subscribeToAllWarnings(onData: (warnings: MemberWarning[]) => vo
 }
 
 export async function acknowledgeUserWarning(warningId: string): Promise<void> {
+  const currentUser = await ensureFreshVerifiedAuthUser('confirmer la lecture de cet avertissement');
   assertValidId(warningId, 'warningId');
   const path = `warnings/${warningId}`;
-  try {
-    await updateDoc(doc(db, 'warnings', warningId), {
+  await runVerifiedMutationWithRetry(currentUser, OperationType.UPDATE, path, () =>
+    updateDoc(doc(db, 'warnings', warningId), {
       acknowledged: true,
       acknowledgedAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
-    });
-  } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, path);
-  }
+    })
+  );
 }
 
 // --- Mobile App Distribution (GitHub Releases & Actions APK Links) ---
@@ -5157,7 +5209,9 @@ export async function saveMobileDistributionConfig(params: {
   githubRepoUrl: string;
   updatedBy: string;
 }): Promise<string> {
-  assertValidId(params.updatedBy, 'updatedBy');
+  const currentUser = await ensureFreshVerifiedAuthUser('enregistrer le lien de distribution mobile');
+  const effectiveUpdatedBy = currentUser.uid;
+  assertValidId(effectiveUpdatedBy, 'updatedBy');
   const normalized = normalizeGitHubRepoUrl(params.githubRepoUrl);
   if (!isValidGitHubRepoUrl(normalized)) {
     throw new Error(
@@ -5166,24 +5220,21 @@ export async function saveMobileDistributionConfig(params: {
   }
 
   const path = 'appConfig/mobileDistribution';
-  try {
+  return runVerifiedMutationWithRetry(currentUser, OperationType.WRITE, path, async () => {
     await setDoc(doc(db, 'appConfig', 'mobileDistribution'), {
       githubRepoUrl: normalized,
-      updatedBy: params.updatedBy,
+      updatedBy: effectiveUpdatedBy,
       updatedAt: serverTimestamp(),
     });
     return normalized;
-  } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, path);
-  }
+  });
 }
 
 export async function clearMobileDistributionConfig(): Promise<void> {
+  const currentUser = await ensureFreshVerifiedAuthUser('effacer la configuration mobile');
   const path = 'appConfig/mobileDistribution';
-  try {
-    await deleteDoc(doc(db, 'appConfig', 'mobileDistribution'));
-  } catch (error) {
-    handleFirestoreError(error, OperationType.DELETE, path);
-  }
+  await runVerifiedMutationWithRetry(currentUser, OperationType.DELETE, path, () =>
+    deleteDoc(doc(db, 'appConfig', 'mobileDistribution'))
+  );
 }
 

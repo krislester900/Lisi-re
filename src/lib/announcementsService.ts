@@ -13,6 +13,7 @@ import {
 } from 'firebase/firestore';
 import { db } from './firebase';
 import { handleFirestoreError, OperationType } from './firestoreErrors';
+import { ensureFreshVerifiedAuthUser, runVerifiedMutationWithRetry } from './storyService';
 import {
   AnnouncementCategory,
   AppAnnouncement,
@@ -154,7 +155,9 @@ export async function createAppAnnouncement(params: {
   authorName: string;
   input: AppAnnouncementInput;
 }): Promise<string> {
-  if (!ID_PATTERN.test(params.authorId)) {
+  const currentUser = await ensureFreshVerifiedAuthUser('publier cette annonce officielle');
+  const effectiveAuthorId = currentUser.uid;
+  if (!ID_PATTERN.test(effectiveAuthorId)) {
     throw new Error('Identifiant administrateur invalide.');
   }
   const fields = validateAnnouncementInput(params.input);
@@ -163,51 +166,47 @@ export async function createAppAnnouncement(params: {
   const announcementId = generateAnnouncementId();
   const path = `appAnnouncements/${announcementId}`;
 
-  try {
+  return runVerifiedMutationWithRetry(currentUser, OperationType.CREATE, path, async () => {
     await setDoc(doc(db, 'appAnnouncements', announcementId), {
       announcementId,
       ...fields,
-      authorId: params.authorId,
+      authorId: effectiveAuthorId,
       authorName,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
     return announcementId;
-  } catch (error) {
-    handleFirestoreError(error, OperationType.CREATE, path);
-  }
+  });
 }
 
 export async function updateAppAnnouncement(params: {
   announcementId: string;
   input: AppAnnouncementInput;
 }): Promise<void> {
+  const currentUser = await ensureFreshVerifiedAuthUser('modifier cette annonce officielle');
   if (!ID_PATTERN.test(params.announcementId)) {
     throw new Error('Identifiant d’annonce invalide.');
   }
   const fields = validateAnnouncementInput(params.input);
   const path = `appAnnouncements/${params.announcementId}`;
 
-  try {
-    await updateDoc(doc(db, 'appAnnouncements', params.announcementId), {
+  await runVerifiedMutationWithRetry(currentUser, OperationType.UPDATE, path, () =>
+    updateDoc(doc(db, 'appAnnouncements', params.announcementId), {
       ...fields,
       updatedAt: serverTimestamp(),
-    });
-  } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, path);
-  }
+    })
+  );
 }
 
 export async function deleteAppAnnouncement(announcementId: string): Promise<void> {
+  const currentUser = await ensureFreshVerifiedAuthUser('supprimer cette annonce officielle');
   if (!ID_PATTERN.test(announcementId)) {
     throw new Error('Identifiant d’annonce invalide.');
   }
   const path = `appAnnouncements/${announcementId}`;
-  try {
-    await deleteDoc(doc(db, 'appAnnouncements', announcementId));
-  } catch (error) {
-    handleFirestoreError(error, OperationType.DELETE, path);
-  }
+  await runVerifiedMutationWithRetry(currentUser, OperationType.DELETE, path, () =>
+    deleteDoc(doc(db, 'appAnnouncements', announcementId))
+  );
 }
 
 const SEEN_STORAGE_PREFIX = 'lisiere_announcements_seen_';

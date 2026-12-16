@@ -13,6 +13,7 @@ import {
 } from 'firebase/firestore';
 import { db } from './firebase';
 import { handleFirestoreError, OperationType } from './firestoreErrors';
+import { ensureFreshVerifiedAuthUser, runVerifiedMutationWithRetry } from './storyService';
 import {
   AppFeedbackCategory,
   AppFeedbackReport,
@@ -212,7 +213,9 @@ export async function submitAppFeedbackReport(params: {
   description: string;
   appContext?: string;
 }): Promise<string> {
-  if (!ID_PATTERN.test(params.reporterId)) {
+  const currentUser = await ensureFreshVerifiedAuthUser('envoyer ce retour sur l’application');
+  const effectiveReporterId = currentUser.uid;
+  if (!ID_PATTERN.test(effectiveReporterId)) {
     throw new Error('Identifiant utilisateur invalide.');
   }
   const category = APP_FEEDBACK_CATEGORIES.includes(params.category)
@@ -237,10 +240,10 @@ export async function submitAppFeedbackReport(params: {
   const reportId = generateReportId();
   const path = `appReports/${reportId}`;
 
-  try {
+  return runVerifiedMutationWithRetry(currentUser, OperationType.CREATE, path, async () => {
     await setDoc(doc(db, 'appReports', reportId), {
       reportId,
-      reporterId: params.reporterId,
+      reporterId: effectiveReporterId,
       reporterName,
       category,
       area,
@@ -253,9 +256,7 @@ export async function submitAppFeedbackReport(params: {
       updatedAt: serverTimestamp(),
     });
     return reportId;
-  } catch (error) {
-    handleFirestoreError(error, OperationType.CREATE, path);
-  }
+  });
 }
 
 export async function updateAppFeedbackReport(params: {
@@ -264,6 +265,7 @@ export async function updateAppFeedbackReport(params: {
   adminNote: string;
   reviewedByName: string;
 }): Promise<void> {
+  const currentUser = await ensureFreshVerifiedAuthUser('mettre à jour ce retour');
   if (!ID_PATTERN.test(params.reportId)) {
     throw new Error('Identifiant de retour invalide.');
   }
@@ -273,26 +275,23 @@ export async function updateAppFeedbackReport(params: {
   const reviewedByName = cleanReviewer.length >= 2 ? cleanReviewer : 'Équipe Lisière';
   const path = `appReports/${params.reportId}`;
 
-  try {
-    await updateDoc(doc(db, 'appReports', params.reportId), {
+  await runVerifiedMutationWithRetry(currentUser, OperationType.UPDATE, path, () =>
+    updateDoc(doc(db, 'appReports', params.reportId), {
       status,
       adminNote,
       reviewedByName,
       updatedAt: serverTimestamp(),
-    });
-  } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, path);
-  }
+    })
+  );
 }
 
 export async function deleteAppFeedbackReport(reportId: string): Promise<void> {
+  const currentUser = await ensureFreshVerifiedAuthUser('supprimer ce retour');
   if (!ID_PATTERN.test(reportId)) {
     throw new Error('Identifiant de retour invalide.');
   }
   const path = `appReports/${reportId}`;
-  try {
-    await deleteDoc(doc(db, 'appReports', reportId));
-  } catch (error) {
-    handleFirestoreError(error, OperationType.DELETE, path);
-  }
+  await runVerifiedMutationWithRetry(currentUser, OperationType.DELETE, path, () =>
+    deleteDoc(doc(db, 'appReports', reportId))
+  );
 }
