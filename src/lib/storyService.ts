@@ -1617,6 +1617,76 @@ export async function updateStory(
   );
 }
 
+function buildLegacyStoryRepairPatch(liveStory: Story): Record<string, unknown> {
+  const patch: Record<string, unknown> = {};
+
+  const currentExcerpt = typeof liveStory.excerpt === 'string' ? liveStory.excerpt.trim() : '';
+  if (
+    codePointLength(currentExcerpt) < FIELD_LIMITS.excerpt.min ||
+    currentExcerpt.length < FIELD_LIMITS.excerpt.min ||
+    codePointLength(currentExcerpt) > FIELD_LIMITS.excerpt.max
+  ) {
+    const rawFallback = clampString(
+      (liveStory.content || liveStory.title || 'Récit partagé sur Lisière.').replace(/\s+/g, ' '),
+      180
+    );
+    let repaired = rawFallback;
+    if (
+      codePointLength(repaired) < FIELD_LIMITS.excerpt.min ||
+      repaired.length < FIELD_LIMITS.excerpt.min
+    ) {
+      repaired = `${repaired} — Lisière`.slice(0, FIELD_LIMITS.excerpt.max);
+    }
+    patch.excerpt = repaired;
+  }
+
+  if (typeof liveStory.promptQuestion !== 'string') {
+    patch.promptQuestion = '';
+  }
+
+  if (
+    typeof liveStory.readingMinutes !== 'number' ||
+    !Number.isInteger(liveStory.readingMinutes) ||
+    liveStory.readingMinutes < 1 ||
+    liveStory.readingMinutes > 60
+  ) {
+    patch.readingMinutes = Math.max(
+      1,
+      Math.min(60, estimateReadingMinutes(liveStory.content || ''))
+    );
+  }
+
+  if (
+    liveStory.storyFormat === 'roman' &&
+    ((Array.isArray(liveStory.taggedMemberIds) && liveStory.taggedMemberIds.length > 0) ||
+      (Array.isArray(liveStory.taggedMembers) && liveStory.taggedMembers.length > 0))
+  ) {
+    patch.taggedMemberIds = [];
+    patch.taggedMembers = [];
+  }
+
+  if (liveStory.adultCharterBypass && (liveStory.minAge !== 18 || liveStory.isMature !== true)) {
+    patch.minAge = 18;
+    patch.isMature = true;
+  }
+
+  if (typeof liveStory.coverUrl === 'string' && liveStory.coverUrl.length > 0) {
+    const normalizedCover = normalizePersistedImageUrl(liveStory.coverUrl);
+    if (normalizedCover !== liveStory.coverUrl && isAllowedPersistedImageUrl(normalizedCover)) {
+      patch.coverUrl = normalizedCover;
+    }
+  }
+
+  if (typeof liveStory.themeTrackUrl === 'string' && liveStory.themeTrackUrl.length > 0) {
+    const normalizedTrack = normalizePersistedMusicUrl(liveStory.themeTrackUrl);
+    if (normalizedTrack !== liveStory.themeTrackUrl && isAllowedPersistedMusicUrl(normalizedTrack)) {
+      patch.themeTrackUrl = normalizedTrack;
+    }
+  }
+
+  return patch;
+}
+
 export async function updateStoryVisibility(
   storyId: string,
   visibility: StoryVisibility
@@ -1637,8 +1707,10 @@ export async function updateStoryVisibility(
     return;
   }
 
+  const repairPatch = buildLegacyStoryRepairPatch(liveStory);
   await runOwnedStoryMutationWithRetry(storyId, currentUser, OperationType.UPDATE, () =>
     updateDoc(doc(db, 'stories', storyId), {
+      ...repairPatch,
       visibility,
       updatedAt: serverTimestamp(),
     })
@@ -1657,18 +1729,19 @@ export async function privatizeStoriesBatch(storyIds: string[]): Promise<number>
     currentUser,
     'passer ces récits en brouillon privé'
   );
-  const idsToPrivatize = ownedStories
-    .filter((s) => s.visibility !== 'private')
-    .map((s) => s.storyId);
-  if (idsToPrivatize.length === 0) return 0;
+  const storiesToPrivatize = ownedStories.filter((s) => s.visibility !== 'private');
+  if (storiesToPrivatize.length === 0) return 0;
+  const idsToPrivatize = storiesToPrivatize.map((s) => s.storyId);
 
   const CHUNK_SIZE = 400;
   const commitAllChunks = async () => {
-    for (let i = 0; i < idsToPrivatize.length; i += CHUNK_SIZE) {
-      const slice = idsToPrivatize.slice(i, i + CHUNK_SIZE);
+    for (let i = 0; i < storiesToPrivatize.length; i += CHUNK_SIZE) {
+      const slice = storiesToPrivatize.slice(i, i + CHUNK_SIZE);
       const batch = writeBatch(db);
-      for (const storyId of slice) {
-        batch.update(doc(db, 'stories', storyId), {
+      for (const storyItem of slice) {
+        const repairPatch = buildLegacyStoryRepairPatch(storyItem);
+        batch.update(doc(db, 'stories', storyItem.storyId), {
+          ...repairPatch,
           visibility: 'private',
           updatedAt: serverTimestamp(),
         });
@@ -1709,8 +1782,10 @@ export async function claimAnonymousStory(
     return cleanName;
   }
 
+  const repairPatch = buildLegacyStoryRepairPatch(liveStory);
   await runOwnedStoryMutationWithRetry(storyId, currentUser, OperationType.UPDATE, () =>
     updateDoc(doc(db, 'stories', storyId), {
+      ...repairPatch,
       isAnonymous: false,
       authorName: cleanName,
       updatedAt: serverTimestamp(),
@@ -1742,8 +1817,10 @@ export async function setStoryAnonymity(
     return nextAuthorName;
   }
 
+  const repairPatch = buildLegacyStoryRepairPatch(liveStory);
   await runOwnedStoryMutationWithRetry(storyId, currentUser, OperationType.UPDATE, () =>
     updateDoc(doc(db, 'stories', storyId), {
+      ...repairPatch,
       isAnonymous,
       authorName: nextAuthorName,
       updatedAt: serverTimestamp(),
@@ -1775,20 +1852,21 @@ export async function setStoriesAnonymityBatch(
     currentUser,
     'modifier la signature de vos récits'
   );
-  const idsToUpdate = ownedStories
-    .filter(
-      (s) => Boolean(s.isAnonymous) !== isAnonymous || s.authorName !== nextAuthorName
-    )
-    .map((s) => s.storyId);
-  if (idsToUpdate.length === 0) return nextAuthorName;
+  const storiesToUpdate = ownedStories.filter(
+    (s) => Boolean(s.isAnonymous) !== isAnonymous || s.authorName !== nextAuthorName
+  );
+  if (storiesToUpdate.length === 0) return nextAuthorName;
+  const idsToUpdate = storiesToUpdate.map((s) => s.storyId);
 
   const CHUNK_SIZE = 400;
   const commitAllChunks = async () => {
-    for (let i = 0; i < idsToUpdate.length; i += CHUNK_SIZE) {
-      const slice = idsToUpdate.slice(i, i + CHUNK_SIZE);
+    for (let i = 0; i < storiesToUpdate.length; i += CHUNK_SIZE) {
+      const slice = storiesToUpdate.slice(i, i + CHUNK_SIZE);
       const batch = writeBatch(db);
-      for (const storyId of slice) {
-        batch.update(doc(db, 'stories', storyId), {
+      for (const storyItem of slice) {
+        const repairPatch = buildLegacyStoryRepairPatch(storyItem);
+        batch.update(doc(db, 'stories', storyItem.storyId), {
+          ...repairPatch,
           isAnonymous,
           authorName: nextAuthorName,
           updatedAt: serverTimestamp(),
@@ -2036,8 +2114,10 @@ export async function updateNovelSeriesStatus(
     return;
   }
 
+  const repairPatch = buildLegacyStoryRepairPatch(liveStory);
   await runOwnedStoryMutationWithRetry(storyId, currentUser, OperationType.UPDATE, () =>
     updateDoc(doc(db, 'stories', storyId), {
+      ...repairPatch,
       seriesStatus,
       updatedAt: serverTimestamp(),
     })
