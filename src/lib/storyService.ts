@@ -2,6 +2,7 @@ import { User } from 'firebase/auth';
 import {
   collection,
   deleteDoc,
+  deleteField,
   doc,
   DocumentData,
   getDoc,
@@ -1796,6 +1797,182 @@ export async function createStory(
   }
 }
 
+const STORY_SCHEMA_KEYS = new Set<string>([
+  'storyId',
+  'authorId',
+  'authorName',
+  'title',
+  'excerpt',
+  'content',
+  'theme',
+  'customSalonId',
+  'customSalonName',
+  'customSalonVisibility',
+  'storyScope',
+  'storyFormat',
+  'novelGenre',
+  'coverUrl',
+  'plagiarismAttested',
+  'releaseCadence',
+  'seriesStatus',
+  'chapterCount',
+  'lastChapterId',
+  'promptQuestion',
+  'visibility',
+  'isAnonymous',
+  'minAge',
+  'isMature',
+  'matureReason',
+  'adultCharterBypass',
+  'preventionFlags',
+  'charterAttested',
+  'themeTrackTitle',
+  'themeTrackArtist',
+  'themeTrackUrl',
+  'themeTrackSource',
+  'capsuleUnlockAt',
+  'riddleQuestion',
+  'riddleHint',
+  'riddleAnswerHash',
+  'readingMinutes',
+  'resonanceCount',
+  'echoCount',
+  'lastEchoId',
+  'viewCount',
+  'lastViewId',
+  'taggedMemberIds',
+  'taggedMembers',
+  'createdAt',
+  'updatedAt',
+]);
+
+const VALID_STORY_NOVEL_GENRES = new Set<string>([
+  'poeme',
+  'drame',
+  'romance',
+  'historique',
+  'fantastique',
+  'polar',
+  'contemporain',
+  'essai',
+  'autre',
+]);
+
+function buildStoryLegacyCleanupPatch(
+  liveStory: Story,
+  storyId: string,
+  nextFields?: Record<string, unknown>
+): Record<string, unknown> {
+  const raw = liveStory as unknown as Record<string, unknown>;
+  const patch: Record<string, unknown> = {};
+
+  for (const key of Object.keys(raw)) {
+    if (!STORY_SCHEMA_KEYS.has(key)) {
+      patch[key] = deleteField();
+    }
+  }
+
+  const hasValidSalonId =
+    typeof raw.customSalonId === 'string' &&
+    raw.customSalonId.length > 0 &&
+    ID_PATTERN.test(raw.customSalonId);
+
+  if (!hasValidSalonId) {
+    if ('customSalonId' in raw) patch.customSalonId = deleteField();
+    if ('customSalonName' in raw) patch.customSalonName = deleteField();
+    if ('customSalonVisibility' in raw) patch.customSalonVisibility = deleteField();
+  }
+
+  for (const idKey of ['lastViewId', 'lastEchoId', 'lastChapterId'] as const) {
+    if (idKey in raw) {
+      const val = raw[idKey];
+      if (typeof val !== 'string' || val.length === 0 || !ID_PATTERN.test(val)) {
+        patch[idKey] = deleteField();
+      }
+    }
+  }
+
+  if ('viewCount' in raw) {
+    if (typeof raw.viewCount !== 'number' || !Number.isInteger(raw.viewCount) || raw.viewCount < 0) {
+      patch.viewCount = deleteField();
+    }
+  }
+
+  if ('chapterCount' in raw) {
+    if (
+      typeof raw.chapterCount !== 'number' ||
+      !Number.isInteger(raw.chapterCount) ||
+      raw.chapterCount < 0 ||
+      raw.chapterCount > 500
+    ) {
+      patch.chapterCount = deleteField();
+    }
+  }
+
+  if ('novelGenre' in raw && (!nextFields || nextFields.novelGenre === undefined)) {
+    if (typeof raw.novelGenre !== 'string' || !VALID_STORY_NOVEL_GENRES.has(raw.novelGenre)) {
+      patch.novelGenre = deleteField();
+    }
+  }
+
+  const nullableOptionalKeys = [
+    'storyScope',
+    'storyFormat',
+    'releaseCadence',
+    'seriesStatus',
+    'coverUrl',
+    'plagiarismAttested',
+    'isAnonymous',
+    'minAge',
+    'isMature',
+    'matureReason',
+    'adultCharterBypass',
+    'preventionFlags',
+    'charterAttested',
+    'themeTrackTitle',
+    'themeTrackArtist',
+    'themeTrackUrl',
+    'themeTrackSource',
+    'riddleQuestion',
+    'riddleHint',
+    'riddleAnswerHash',
+    'taggedMemberIds',
+    'taggedMembers',
+  ] as const;
+
+  for (const key of nullableOptionalKeys) {
+    if (key in raw && raw[key] === null && (!nextFields || nextFields[key] === undefined)) {
+      patch[key] = deleteField();
+    }
+  }
+
+  if (typeof raw.storyId !== 'string' || raw.storyId !== storyId) {
+    patch.storyId = storyId;
+  }
+
+  if (!raw.createdAt) {
+    patch.createdAt = serverTimestamp();
+  }
+
+  if (
+    typeof raw.resonanceCount !== 'number' ||
+    !Number.isInteger(raw.resonanceCount) ||
+    raw.resonanceCount < 0
+  ) {
+    patch.resonanceCount = 0;
+  }
+
+  if (
+    typeof raw.echoCount !== 'number' ||
+    !Number.isInteger(raw.echoCount) ||
+    raw.echoCount < 0
+  ) {
+    patch.echoCount = 0;
+  }
+
+  return patch;
+}
+
 export async function updateStory(
   storyId: string,
   authorName: string,
@@ -1810,7 +1987,9 @@ export async function updateStory(
   if (liveStory.customSalonVisibility === 'private') {
     fields.visibility = 'private';
   }
+  const cleanupPatch = buildStoryLegacyCleanupPatch(liveStory, storyId, fields);
   const updatePayload = {
+    ...cleanupPatch,
     ...fields,
     updatedAt: serverTimestamp(),
   };
@@ -1821,7 +2000,10 @@ export async function updateStory(
 }
 
 function buildLegacyStoryRepairPatch(liveStory: Story): Record<string, unknown> {
-  const patch: Record<string, unknown> = {};
+  const patch: Record<string, unknown> = buildStoryLegacyCleanupPatch(
+    liveStory,
+    liveStory.storyId
+  );
 
   const currentExcerpt = typeof liveStory.excerpt === 'string' ? liveStory.excerpt.trim() : '';
   if (

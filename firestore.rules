@@ -699,38 +699,86 @@ service cloud.firestore {
         && (!('coverUrl' in data) || (data.coverUrl is string && data.coverUrl.size() <= 160000 && isValidSafeImageUrl(data.coverUrl)));
     }
 
-    function isValidLegacyStorySafeUpdate(data, oldData) {
-      let changed = data.diff(oldData).affectedKeys();
-      return changed.hasOnly([
-          'visibility', 'isAnonymous', 'authorName', 'seriesStatus',
-          'excerpt', 'readingMinutes', 'promptQuestion',
-          'taggedMemberIds', 'taggedMembers', 'minAge', 'isMature',
-          'coverUrl', 'themeTrackUrl', 'updatedAt'
-        ])
+    function isValidLegacyStorySafeUpdate(data, oldData, storyId) {
+      let added = data.diff(oldData).addedKeys();
+      let changed = data.diff(oldData).changedKeys();
+      let legacySafeKeys = [
+        'storyId', 'createdAt', 'resonanceCount', 'echoCount',
+        'visibility', 'isAnonymous', 'authorName', 'seriesStatus',
+        'excerpt', 'readingMinutes', 'promptQuestion',
+        'taggedMemberIds', 'taggedMembers', 'minAge', 'isMature',
+        'coverUrl', 'themeTrackUrl', 'updatedAt'
+      ];
+      return added.hasOnly(legacySafeKeys)
+        && changed.hasOnly(legacySafeKeys)
+        && 'storyId' in data && data.storyId == storyId
+        && 'authorId' in data && data.authorId == oldData.authorId
+        && 'createdAt' in data && data.createdAt is timestamp
+        && 'title' in data && data.title == oldData.title
+        && 'content' in data && data.content == oldData.content
+        && 'theme' in data && data.theme == oldData.theme
+        && 'visibility' in data && data.visibility in ['public', 'private']
         && (
-          !('visibility' in changed)
+          !('visibility' in data.diff(oldData).affectedKeys())
           || data.visibility == 'private'
+          || (
+            data.visibility == 'public'
+            && meetsStoryFormatMinLength(data)
+            && (!('charterAttested' in data) || data.charterAttested == true)
+          )
         )
         && (!('customSalonVisibility' in oldData) || oldData.customSalonVisibility != 'private' || data.visibility == 'private')
-        && (!('isAnonymous' in changed) || data.isAnonymous is bool)
-        && (!('authorName' in changed) || (data.authorName is string && data.authorName.size() >= 2 && data.authorName.size() <= 60))
-        && (!('seriesStatus' in changed) || data.seriesStatus in ['complet', 'en-cours', 'termine'])
-        && (!('excerpt' in changed) || (data.excerpt is string && data.excerpt.size() >= 10 && data.excerpt.size() <= 300))
-        && (!('readingMinutes' in changed) || (data.readingMinutes is int && data.readingMinutes >= 1 && data.readingMinutes <= 60))
-        && (!('promptQuestion' in changed) || (data.promptQuestion is string && data.promptQuestion.size() <= 240))
-        && (!('taggedMemberIds' in changed) || isValidUidList10(data.taggedMemberIds))
-        && (!('taggedMembers' in changed) || isValidTaggedMembersList(data.taggedMembers))
-        && (!('minAge' in changed) || (data.minAge is int && data.minAge in [0, 13, 16, 18]))
-        && (!('isMature' in changed) || data.isMature is bool)
-        && (!('coverUrl' in changed) || (data.coverUrl is string && data.coverUrl.size() <= 160000 && isValidSafeImageUrl(data.coverUrl)))
-        && (!('themeTrackUrl' in changed) || (data.themeTrackUrl is string && data.themeTrackUrl.size() <= 1000 && isValidSafeMusicUrl(data.themeTrackUrl)))
         && (
-          !('resonanceCount' in oldData)
-          || ('resonanceCount' in data && data.resonanceCount == oldData.resonanceCount)
+          ('customSalonId' in oldData && isValidId(oldData.customSalonId))
+            ? ('customSalonId' in data && data.customSalonId == oldData.customSalonId)
+            : !('customSalonId' in data)
         )
         && (
-          !('echoCount' in oldData)
-          || ('echoCount' in data && data.echoCount == oldData.echoCount)
+          ('viewCount' in oldData && oldData.viewCount is int && oldData.viewCount >= 0)
+            ? ('viewCount' in data && data.viewCount == oldData.viewCount)
+            : !('viewCount' in data)
+        )
+        && (
+          ('chapterCount' in oldData && oldData.chapterCount is int && oldData.chapterCount >= 0 && oldData.chapterCount <= 500)
+            ? ('chapterCount' in data && data.chapterCount == oldData.chapterCount)
+            : !('chapterCount' in data)
+        )
+        && (
+          ('lastViewId' in oldData && isValidId(oldData.lastViewId))
+            ? ('lastViewId' in data && data.lastViewId == oldData.lastViewId)
+            : !('lastViewId' in data)
+        )
+        && (
+          ('lastEchoId' in oldData && isValidId(oldData.lastEchoId))
+            ? ('lastEchoId' in data && data.lastEchoId == oldData.lastEchoId)
+            : !('lastEchoId' in data)
+        )
+        && (
+          ('lastChapterId' in oldData && isValidId(oldData.lastChapterId))
+            ? ('lastChapterId' in data && data.lastChapterId == oldData.lastChapterId)
+            : !('lastChapterId' in data)
+        )
+        && (!('isAnonymous' in data.diff(oldData).affectedKeys()) || data.isAnonymous is bool)
+        && (!('authorName' in data.diff(oldData).affectedKeys()) || (data.authorName is string && data.authorName.size() >= 2 && data.authorName.size() <= 60))
+        && (!('seriesStatus' in data.diff(oldData).affectedKeys()) || data.seriesStatus in ['complet', 'en-cours', 'termine'])
+        && (!('excerpt' in data.diff(oldData).affectedKeys()) || (data.excerpt is string && data.excerpt.size() >= 10 && data.excerpt.size() <= 300))
+        && (!('readingMinutes' in data.diff(oldData).affectedKeys()) || (data.readingMinutes is int && data.readingMinutes >= 1 && data.readingMinutes <= 60))
+        && (!('promptQuestion' in data.diff(oldData).affectedKeys()) || (data.promptQuestion is string && data.promptQuestion.size() <= 240))
+        && (!('taggedMemberIds' in data.diff(oldData).affectedKeys()) || isValidUidList10(data.taggedMemberIds))
+        && (!('taggedMembers' in data.diff(oldData).affectedKeys()) || isValidTaggedMembersList(data.taggedMembers))
+        && (!('minAge' in data.diff(oldData).affectedKeys()) || (data.minAge is int && data.minAge in [0, 13, 16, 18]))
+        && (!('isMature' in data.diff(oldData).affectedKeys()) || data.isMature is bool)
+        && (!('coverUrl' in data.diff(oldData).affectedKeys()) || (data.coverUrl is string && data.coverUrl.size() <= 160000 && isValidSafeImageUrl(data.coverUrl)))
+        && (!('themeTrackUrl' in data.diff(oldData).affectedKeys()) || (data.themeTrackUrl is string && data.themeTrackUrl.size() <= 1000 && isValidSafeMusicUrl(data.themeTrackUrl)))
+        && (
+          ('resonanceCount' in oldData && oldData.resonanceCount is int && oldData.resonanceCount >= 0)
+            ? ('resonanceCount' in data && data.resonanceCount == oldData.resonanceCount)
+            : ('resonanceCount' in data && data.resonanceCount == 0)
+        )
+        && (
+          ('echoCount' in oldData && oldData.echoCount is int && oldData.echoCount >= 0)
+            ? ('echoCount' in data && data.echoCount == oldData.echoCount)
+            : ('echoCount' in data && data.echoCount == 0)
         );
     }
 
@@ -1673,35 +1721,80 @@ service cloud.firestore {
 
       allow update: if isVerifiedUser()
         && isValidId(storyId)
-        && incoming().storyId == existing().storyId
+        && (!('storyId' in existing()) || incoming().storyId == existing().storyId)
         && incoming().authorId == existing().authorId
-        && incoming().createdAt == existing().createdAt
+        && (!('createdAt' in existing()) || incoming().createdAt == existing().createdAt)
         && (
           // Action A: Author edits story content, format, age metadata, cadence, or visibility
           (
             isValidStory(incoming())
+            && incoming().storyId == storyId
             && incoming().updatedAt == request.time
             && existing().authorId == request.auth.uid
-            && incoming().resonanceCount == existing().resonanceCount
-            && incoming().echoCount == existing().echoCount
+            && (
+              ('resonanceCount' in existing() && existing().resonanceCount is int && existing().resonanceCount >= 0)
+                ? incoming().resonanceCount == existing().resonanceCount
+                : incoming().resonanceCount == 0
+            )
+            && (
+              ('echoCount' in existing() && existing().echoCount is int && existing().echoCount >= 0)
+                ? incoming().echoCount == existing().echoCount
+                : incoming().echoCount == 0
+            )
             && (!('customSalonVisibility' in existing()) || existing().customSalonVisibility != 'private' || incoming().visibility == 'private')
-            && ((!('customSalonId' in existing()) && !('customSalonId' in incoming()))
-              || ('customSalonId' in existing() && 'customSalonId' in incoming() && incoming().customSalonId == existing().customSalonId))
-            && ((!('customSalonName' in existing()) && !('customSalonName' in incoming()))
-              || ('customSalonName' in existing() && 'customSalonName' in incoming() && incoming().customSalonName == existing().customSalonName))
-            && ((!('customSalonVisibility' in existing()) && !('customSalonVisibility' in incoming()))
-              || ('customSalonVisibility' in existing() && 'customSalonVisibility' in incoming() && incoming().customSalonVisibility == existing().customSalonVisibility))
-            && ((!('viewCount' in existing()) && !('viewCount' in incoming()))
-              || ('viewCount' in existing() && 'viewCount' in incoming() && incoming().viewCount == existing().viewCount))
-            && ((!('lastViewId' in existing()) && !('lastViewId' in incoming()))
-              || ('lastViewId' in existing() && 'lastViewId' in incoming() && incoming().lastViewId == existing().lastViewId))
-            && ((!('lastEchoId' in existing()) && !('lastEchoId' in incoming()))
-              || ('lastEchoId' in existing() && 'lastEchoId' in incoming() && incoming().lastEchoId == existing().lastEchoId))
-            && ((!('lastChapterId' in existing()) && !('lastChapterId' in incoming()))
-              || ('lastChapterId' in existing() && 'lastChapterId' in incoming() && incoming().lastChapterId == existing().lastChapterId))
-            && ((!('chapterCount' in existing()) && !('chapterCount' in incoming()))
-              || ('chapterCount' in existing() && 'chapterCount' in incoming() && incoming().chapterCount == existing().chapterCount))
-            && incoming().diff(existing()).affectedKeys().hasOnly([
+            && (
+              ('customSalonId' in existing() && isValidId(existing().customSalonId))
+                ? ('customSalonId' in incoming() && incoming().customSalonId == existing().customSalonId)
+                : !('customSalonId' in incoming())
+            )
+            && (
+              ('customSalonId' in existing() && isValidId(existing().customSalonId) && 'customSalonName' in existing() && existing().customSalonName is string && existing().customSalonName.size() >= 3)
+                ? ('customSalonName' in incoming() && incoming().customSalonName == existing().customSalonName)
+                : !('customSalonName' in incoming())
+            )
+            && (
+              ('customSalonId' in existing() && isValidId(existing().customSalonId) && 'customSalonVisibility' in existing() && existing().customSalonVisibility in ['public', 'private'])
+                ? ('customSalonVisibility' in incoming() && incoming().customSalonVisibility == existing().customSalonVisibility)
+                : !('customSalonVisibility' in incoming())
+            )
+            && (
+              ('viewCount' in existing() && existing().viewCount is int && existing().viewCount >= 0)
+                ? ('viewCount' in incoming() && incoming().viewCount == existing().viewCount)
+                : !('viewCount' in incoming())
+            )
+            && (
+              ('lastViewId' in existing() && isValidId(existing().lastViewId))
+                ? ('lastViewId' in incoming() && incoming().lastViewId == existing().lastViewId)
+                : !('lastViewId' in incoming())
+            )
+            && (
+              ('lastEchoId' in existing() && isValidId(existing().lastEchoId))
+                ? ('lastEchoId' in incoming() && incoming().lastEchoId == existing().lastEchoId)
+                : !('lastEchoId' in incoming())
+            )
+            && (
+              ('lastChapterId' in existing() && isValidId(existing().lastChapterId))
+                ? ('lastChapterId' in incoming() && incoming().lastChapterId == existing().lastChapterId)
+                : !('lastChapterId' in incoming())
+            )
+            && (
+              ('chapterCount' in existing() && existing().chapterCount is int && existing().chapterCount >= 0 && existing().chapterCount <= 500)
+                ? ('chapterCount' in incoming() && incoming().chapterCount == existing().chapterCount)
+                : !('chapterCount' in incoming())
+            )
+            && incoming().diff(existing()).addedKeys().hasOnly([
+              'storyId', 'createdAt', 'resonanceCount', 'echoCount',
+              'authorName', 'title', 'excerpt', 'content', 'theme', 'storyScope',
+              'storyFormat', 'novelGenre', 'coverUrl', 'plagiarismAttested',
+              'releaseCadence', 'seriesStatus', 'minAge', 'isMature', 'matureReason',
+              'adultCharterBypass', 'preventionFlags',
+              'charterAttested', 'themeTrackTitle', 'themeTrackArtist', 'themeTrackUrl',
+              'themeTrackSource', 'capsuleUnlockAt', 'riddleQuestion', 'riddleHint',
+              'riddleAnswerHash', 'promptQuestion', 'visibility', 'isAnonymous',
+              'readingMinutes', 'taggedMemberIds', 'taggedMembers', 'updatedAt'
+            ])
+            && incoming().diff(existing()).changedKeys().hasOnly([
+              'storyId', 'createdAt', 'resonanceCount', 'echoCount',
               'authorName', 'title', 'excerpt', 'content', 'theme', 'storyScope',
               'storyFormat', 'novelGenre', 'coverUrl', 'plagiarismAttested',
               'releaseCadence', 'seriesStatus', 'minAge', 'isMature', 'matureReason',
@@ -1721,7 +1814,7 @@ service cloud.firestore {
           (
             incoming().updatedAt == request.time
             && existing().authorId == request.auth.uid
-            && isValidLegacyStorySafeUpdate(incoming(), existing())
+            && isValidLegacyStorySafeUpdate(incoming(), existing(), storyId)
           )
           ||
           // Action B: Atomic resonance toggle on a public story
