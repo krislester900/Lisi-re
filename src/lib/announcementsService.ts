@@ -4,6 +4,7 @@ import {
   doc,
   limit,
   onSnapshot,
+  orderBy,
   query,
   serverTimestamp,
   setDoc,
@@ -87,31 +88,61 @@ export function sanitizeAnnouncementHighlights(rawHighlights: string[]): string[
     .slice(0, FIELD_LIMITS.announcementHighlightsMax);
 }
 
+function isMissingIndexError(err: unknown): boolean {
+  if (!err || typeof err !== 'object') return false;
+  const code = (err as { code?: unknown }).code;
+  if (code === 'failed-precondition') return true;
+  const msg = err instanceof Error ? err.message : String(err);
+  return msg.toLowerCase().includes('requires an index');
+}
+
 export function subscribeToAppAnnouncements(
   onData: (announcements: AppAnnouncement[]) => void
 ): () => void {
   const path = 'appAnnouncements';
-  const q = query(
-    collection(db, path),
-    where('category', 'in', ANNOUNCEMENT_CATEGORIES),
-    limit(60)
-  );
-  return onSnapshot(
-    q,
-    (snapshot) => {
-      const list = snapshot.docs.map((d) => d.data() as AppAnnouncement);
-      list.sort((a, b) => {
-        if (Boolean(a.isPinned) !== Boolean(b.isPinned)) {
-          return a.isPinned ? -1 : 1;
+  let activeUnsub = () => {};
+  let disposed = false;
+
+  const subscribe = (useOrderBy: boolean) => {
+    const q = useOrderBy
+      ? query(
+          collection(db, path),
+          where('category', 'in', ANNOUNCEMENT_CATEGORIES),
+          orderBy('createdAt', 'desc'),
+          limit(30)
+        )
+      : query(
+          collection(db, path),
+          where('category', 'in', ANNOUNCEMENT_CATEGORIES),
+          limit(30)
+        );
+    activeUnsub = onSnapshot(
+      q,
+      (snapshot) => {
+        const list = snapshot.docs.map((d) => d.data() as AppAnnouncement);
+        list.sort((a, b) => {
+          if (Boolean(a.isPinned) !== Boolean(b.isPinned)) {
+            return a.isPinned ? -1 : 1;
+          }
+          return toMs(b.createdAt || b.updatedAt) - toMs(a.createdAt || a.updatedAt);
+        });
+        onData(list);
+      },
+      (error) => {
+        if (useOrderBy && isMissingIndexError(error) && !disposed) {
+          subscribe(false);
+          return;
         }
-        return toMs(b.createdAt || b.updatedAt) - toMs(a.createdAt || a.updatedAt);
-      });
-      onData(list);
-    },
-    (error) => {
-      handleFirestoreError(error, OperationType.LIST, path);
-    }
-  );
+        handleFirestoreError(error, OperationType.LIST, path);
+      }
+    );
+  };
+
+  subscribe(true);
+  return () => {
+    disposed = true;
+    activeUnsub();
+  };
 }
 
 export interface AppAnnouncementInput {
@@ -263,22 +294,44 @@ export function subscribeToMemberWelcomes(
   onData: (welcomes: MemberWelcome[]) => void
 ): () => void {
   const path = 'memberWelcomes';
-  const q = query(
-    collection(db, path),
-    where('isPublic', '==', true),
-    limit(30)
-  );
-  return onSnapshot(
-    q,
-    (snapshot) => {
-      const list = snapshot.docs.map((d) => d.data() as MemberWelcome);
-      list.sort((a, b) => toMs(b.createdAt || b.updatedAt) - toMs(a.createdAt || a.updatedAt));
-      onData(list);
-    },
-    (error) => {
-      handleFirestoreError(error, OperationType.LIST, path);
-    }
-  );
+  let activeUnsub = () => {};
+  let disposed = false;
+
+  const subscribe = (useOrderBy: boolean) => {
+    const q = useOrderBy
+      ? query(
+          collection(db, path),
+          where('isPublic', '==', true),
+          orderBy('createdAt', 'desc'),
+          limit(20)
+        )
+      : query(
+          collection(db, path),
+          where('isPublic', '==', true),
+          limit(20)
+        );
+    activeUnsub = onSnapshot(
+      q,
+      (snapshot) => {
+        const list = snapshot.docs.map((d) => d.data() as MemberWelcome);
+        list.sort((a, b) => toMs(b.createdAt || b.updatedAt) - toMs(a.createdAt || a.updatedAt));
+        onData(list);
+      },
+      (error) => {
+        if (useOrderBy && isMissingIndexError(error) && !disposed) {
+          subscribe(false);
+          return;
+        }
+        handleFirestoreError(error, OperationType.LIST, path);
+      }
+    );
+  };
+
+  subscribe(true);
+  return () => {
+    disposed = true;
+    activeUnsub();
+  };
 }
 
 const DISMISSED_WELCOME_PREFIX = 'lisiere_dismissed_welcome_';

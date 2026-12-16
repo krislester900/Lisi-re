@@ -1,4 +1,14 @@
-import { collection, doc, getDoc, getDocs, limit, query, where } from 'firebase/firestore';
+import {
+  collection,
+  collectionGroup,
+  doc,
+  getDoc,
+  getDocs,
+  limit,
+  orderBy,
+  query,
+  where,
+} from 'firebase/firestore';
 import { db } from './firebase';
 import { STORY_THEMES } from './themes';
 import {
@@ -18,6 +28,20 @@ export interface SuggestedConnection {
   reasons: string[];
 }
 
+const PEER_CACHE_TTL_MS = 5 * 60 * 1000;
+const peerCache = new Map<
+  string,
+  { expiresAt: number; data: Map<string, Set<string>> }
+>();
+
+function isMissingIndexError(err: unknown): boolean {
+  if (!err || typeof err !== 'object') return false;
+  const code = (err as { code?: unknown }).code;
+  if (code === 'failed-precondition') return true;
+  const msg = err instanceof Error ? err.message : String(err);
+  return msg.toLowerCase().includes('requires an index');
+}
+
 function tokenizeInterests(raw?: string): Set<string> {
   if (!raw || !raw.trim()) return new Set();
   const parts = raw
@@ -30,7 +54,8 @@ function tokenizeInterests(raw?: string): Set<string> {
 
 /**
  * Fetches approved co-memberships per candidate userId across salons the current user belongs to
- * or public salons — strictly avoiding any follow/follower data.
+ * using a single collectionGroup('members') query plus bounded member reads and a short TTL cache,
+ * strictly avoiding any follow/follower data.
  */
 export async function loadCommonSalonPeers(
   currentUserId: string,
@@ -41,36 +66,98 @@ export async function loadCommonSalonPeers(
     return peerSalonsMap;
   }
 
-  const candidateSalons = customSalons.slice(0, 18);
+  const cached = peerCache.get(currentUserId);
+  if (cached && cached.expiresAt > Date.now()) {
+    return cached.data;
+  }
 
-  await Promise.all(
-    candidateSalons.map(async (salon) => {
-      try {
-        let userIsMemberOrOwner = salon.ownerId === currentUserId;
-        if (!userIsMemberOrOwner) {
+  const knownSalonIds = new Set(customSalons.map((s) => s.salonId));
+  const joinedSalonIds = new Set<string>();
+
+  for (const salon of customSalons) {
+    if (salon.ownerId === currentUserId) {
+      joinedSalonIds.add(salon.salonId);
+    }
+  }
+
+  try {
+    const myMembershipsSnap = await getDocs(
+      query(
+        collectionGroup(db, 'members'),
+        where('userId', '==', currentUserId),
+        where('status', '==', 'approved'),
+        limit(30)
+      )
+    );
+    for (const d of myMembershipsSnap.docs) {
+      const data = d.data() as Partial<SalonMember>;
+      if (data.salonId && knownSalonIds.has(data.salonId)) {
+        joinedSalonIds.add(data.salonId);
+      }
+    }
+  } catch (err) {
+    if (!isMissingIndexError(err)) {
+      // Fall back to checking a small bounded slice of salons if collectionGroup fails
+    }
+    const fallbackCandidates = customSalons
+      .filter((s) => !joinedSalonIds.has(s.salonId))
+      .slice(0, 6);
+    await Promise.all(
+      fallbackCandidates.map(async (salon) => {
+        try {
           const myMemberSnap = await getDoc(
             doc(db, 'customSalons', salon.salonId, 'members', currentUserId)
           );
           if (myMemberSnap.exists()) {
             const myData = myMemberSnap.data() as Partial<SalonMember>;
-            userIsMemberOrOwner = myData.status === 'approved';
+            if (myData.status === 'approved') {
+              joinedSalonIds.add(salon.salonId);
+            }
           }
+        } catch {
+          // Ignore salons where membership inspection isn't permitted
         }
-        if (!userIsMemberOrOwner) return;
+      })
+    );
+  }
 
-        // Only query approved members when user is confirmed owner/approved member
-        const snap = await getDocs(
-          query(
-            collection(db, 'customSalons', salon.salonId, 'members'),
-            where('status', '==', 'approved'),
-            limit(60)
-          )
-        );
+  const targetSalonIds = Array.from(joinedSalonIds).slice(0, 10);
+  if (targetSalonIds.length === 0) {
+    peerCache.set(currentUserId, {
+      expiresAt: Date.now() + PEER_CACHE_TTL_MS,
+      data: peerSalonsMap,
+    });
+    return peerSalonsMap;
+  }
+
+  await Promise.all(
+    targetSalonIds.map(async (salonId) => {
+      try {
+        let snap;
+        try {
+          snap = await getDocs(
+            query(
+              collection(db, 'customSalons', salonId, 'members'),
+              where('status', '==', 'approved'),
+              orderBy('userName', 'asc'),
+              limit(50)
+            )
+          );
+        } catch (orderErr) {
+          if (!isMissingIndexError(orderErr)) throw orderErr;
+          snap = await getDocs(
+            query(
+              collection(db, 'customSalons', salonId, 'members'),
+              where('status', '==', 'approved'),
+              limit(50)
+            )
+          );
+        }
         for (const d of snap.docs) {
           const member = d.data() as SalonMember;
           if (!member.userId || member.userId === currentUserId) continue;
           const set = peerSalonsMap.get(member.userId) ?? new Set<string>();
-          set.add(salon.salonId);
+          set.add(salonId);
           peerSalonsMap.set(member.userId, set);
         }
       } catch {
@@ -78,6 +165,11 @@ export async function loadCommonSalonPeers(
       }
     })
   );
+
+  peerCache.set(currentUserId, {
+    expiresAt: Date.now() + PEER_CACHE_TTL_MS,
+    data: peerSalonsMap,
+  });
 
   return peerSalonsMap;
 }

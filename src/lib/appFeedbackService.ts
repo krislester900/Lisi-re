@@ -4,6 +4,7 @@ import {
   doc,
   limit,
   onSnapshot,
+  orderBy,
   query,
   serverTimestamp,
   setDoc,
@@ -161,6 +162,14 @@ function sortReports(list: AppFeedbackReport[], prioritizeNew: boolean): AppFeed
   });
 }
 
+function isMissingIndexError(err: unknown): boolean {
+  if (!err || typeof err !== 'object') return false;
+  const code = (err as { code?: unknown }).code;
+  if (code === 'failed-precondition') return true;
+  const msg = err instanceof Error ? err.message : String(err);
+  return msg.toLowerCase().includes('requires an index');
+}
+
 export function subscribeToMyAppFeedbackReports(
   userId: string,
   onData: (reports: AppFeedbackReport[]) => void
@@ -170,28 +179,47 @@ export function subscribeToMyAppFeedbackReports(
     return () => {};
   }
   const path = 'appReports';
-  const q = query(
-    collection(db, path),
-    where('reporterId', '==', userId),
-    limit(50)
-  );
-  return onSnapshot(
-    q,
-    (snapshot) => {
-      const list = snapshot.docs.map((d) => d.data() as AppFeedbackReport);
-      onData(sortReports(list, false));
-    },
-    (error) => {
-      handleFirestoreError(error, OperationType.LIST, path);
-    }
-  );
+  let activeUnsub = () => {};
+  let disposed = false;
+
+  const subscribe = (useOrderBy: boolean) => {
+    const q = useOrderBy
+      ? query(
+          collection(db, path),
+          where('reporterId', '==', userId),
+          orderBy('createdAt', 'desc'),
+          limit(30)
+        )
+      : query(collection(db, path), where('reporterId', '==', userId), limit(30));
+
+    activeUnsub = onSnapshot(
+      q,
+      (snapshot) => {
+        const list = snapshot.docs.map((d) => d.data() as AppFeedbackReport);
+        onData(sortReports(list, false));
+      },
+      (error) => {
+        if (useOrderBy && isMissingIndexError(error) && !disposed) {
+          subscribe(false);
+          return;
+        }
+        handleFirestoreError(error, OperationType.LIST, path);
+      }
+    );
+  };
+
+  subscribe(true);
+  return () => {
+    disposed = true;
+    activeUnsub();
+  };
 }
 
 export function subscribeToAllAppFeedbackReports(
   onData: (reports: AppFeedbackReport[]) => void
 ): () => void {
   const path = 'appReports';
-  const q = query(collection(db, path), limit(100));
+  const q = query(collection(db, path), orderBy('createdAt', 'desc'), limit(40));
   return onSnapshot(
     q,
     (snapshot) => {
@@ -202,6 +230,44 @@ export function subscribeToAllAppFeedbackReports(
       handleFirestoreError(error, OperationType.LIST, path);
     }
   );
+}
+
+export function subscribeToNewAppFeedbackBadgeCount(
+  onCount: (count: number) => void
+): () => void {
+  const path = 'appReports';
+  let activeUnsub = () => {};
+  let disposed = false;
+
+  const subscribe = (useOrderBy: boolean) => {
+    const q = useOrderBy
+      ? query(
+          collection(db, path),
+          where('status', '==', 'nouveau'),
+          orderBy('createdAt', 'desc'),
+          limit(25)
+        )
+      : query(collection(db, path), where('status', '==', 'nouveau'), limit(25));
+    activeUnsub = onSnapshot(
+      q,
+      (snapshot) => {
+        onCount(snapshot.size);
+      },
+      (error) => {
+        if (useOrderBy && isMissingIndexError(error) && !disposed) {
+          subscribe(false);
+          return;
+        }
+        handleFirestoreError(error, OperationType.LIST, path);
+      }
+    );
+  };
+
+  subscribe(true);
+  return () => {
+    disposed = true;
+    activeUnsub();
+  };
 }
 
 export async function submitAppFeedbackReport(params: {

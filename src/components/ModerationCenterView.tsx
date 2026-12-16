@@ -70,6 +70,9 @@ import { ProfileBadgeChip, RoleBadge, RoleBadgesRow } from './RoleBadge';
 
 interface ModerationCenterViewProps {
   allCases: ModerationCase[];
+  hasMoreCases?: boolean;
+  loadingMoreCases?: boolean;
+  onLoadMoreCases?: () => void;
   allWarnings: MemberWarning[];
   myCases: ModerationCase[];
   userWarnings: MemberWarning[];
@@ -89,6 +92,9 @@ function isCaseNeedingManualReview(c: ModerationCase): boolean {
 
 export function ModerationCenterView({
   allCases,
+  hasMoreCases = false,
+  loadingMoreCases = false,
+  onLoadMoreCases,
   allWarnings,
   myCases,
   userWarnings,
@@ -1283,6 +1289,19 @@ export function ModerationCenterView({
                   </button>
                 );
               })
+            )}
+
+            {hasMoreCases && onLoadMoreCases && (
+              <div className="p-3 bg-white dark:bg-stone-900">
+                <button
+                  type="button"
+                  disabled={loadingMoreCases}
+                  onClick={onLoadMoreCases}
+                  className="w-full min-h-[34px] px-3 py-1.5 text-xs font-medium text-[#1B365D] dark:text-[#93B4E2] bg-[#FBF9F5] dark:bg-stone-800 border border-stone-200 dark:border-stone-700 rounded-md hover:border-[#1B365D] disabled:opacity-60 transition-colors"
+                >
+                  {loadingMoreCases ? 'Chargement…' : 'Charger plus de dossiers'}
+                </button>
+              </div>
             )}
           </div>
 

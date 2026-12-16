@@ -104,6 +104,9 @@ export type JournalSubTab =
 
 interface JournalViewProps {
   myStories: Story[];
+  hasMoreStories?: boolean;
+  loadingMoreStories?: boolean;
+  onLoadMoreStories?: () => void;
   publicStories?: Story[];
   existingExchanges: Exchange[];
   bookmarks?: StoryBookmark[];
@@ -137,6 +140,9 @@ type RepostFilter = 'all' | RepostVisibility;
 
 export function JournalView({
   myStories,
+  hasMoreStories = false,
+  loadingMoreStories = false,
+  onLoadMoreStories,
   publicStories = [],
   bookmarks = [],
   quotes = [],
@@ -1358,6 +1364,19 @@ export function JournalView({
                       </article>
                     );
                   })}
+                </div>
+              )}
+
+              {hasMoreStories && onLoadMoreStories && (
+                <div className="pt-2 flex justify-center">
+                  <button
+                    type="button"
+                    disabled={loadingMoreStories}
+                    onClick={onLoadMoreStories}
+                    className="min-h-[38px] px-5 py-2 text-xs font-medium text-stone-800 dark:text-stone-200 bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-700 rounded-md hover:border-stone-400 dark:hover:border-stone-500 disabled:opacity-60 transition-colors"
+                  >
+                    {loadingMoreStories ? 'Chargement de vos textes…' : 'Charger plus de textes'}
+                  </button>
                 </div>
               )}
             </section>

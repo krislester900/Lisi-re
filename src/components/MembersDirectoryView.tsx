@@ -55,6 +55,9 @@ export type ProfilesPageTab = 'directory' | 'my-profile' | 'edit-profile';
 interface MembersDirectoryViewProps {
   profiles: PublicProfile[];
   profilesLoaded: boolean;
+  hasMoreProfiles?: boolean;
+  loadingMoreProfiles?: boolean;
+  onLoadMoreProfiles?: () => void;
   selectedMemberId: string | null;
   subTab?: ProfilesPageTab;
   initialSubTab?: ProfilesPageTab;
@@ -95,6 +98,9 @@ interface MembersDirectoryViewProps {
 export function MembersDirectoryView({
   profiles,
   profilesLoaded,
+  hasMoreProfiles = false,
+  loadingMoreProfiles = false,
+  onLoadMoreProfiles,
   selectedMemberId,
   subTab: controlledSubTab,
   initialSubTab = 'directory',
@@ -171,8 +177,7 @@ export function MembersDirectoryView({
   }, [initialSubTab]);
 
   useEffect(() => {
-    if (!user?.uid || customSalons.length === 0) {
-      setCommonSalonPeers(new Map());
+    if (!user?.uid || customSalons.length === 0 || subTab !== 'directory' || selectedMemberId) {
       return;
     }
     let cancelled = false;
@@ -186,7 +191,7 @@ export function MembersDirectoryView({
     return () => {
       cancelled = true;
     };
-  }, [user?.uid, customSalons]);
+  }, [user?.uid, customSalons, subTab, selectedMemberId]);
 
   const storyCountByAuthor = useMemo(() => {
     const map: Record<string, number> = {};
@@ -894,6 +899,19 @@ export function MembersDirectoryView({
                   </article>
                 );
               })}
+            </div>
+          )}
+
+          {hasMoreProfiles && onLoadMoreProfiles && (
+            <div className="pt-2 flex justify-center">
+              <button
+                type="button"
+                disabled={loadingMoreProfiles}
+                onClick={onLoadMoreProfiles}
+                className="min-h-[40px] px-5 py-2 text-xs font-medium text-stone-800 dark:text-slate-200 bg-white dark:bg-white/[0.04] border border-stone-200 dark:border-white/[0.10] rounded-full hover:border-stone-400 dark:hover:border-white/25 disabled:opacity-60 transition-colors"
+              >
+                {loadingMoreProfiles ? 'Chargement des membres…' : 'Charger plus de membres'}
+              </button>
             </div>
           )}
         </div>

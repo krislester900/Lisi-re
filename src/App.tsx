@@ -84,6 +84,7 @@ import {
 import {
   subscribeToAllAppFeedbackReports,
   subscribeToMyAppFeedbackReports,
+  subscribeToNewAppFeedbackBadgeCount,
 } from './lib/appFeedbackService';
 import {
   evaluateStoryFormatCompliance,
@@ -104,6 +105,7 @@ import {
   writeLastNotifiedAnnouncementMs,
   writeLastNotifiedWelcomeMs,
 } from './lib/notificationsService';
+import { mergePaginatedItems } from './lib/paginationUtils';
 import {
   createDefaultStoryFilterState,
   filterAndSortStories,
@@ -113,7 +115,14 @@ import { getStoryCapsuleState } from './lib/storySecrets';
 import {
   acknowledgeUserWarning,
   buildDirectExchangeId,
+  fetchMoreAllModerationCases,
+  fetchMoreCustomSalons,
+  fetchMoreDiscoverableProfiles,
+  fetchMorePublicStories,
+  fetchMoreUserExchanges,
+  fetchMoreUserStories,
   formatFriendlyFirestoreError,
+  PaginationCursor,
   privatizeStoriesBatch,
   subscribeToAllModerationCases,
   subscribeToAllPredefinedSalonModerators,
@@ -121,6 +130,8 @@ import {
   subscribeToCustomSalons,
   subscribeToDiscoverableProfiles,
   subscribeToMyModerationCases,
+  subscribeToPendingModerationCasesCount,
+  subscribeToPredefinedSalonModerators,
   subscribeToProfileReposts,
   subscribeToPublicStories,
   subscribeToUserBookmarks,
@@ -440,23 +451,71 @@ function SalonApp({ introActive }: { introActive: boolean }) {
   const [isViewFading, setIsViewFading] = useState(false);
   const navTimerRef = useRef<number | null>(null);
   const storyRouteReturnPathRef = useRef<string | null>(null);
-  const [publicStories, setPublicStories] = useState<Story[]>([]);
-  const [myStories, setMyStories] = useState<Story[]>([]);
-  const [customSalons, setCustomSalons] = useState<CustomSalon[]>([]);
+  const [livePublicStories, setLivePublicStories] = useState<Story[]>([]);
+  const [extraPublicStories, setExtraPublicStories] = useState<Story[]>([]);
+  const [publicStoriesLiveCursor, setPublicStoriesLiveCursor] = useState<PaginationCursor>(null);
+  const [publicStoriesLiveHasMore, setPublicStoriesLiveHasMore] = useState(false);
+  const [publicStoriesExtraCursor, setPublicStoriesExtraCursor] = useState<PaginationCursor>(null);
+  const [publicStoriesExtraHasMore, setPublicStoriesExtraHasMore] = useState(false);
+  const [hasLoadedMorePublicStories, setHasLoadedMorePublicStories] = useState(false);
+  const [loadingMorePublicStories, setLoadingMorePublicStories] = useState(false);
+
+  const [liveMyStories, setLiveMyStories] = useState<Story[]>([]);
+  const [extraMyStories, setExtraMyStories] = useState<Story[]>([]);
+  const [myStoriesLiveCursor, setMyStoriesLiveCursor] = useState<PaginationCursor>(null);
+  const [myStoriesLiveHasMore, setMyStoriesLiveHasMore] = useState(false);
+  const [myStoriesExtraCursor, setMyStoriesExtraCursor] = useState<PaginationCursor>(null);
+  const [myStoriesExtraHasMore, setMyStoriesExtraHasMore] = useState(false);
+  const [hasLoadedMoreMyStories, setHasLoadedMoreMyStories] = useState(false);
+  const [loadingMoreMyStories, setLoadingMoreMyStories] = useState(false);
+
+  const [liveCustomSalons, setLiveCustomSalons] = useState<CustomSalon[]>([]);
+  const [extraCustomSalons, setExtraCustomSalons] = useState<CustomSalon[]>([]);
+  const [customSalonsLiveCursor, setCustomSalonsLiveCursor] = useState<PaginationCursor>(null);
+  const [customSalonsLiveHasMore, setCustomSalonsLiveHasMore] = useState(false);
+  const [customSalonsExtraCursor, setCustomSalonsExtraCursor] = useState<PaginationCursor>(null);
+  const [customSalonsExtraHasMore, setCustomSalonsExtraHasMore] = useState(false);
+  const [hasLoadedMoreCustomSalons, setHasLoadedMoreCustomSalons] = useState(false);
+  const [loadingMoreCustomSalons, setLoadingMoreCustomSalons] = useState(false);
   const [customSalonsLoaded, setCustomSalonsLoaded] = useState(false);
   const [customSalonFilter, setCustomSalonFilter] = useState<'all' | 'public' | 'private'>('all');
-  const [exchanges, setExchanges] = useState<Exchange[]>([]);
+
+  const [liveExchanges, setLiveExchanges] = useState<Exchange[]>([]);
+  const [extraExchanges, setExtraExchanges] = useState<Exchange[]>([]);
+  const [exchangesLiveCursor, setExchangesLiveCursor] = useState<PaginationCursor>(null);
+  const [exchangesLiveHasMore, setExchangesLiveHasMore] = useState(false);
+  const [exchangesExtraCursor, setExchangesExtraCursor] = useState<PaginationCursor>(null);
+  const [exchangesExtraHasMore, setExchangesExtraHasMore] = useState(false);
+  const [hasLoadedMoreExchanges, setHasLoadedMoreExchanges] = useState(false);
+  const [loadingMoreExchanges, setLoadingMoreExchanges] = useState(false);
+
   const [bookmarks, setBookmarks] = useState<StoryBookmark[]>([]);
   const [userQuotes, setUserQuotes] = useState<StoryQuote[]>([]);
   const [myReposts, setMyReposts] = useState<StoryRepost[]>([]);
-  const [discoverableProfiles, setDiscoverableProfiles] = useState<PublicProfile[]>([]);
+
+  const [liveProfiles, setLiveProfiles] = useState<PublicProfile[]>([]);
+  const [extraProfiles, setExtraProfiles] = useState<PublicProfile[]>([]);
+  const [profilesLiveCursor, setProfilesLiveCursor] = useState<PaginationCursor>(null);
+  const [profilesLiveHasMore, setProfilesLiveHasMore] = useState(false);
+  const [profilesExtraCursor, setProfilesExtraCursor] = useState<PaginationCursor>(null);
+  const [profilesExtraHasMore, setProfilesExtraHasMore] = useState(false);
+  const [hasLoadedMoreProfiles, setHasLoadedMoreProfiles] = useState(false);
+  const [loadingMoreProfiles, setLoadingMoreProfiles] = useState(false);
   const [profilesLoaded, setProfilesLoaded] = useState(false);
   const [storiesLoaded, setStoriesLoaded] = useState(false);
 
   const [userRelationships, setUserRelationships] = useState<UserRelationship[]>([]);
   const [myModerationCases, setMyModerationCases] = useState<ModerationCase[]>([]);
   const [userWarnings, setUserWarnings] = useState<MemberWarning[]>([]);
-  const [allModerationCases, setAllModerationCases] = useState<ModerationCase[]>([]);
+  const [liveAllCases, setLiveAllCases] = useState<ModerationCase[]>([]);
+  const [extraAllCases, setExtraAllCases] = useState<ModerationCase[]>([]);
+  const [allCasesLiveCursor, setAllCasesLiveCursor] = useState<PaginationCursor>(null);
+  const [allCasesLiveHasMore, setAllCasesLiveHasMore] = useState(false);
+  const [allCasesExtraCursor, setAllCasesExtraCursor] = useState<PaginationCursor>(null);
+  const [allCasesExtraHasMore, setAllCasesExtraHasMore] = useState(false);
+  const [hasLoadedMoreAllCases, setHasLoadedMoreAllCases] = useState(false);
+  const [loadingMoreAllCases, setLoadingMoreAllCases] = useState(false);
+  const [badgePendingModerationCount, setBadgePendingModerationCount] = useState(0);
   const [allWarnings, setAllWarnings] = useState<MemberWarning[]>([]);
   const [predefinedSalonModerators, setPredefinedSalonModerators] = useState<
     Record<StoryThemeId, PredefinedSalonModerator[]>
@@ -478,11 +537,37 @@ function SalonApp({ introActive }: { introActive: boolean }) {
   const [memberWelcomes, setMemberWelcomes] = useState<MemberWelcome[]>([]);
   const [lastSeenAnnouncementMs, setLastSeenAnnouncementMs] = useState<number>(0);
   const [appFeedbackReports, setAppFeedbackReports] = useState<AppFeedbackReport[]>([]);
+  const [adminFeedbackBadgeCount, setAdminFeedbackBadgeCount] = useState<number>(0);
   const [settingsTabRequest, setSettingsTabRequest] = useState<{
     tab: ProfileSettingsTab;
     nonce: number;
   } | null>(null);
   const [feedbackDefaultArea, setFeedbackDefaultArea] = useState<string>('Général');
+
+  const publicStories = useMemo(
+    () => mergePaginatedItems(livePublicStories, extraPublicStories, (s) => s.storyId),
+    [livePublicStories, extraPublicStories]
+  );
+  const myStories = useMemo(
+    () => mergePaginatedItems(liveMyStories, extraMyStories, (s) => s.storyId),
+    [liveMyStories, extraMyStories]
+  );
+  const customSalons = useMemo(
+    () => mergePaginatedItems(liveCustomSalons, extraCustomSalons, (s) => s.salonId),
+    [liveCustomSalons, extraCustomSalons]
+  );
+  const exchanges = useMemo(
+    () => mergePaginatedItems(liveExchanges, extraExchanges, (e) => e.exchangeId),
+    [liveExchanges, extraExchanges]
+  );
+  const discoverableProfiles = useMemo(
+    () => mergePaginatedItems(liveProfiles, extraProfiles, (p) => p.userId),
+    [liveProfiles, extraProfiles]
+  );
+  const allModerationCases = useMemo(
+    () => mergePaginatedItems(liveAllCases, extraAllCases, (c) => c.caseId),
+    [liveAllCases, extraAllCases]
+  );
 
   const [feedFilter, setFeedFilter] = useState<StoryFilterState>(() =>
     createDefaultStoryFilterState('recent')
@@ -518,27 +603,38 @@ function SalonApp({ introActive }: { introActive: boolean }) {
   const [toastNotice, setToastNotice] = useState<string | null>(null);
 
   useEffect(() => {
-    const unsubStories = subscribeToPublicStories((stories) => {
-      setPublicStories(stories);
+    const unsubStories = subscribeToPublicStories((stories, meta) => {
+      setLivePublicStories(stories);
+      setPublicStoriesLiveCursor(meta?.lastDoc ?? null);
+      setPublicStoriesLiveHasMore(Boolean(meta?.hasMore));
       setStoriesLoaded(true);
     });
-    const unsubSalons = subscribeToCustomSalons((salons) => {
-      setCustomSalons(salons);
-      setCustomSalonsLoaded(true);
-    });
-    const unsubSalonMods = subscribeToAllPredefinedSalonModerators(
-      setPredefinedSalonModerators
-    );
     const unsubAnnouncements = subscribeToAppAnnouncements(setAppAnnouncements);
     const unsubWelcomes = subscribeToMemberWelcomes(setMemberWelcomes);
     return () => {
       unsubStories();
-      unsubSalons();
-      unsubSalonMods();
       unsubAnnouncements();
       unsubWelcomes();
     };
   }, []);
+
+  const isSignedIn = Boolean(user);
+
+  useEffect(() => {
+    setExtraCustomSalons([]);
+    setCustomSalonsLiveCursor(null);
+    setCustomSalonsLiveHasMore(false);
+    setCustomSalonsExtraCursor(null);
+    setCustomSalonsExtraHasMore(false);
+    setHasLoadedMoreCustomSalons(false);
+    const unsubSalons = subscribeToCustomSalons((salons, meta) => {
+      setLiveCustomSalons(salons);
+      setCustomSalonsLiveCursor(meta?.lastDoc ?? null);
+      setCustomSalonsLiveHasMore(Boolean(meta?.hasMore));
+      setCustomSalonsLoaded(true);
+    }, isSignedIn);
+    return () => unsubSalons();
+  }, [isSignedIn]);
 
   const isModerationAdmin = isModerationAdminEmail(user?.email);
 
@@ -560,17 +656,41 @@ function SalonApp({ introActive }: { introActive: boolean }) {
     const nextUid = user?.uid ?? null;
     if (prevUid !== nextUid) {
       prevUserIdRef.current = nextUid;
-      setMyStories([]);
-      setExchanges([]);
+      setLiveMyStories([]);
+      setExtraMyStories([]);
+      setMyStoriesLiveCursor(null);
+      setMyStoriesLiveHasMore(false);
+      setMyStoriesExtraCursor(null);
+      setMyStoriesExtraHasMore(false);
+      setHasLoadedMoreMyStories(false);
+
+      setLiveExchanges([]);
+      setExtraExchanges([]);
+      setExchangesLiveCursor(null);
+      setExchangesLiveHasMore(false);
+      setExchangesExtraCursor(null);
+      setExchangesExtraHasMore(false);
+      setHasLoadedMoreExchanges(false);
+
       setBookmarks([]);
       setUserQuotes([]);
       setMyReposts([]);
       setUserRelationships([]);
       setMyModerationCases([]);
       setUserWarnings([]);
-      setAllModerationCases([]);
+
+      setLiveAllCases([]);
+      setExtraAllCases([]);
+      setAllCasesLiveCursor(null);
+      setAllCasesLiveHasMore(false);
+      setAllCasesExtraCursor(null);
+      setAllCasesExtraHasMore(false);
+      setHasLoadedMoreAllCases(false);
+      setBadgePendingModerationCount(0);
+
       setAllWarnings([]);
       setAppFeedbackReports([]);
+      setAdminFeedbackBadgeCount(0);
       setSelectedExchangeId(null);
       setPendingDirectRecipientId(null);
       setComposerOpen(false);
@@ -592,53 +712,292 @@ function SalonApp({ introActive }: { introActive: boolean }) {
     }
 
     if (!user) {
-      setDiscoverableProfiles([]);
+      setLiveProfiles([]);
+      setExtraProfiles([]);
+      setProfilesLiveCursor(null);
+      setProfilesLiveHasMore(false);
+      setProfilesExtraCursor(null);
+      setProfilesExtraHasMore(false);
+      setHasLoadedMoreProfiles(false);
       setProfilesLoaded(false);
       setLastSeenAnnouncementMs(0);
       return;
     }
     setLastSeenAnnouncementMs(readLastSeenAnnouncementMs(user.uid));
-    const unsubMyStories = subscribeToUserStories(user.uid, setMyStories);
-    const unsubExchanges = subscribeToUserExchanges(user.uid, setExchanges);
+    const unsubMyStories = subscribeToUserStories(user.uid, (stories, meta) => {
+      setLiveMyStories(stories);
+      setMyStoriesLiveCursor(meta?.lastDoc ?? null);
+      setMyStoriesLiveHasMore(Boolean(meta?.hasMore));
+    });
+    const unsubExchanges = subscribeToUserExchanges(user.uid, (list, meta) => {
+      setLiveExchanges(list);
+      setExchangesLiveCursor(meta?.lastDoc ?? null);
+      setExchangesLiveHasMore(Boolean(meta?.hasMore));
+    });
     const unsubBookmarks = subscribeToUserBookmarks(user.uid, setBookmarks);
-    const unsubQuotes = subscribeToUserQuotes(user.uid, setUserQuotes);
     const unsubMyReposts = subscribeToProfileReposts(user.uid, user.uid, setMyReposts);
-    const unsubProfiles = subscribeToDiscoverableProfiles((profilesList) => {
-      setDiscoverableProfiles(profilesList);
+    const unsubProfiles = subscribeToDiscoverableProfiles((profilesList, meta) => {
+      setLiveProfiles(profilesList);
+      setProfilesLiveCursor(meta?.lastDoc ?? null);
+      setProfilesLiveHasMore(Boolean(meta?.hasMore));
       setProfilesLoaded(true);
     });
     const unsubRelationships = subscribeToUserRelationships(user.uid, setUserRelationships);
     const unsubMyCases = subscribeToMyModerationCases(user.uid, setMyModerationCases);
     const unsubWarnings = subscribeToUserWarnings(user.uid, setUserWarnings);
-    const unsubFeedback = isModerationAdmin
-      ? subscribeToAllAppFeedbackReports(setAppFeedbackReports)
-      : subscribeToMyAppFeedbackReports(user.uid, setAppFeedbackReports);
-
-    let unsubAllCases: (() => void) | null = null;
-    let unsubAllWarnings: (() => void) | null = null;
-    if (isModerationAdmin) {
-      unsubAllCases = subscribeToAllModerationCases(setAllModerationCases);
-      unsubAllWarnings = subscribeToAllWarnings(setAllWarnings);
-    } else {
-      setAllModerationCases([]);
-      setAllWarnings([]);
-    }
 
     return () => {
       unsubMyStories();
       unsubExchanges();
       unsubBookmarks();
-      unsubQuotes();
       unsubMyReposts();
       unsubProfiles();
       unsubRelationships();
       unsubMyCases();
       unsubWarnings();
-      unsubFeedback();
-      if (unsubAllCases) unsubAllCases();
-      if (unsubAllWarnings) unsubAllWarnings();
     };
-  }, [user, isModerationAdmin]);
+  }, [user]);
+
+  // Scoped listener: predefined salon moderators (signed-in only, active scope only)
+  useEffect(() => {
+    if (!user) {
+      setPredefinedSalonModerators({
+        creation: [],
+        rencontres: [],
+        solitudes: [],
+        'premiers-elans': [],
+        quotidien: [],
+        faq: [],
+      });
+      return;
+    }
+    if (activeTab === 'moderation' || activeTab === 'membres') {
+      return subscribeToAllPredefinedSalonModerators(setPredefinedSalonModerators);
+    }
+    if (activeTab === 'recits' && activeSalonId) {
+      return subscribeToPredefinedSalonModerators(activeSalonId, (list) =>
+        setPredefinedSalonModerators((prev) => ({ ...prev, [activeSalonId]: list }))
+      );
+    }
+    if (readingStory && !readingStory.customSalonId && readingStory.storyScope !== 'pelemele') {
+      const targetTheme = readingStory.theme;
+      return subscribeToPredefinedSalonModerators(targetTheme, (list) =>
+        setPredefinedSalonModerators((prev) => ({ ...prev, [targetTheme]: list }))
+      );
+    }
+  }, [
+    user?.uid,
+    activeTab,
+    activeSalonId,
+    readingStory?.storyId,
+    readingStory?.theme,
+    readingStory?.customSalonId,
+    readingStory?.storyScope,
+  ]);
+
+  // Scoped listener: user quotes (only needed in Journal or Reader modal)
+  useEffect(() => {
+    if (!user || (activeTab !== 'carnet' && !readingStory)) {
+      setUserQuotes([]);
+      return;
+    }
+    return subscribeToUserQuotes(user.uid, setUserQuotes);
+  }, [user?.uid, activeTab, Boolean(readingStory)]);
+
+  // Scoped listener: app feedback reports (full list on Membres/Settings, lightweight count badge elsewhere for admin)
+  useEffect(() => {
+    if (!user) {
+      setAppFeedbackReports([]);
+      setAdminFeedbackBadgeCount(0);
+      return;
+    }
+    if (activeTab === 'membres') {
+      return isModerationAdmin
+        ? subscribeToAllAppFeedbackReports(setAppFeedbackReports)
+        : subscribeToMyAppFeedbackReports(user.uid, setAppFeedbackReports);
+    }
+    setAppFeedbackReports([]);
+    if (isModerationAdmin) {
+      return subscribeToNewAppFeedbackBadgeCount(setAdminFeedbackBadgeCount);
+    }
+    setAdminFeedbackBadgeCount(0);
+  }, [user?.uid, isModerationAdmin, activeTab]);
+
+  // Scoped listener: admin moderation cases & all warnings (full lists only on Moderation tab; pending badge count elsewhere)
+  useEffect(() => {
+    if (!user || !isModerationAdmin) {
+      setLiveAllCases([]);
+      setExtraAllCases([]);
+      setAllWarnings([]);
+      setBadgePendingModerationCount(0);
+      return;
+    }
+    if (activeTab === 'moderation') {
+      const unsubCases = subscribeToAllModerationCases((cases, meta) => {
+        setLiveAllCases(cases);
+        setAllCasesLiveCursor(meta?.lastDoc ?? null);
+        setAllCasesLiveHasMore(Boolean(meta?.hasMore));
+      });
+      const unsubWarnings = subscribeToAllWarnings(setAllWarnings);
+      return () => {
+        unsubCases();
+        unsubWarnings();
+      };
+    }
+    setLiveAllCases([]);
+    setExtraAllCases([]);
+    setAllCasesLiveCursor(null);
+    setAllCasesLiveHasMore(false);
+    setAllCasesExtraCursor(null);
+    setAllCasesExtraHasMore(false);
+    setHasLoadedMoreAllCases(false);
+    setAllWarnings([]);
+    return subscribeToPendingModerationCasesCount(setBadgePendingModerationCount);
+  }, [user?.uid, isModerationAdmin, activeTab]);
+
+  const hasMorePublicStories = hasLoadedMorePublicStories
+    ? publicStoriesExtraHasMore
+    : publicStoriesLiveHasMore;
+  const hasMoreMyStories = hasLoadedMoreMyStories
+    ? myStoriesExtraHasMore
+    : myStoriesLiveHasMore;
+  const hasMoreCustomSalons = hasLoadedMoreCustomSalons
+    ? customSalonsExtraHasMore
+    : customSalonsLiveHasMore;
+  const hasMoreExchanges = hasLoadedMoreExchanges
+    ? exchangesExtraHasMore
+    : exchangesLiveHasMore;
+  const hasMoreProfiles = hasLoadedMoreProfiles
+    ? profilesExtraHasMore
+    : profilesLiveHasMore;
+  const hasMoreAllCases = hasLoadedMoreAllCases
+    ? allCasesExtraHasMore
+    : allCasesLiveHasMore;
+
+  const handleLoadMorePublicStories = useCallback(async () => {
+    const cursor = hasLoadedMorePublicStories ? publicStoriesExtraCursor : publicStoriesLiveCursor;
+    if (!cursor || loadingMorePublicStories) return;
+    setLoadingMorePublicStories(true);
+    try {
+      const res = await fetchMorePublicStories(cursor);
+      setExtraPublicStories((prev) => mergePaginatedItems(prev, res.items, (s) => s.storyId));
+      setPublicStoriesExtraCursor(res.lastDoc);
+      setPublicStoriesExtraHasMore(res.hasMore);
+      setHasLoadedMorePublicStories(true);
+    } finally {
+      setLoadingMorePublicStories(false);
+    }
+  }, [
+    hasLoadedMorePublicStories,
+    publicStoriesExtraCursor,
+    publicStoriesLiveCursor,
+    loadingMorePublicStories,
+  ]);
+
+  const handleLoadMoreMyStories = useCallback(async () => {
+    if (!user) return;
+    const cursor = hasLoadedMoreMyStories ? myStoriesExtraCursor : myStoriesLiveCursor;
+    if (!cursor || loadingMoreMyStories) return;
+    setLoadingMoreMyStories(true);
+    try {
+      const res = await fetchMoreUserStories(user.uid, cursor);
+      setExtraMyStories((prev) => mergePaginatedItems(prev, res.items, (s) => s.storyId));
+      setMyStoriesExtraCursor(res.lastDoc);
+      setMyStoriesExtraHasMore(res.hasMore);
+      setHasLoadedMoreMyStories(true);
+    } finally {
+      setLoadingMoreMyStories(false);
+    }
+  }, [
+    user,
+    hasLoadedMoreMyStories,
+    myStoriesExtraCursor,
+    myStoriesLiveCursor,
+    loadingMoreMyStories,
+  ]);
+
+  const handleLoadMoreCustomSalons = useCallback(async () => {
+    const cursor = hasLoadedMoreCustomSalons ? customSalonsExtraCursor : customSalonsLiveCursor;
+    if (!cursor || loadingMoreCustomSalons) return;
+    setLoadingMoreCustomSalons(true);
+    try {
+      const res = await fetchMoreCustomSalons(isSignedIn, cursor);
+      setExtraCustomSalons((prev) => mergePaginatedItems(prev, res.items, (s) => s.salonId));
+      setCustomSalonsExtraCursor(res.lastDoc);
+      setCustomSalonsExtraHasMore(res.hasMore);
+      setHasLoadedMoreCustomSalons(true);
+    } finally {
+      setLoadingMoreCustomSalons(false);
+    }
+  }, [
+    isSignedIn,
+    hasLoadedMoreCustomSalons,
+    customSalonsExtraCursor,
+    customSalonsLiveCursor,
+    loadingMoreCustomSalons,
+  ]);
+
+  const handleLoadMoreExchanges = useCallback(async () => {
+    if (!user) return;
+    const cursor = hasLoadedMoreExchanges ? exchangesExtraCursor : exchangesLiveCursor;
+    if (!cursor || loadingMoreExchanges) return;
+    setLoadingMoreExchanges(true);
+    try {
+      const res = await fetchMoreUserExchanges(user.uid, cursor);
+      setExtraExchanges((prev) => mergePaginatedItems(prev, res.items, (e) => e.exchangeId));
+      setExchangesExtraCursor(res.lastDoc);
+      setExchangesExtraHasMore(res.hasMore);
+      setHasLoadedMoreExchanges(true);
+    } finally {
+      setLoadingMoreExchanges(false);
+    }
+  }, [
+    user,
+    hasLoadedMoreExchanges,
+    exchangesExtraCursor,
+    exchangesLiveCursor,
+    loadingMoreExchanges,
+  ]);
+
+  const handleLoadMoreProfiles = useCallback(async () => {
+    const cursor = hasLoadedMoreProfiles ? profilesExtraCursor : profilesLiveCursor;
+    if (!cursor || loadingMoreProfiles) return;
+    setLoadingMoreProfiles(true);
+    try {
+      const res = await fetchMoreDiscoverableProfiles(cursor);
+      setExtraProfiles((prev) => mergePaginatedItems(prev, res.items, (p) => p.userId));
+      setProfilesExtraCursor(res.lastDoc);
+      setProfilesExtraHasMore(res.hasMore);
+      setHasLoadedMoreProfiles(true);
+    } finally {
+      setLoadingMoreProfiles(false);
+    }
+  }, [
+    hasLoadedMoreProfiles,
+    profilesExtraCursor,
+    profilesLiveCursor,
+    loadingMoreProfiles,
+  ]);
+
+  const handleLoadMoreAllCases = useCallback(async () => {
+    const cursor = hasLoadedMoreAllCases ? allCasesExtraCursor : allCasesLiveCursor;
+    if (!cursor || loadingMoreAllCases) return;
+    setLoadingMoreAllCases(true);
+    try {
+      const res = await fetchMoreAllModerationCases(cursor);
+      setExtraAllCases((prev) => mergePaginatedItems(prev, res.items, (c) => c.caseId));
+      setAllCasesExtraCursor(res.lastDoc);
+      setAllCasesExtraHasMore(res.hasMore);
+      setHasLoadedMoreAllCases(true);
+    } finally {
+      setLoadingMoreAllCases(false);
+    }
+  }, [
+    hasLoadedMoreAllCases,
+    allCasesExtraCursor,
+    allCasesLiveCursor,
+    loadingMoreAllCases,
+  ]);
 
   useEffect(() => {
     if (!readingStory) return;
@@ -913,13 +1272,13 @@ function SalonApp({ introActive }: { introActive: boolean }) {
     [user, appAnnouncements, lastSeenAnnouncementMs, memberWelcomes]
   );
 
-  const newFeedbackCount = useMemo(
-    () =>
-      isModerationAdmin
-        ? appFeedbackReports.filter((r) => r.status === 'nouveau').length
-        : 0,
-    [isModerationAdmin, appFeedbackReports]
-  );
+  const newFeedbackCount = useMemo(() => {
+    if (!isModerationAdmin) return 0;
+    if (activeTab === 'membres') {
+      return appFeedbackReports.filter((r) => r.status === 'nouveau').length;
+    }
+    return adminFeedbackBadgeCount;
+  }, [isModerationAdmin, activeTab, appFeedbackReports, adminFeedbackBadgeCount]);
 
   const handleMarkAnnouncementsSeen = useCallback(() => {
     if (!user) return;
@@ -1172,11 +1531,14 @@ function SalonApp({ introActive }: { introActive: boolean }) {
     [userWarnings]
   );
 
-  const pendingModerationCount = useMemo(
-    () =>
-      allModerationCases.filter((c) => c.status === 'open' || c.status === 'under_review').length,
-    [allModerationCases]
-  );
+  const pendingModerationCount = useMemo(() => {
+    if (activeTab === 'moderation') {
+      return allModerationCases.filter(
+        (c) => c.status === 'open' || c.status === 'under_review'
+      ).length;
+    }
+    return badgePendingModerationCount;
+  }, [activeTab, allModerationCases, badgePendingModerationCount]);
 
   const openSalonEligibleStories = useMemo(() => {
     const privateCustomIds = new Set(
@@ -1897,6 +2259,9 @@ function SalonApp({ introActive }: { introActive: boolean }) {
             salonId={activeSalonId}
             publicStories={regulatedPublicStories}
             storiesLoaded={storiesLoaded}
+            hasMoreStories={hasMorePublicStories}
+            loadingMoreStories={loadingMorePublicStories}
+            onLoadMoreStories={() => void handleLoadMorePublicStories()}
             hiddenUserIds={hiddenUserIds}
             bookmarkedStoryIds={bookmarkedStoryIds}
             repostedStoryIds={repostedStoryIds}
@@ -1922,6 +2287,9 @@ function SalonApp({ introActive }: { introActive: boolean }) {
             salon={activeCustomSalon}
             salonsLoaded={customSalonsLoaded}
             publicStories={regulatedPublicStories}
+            hasMorePublicStories={hasMorePublicStories}
+            loadingMorePublicStories={loadingMorePublicStories}
+            onLoadMorePublicStories={() => void handleLoadMorePublicStories()}
             myStories={ownedStories}
             hiddenUserIds={hiddenUserIds}
             bookmarkedStoryIds={bookmarkedStoryIds}
@@ -1953,6 +2321,9 @@ function SalonApp({ introActive }: { introActive: boolean }) {
             publicStories={regulatedPublicStories}
             customSalons={customSalons}
             storiesLoaded={storiesLoaded}
+            hasMoreStories={hasMorePublicStories}
+            loadingMoreStories={loadingMorePublicStories}
+            onLoadMoreStories={() => void handleLoadMorePublicStories()}
             discoverableProfiles={discoverableProfiles}
             hiddenUserIds={hiddenUserIds}
             initialFocusMode={peleMeleFocus}
@@ -1983,6 +2354,9 @@ function SalonApp({ introActive }: { introActive: boolean }) {
           <MembersDirectoryView
             profiles={discoverableProfiles}
             profilesLoaded={profilesLoaded}
+            hasMoreProfiles={hasMoreProfiles}
+            loadingMoreProfiles={loadingMoreProfiles}
+            onLoadMoreProfiles={() => void handleLoadMoreProfiles()}
             selectedMemberId={selectedMemberId}
             subTab={profilesSubTab}
             initialSubTab={profilesSubTab}
@@ -2304,6 +2678,21 @@ function SalonApp({ introActive }: { introActive: boolean }) {
                       </article>
                     );
                   })}
+                </div>
+              )}
+
+              {hasMoreCustomSalons && (
+                <div className="pt-2 flex justify-center">
+                  <button
+                    type="button"
+                    disabled={loadingMoreCustomSalons}
+                    onClick={() => void handleLoadMoreCustomSalons()}
+                    className="min-h-[40px] px-5 py-2 text-xs font-medium text-stone-800 dark:text-slate-200 bg-white/80 dark:bg-white/[0.04] border border-stone-200/80 dark:border-white/[0.10] rounded-full hover:border-stone-400 dark:hover:border-white/25 disabled:opacity-60 transition-colors"
+                  >
+                    {loadingMoreCustomSalons
+                      ? 'Chargement des salons…'
+                      : 'Charger plus de salons'}
+                  </button>
                 </div>
               )}
             </section>
@@ -2940,6 +3329,21 @@ function SalonApp({ introActive }: { introActive: boolean }) {
                     )}
                   </section>
                 )}
+
+                {hasMorePublicStories && (
+                  <div className="pt-2 flex justify-center">
+                    <button
+                      type="button"
+                      disabled={loadingMorePublicStories}
+                      onClick={() => void handleLoadMorePublicStories()}
+                      className="min-h-[40px] px-5 py-2 text-xs font-medium text-stone-800 dark:text-slate-200 bg-white/80 dark:bg-white/[0.04] border border-stone-200/80 dark:border-white/[0.10] rounded-full hover:border-stone-400 dark:hover:border-white/25 disabled:opacity-60 transition-colors"
+                    >
+                      {loadingMorePublicStories
+                        ? 'Chargement des récits…'
+                        : 'Charger plus de récits'}
+                    </button>
+                  </div>
+                )}
               </div>
             )}
           </div>
@@ -2975,6 +3379,9 @@ function SalonApp({ introActive }: { introActive: boolean }) {
         {activeTab === 'passerelles' && (
           <ExchangesView
             exchanges={exchanges}
+            hasMoreExchanges={hasMoreExchanges}
+            loadingMoreExchanges={loadingMoreExchanges}
+            onLoadMoreExchanges={() => void handleLoadMoreExchanges()}
             stories={openSalonEligibleStories}
             discoverableProfiles={discoverableProfiles}
             relationships={userRelationships}
@@ -2993,6 +3400,9 @@ function SalonApp({ introActive }: { introActive: boolean }) {
         {activeTab === 'carnet' && (
           <JournalView
             myStories={ownedStories}
+            hasMoreStories={hasMoreMyStories}
+            loadingMoreStories={loadingMoreMyStories}
+            onLoadMoreStories={() => void handleLoadMoreMyStories()}
             publicStories={openFeedStories}
             existingExchanges={exchanges}
             bookmarks={bookmarks}
@@ -3033,6 +3443,9 @@ function SalonApp({ introActive }: { introActive: boolean }) {
         {activeTab === 'moderation' && (
           <ModerationCenterView
             allCases={allModerationCases}
+            hasMoreCases={hasMoreAllCases}
+            loadingMoreCases={loadingMoreAllCases}
+            onLoadMoreCases={() => void handleLoadMoreAllCases()}
             allWarnings={allWarnings}
             myCases={myModerationCases}
             userWarnings={userWarnings}

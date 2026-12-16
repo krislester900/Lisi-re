@@ -30,16 +30,19 @@ import {
 import {
   createDirectExchangeWithFirstMessage,
   deleteOwnExchangeMessage,
+  fetchOlderExchangeMessages,
   formatFriendlyFirestoreError,
   hideExchangeForUser,
   hideExchangeMessageForUser,
   markExchangeAsRead,
+  PaginationCursor,
   removeUserRelationship,
   sendExchangeMessage,
   subscribeToExchangeMessages,
   updateExchangeStatus,
   upsertUserRelationship,
 } from '../lib/storyService';
+import { mergeOlderChronologicalItems } from '../lib/paginationUtils';
 import { stripSharedStoryUrlFromText } from '../lib/storyShare';
 import { formatFrenchDate } from '../lib/themes';
 import { sanitizeMediaUrl } from '../lib/urlSecurity';
@@ -57,6 +60,9 @@ import { SharedStoryPreviewCard } from './SharedStoryPreviewCard';
 
 interface ExchangesViewProps {
   exchanges: Exchange[];
+  hasMoreExchanges?: boolean;
+  loadingMoreExchanges?: boolean;
+  onLoadMoreExchanges?: () => void;
   stories?: Story[];
   discoverableProfiles: PublicProfile[];
   relationships?: UserRelationship[];
@@ -154,6 +160,9 @@ function getExchangeReadState(ex: Exchange, currentUserId: string) {
 
 export function ExchangesView({
   exchanges,
+  hasMoreExchanges = false,
+  loadingMoreExchanges = false,
+  onLoadMoreExchanges,
   stories = [],
   discoverableProfiles,
   relationships = [],
@@ -168,7 +177,14 @@ export function ExchangesView({
   onOpenReport,
 }: ExchangesViewProps) {
   const { user, profile, signInWithGoogle } = useAuth();
-  const [messages, setMessages] = useState<ExchangeMessage[]>([]);
+  const [liveMessages, setLiveMessages] = useState<ExchangeMessage[]>([]);
+  const [olderMessages, setOlderMessages] = useState<ExchangeMessage[]>([]);
+  const [liveMsgCursor, setLiveMsgCursor] = useState<PaginationCursor>(null);
+  const [liveMsgHasMore, setLiveMsgHasMore] = useState(false);
+  const [olderMsgCursor, setOlderMsgCursor] = useState<PaginationCursor>(null);
+  const [olderMsgHasMore, setOlderMsgHasMore] = useState(false);
+  const [hasLoadedOlderMsgs, setHasLoadedOlderMsgs] = useState(false);
+  const [loadingOlderMsgs, setLoadingOlderMsgs] = useState(false);
   const [messagesLoaded, setMessagesLoaded] = useState(false);
   const [draft, setDraft] = useState('');
   const [sending, setSending] = useState(false);
@@ -232,6 +248,7 @@ export function ExchangesView({
   const threadContainerRef = useRef<HTMLDivElement | null>(null);
   const menuContainerRef = useRef<HTMLDivElement | null>(null);
   const lastMarkedReadKeyRef = useRef<string>('');
+  const lastNewestMsgIdRef = useRef<string | null>(null);
 
   // Long-press pointer tracking refs
   const longPressTimerRef = useRef<number | null>(null);
@@ -437,18 +454,56 @@ export function ExchangesView({
     setThreadSearchQuery('');
     setFilterToMatches(false);
     setFocusedMatchIdx(0);
+    setOlderMessages([]);
+    setLiveMsgCursor(null);
+    setLiveMsgHasMore(false);
+    setOlderMsgCursor(null);
+    setOlderMsgHasMore(false);
+    setHasLoadedOlderMsgs(false);
+    lastNewestMsgIdRef.current = null;
     if (!user || !activeExchange) {
-      setMessages([]);
+      setLiveMessages([]);
       setMessagesLoaded(true);
       return;
     }
     setMessagesLoaded(false);
-    const unsub = subscribeToExchangeMessages(activeExchange.exchangeId, user.uid, (list) => {
-      setMessages(list);
+    const unsub = subscribeToExchangeMessages(activeExchange.exchangeId, user.uid, (list, meta) => {
+      setLiveMessages(list);
+      setLiveMsgCursor(meta?.lastDoc ?? null);
+      setLiveMsgHasMore(Boolean(meta?.hasMore));
       setMessagesLoaded(true);
     });
     return () => unsub();
   }, [user, activeExchange?.exchangeId]);
+
+  const messages = useMemo(
+    () => mergeOlderChronologicalItems(olderMessages, liveMessages, (m) => m.messageId),
+    [olderMessages, liveMessages]
+  );
+
+  const canLoadOlderMsgs = hasLoadedOlderMsgs ? olderMsgHasMore : liveMsgHasMore;
+
+  const handleLoadOlderMessages = async () => {
+    if (!user || !activeExchange) return;
+    const cursor = hasLoadedOlderMsgs ? olderMsgCursor : liveMsgCursor;
+    if (!cursor || loadingOlderMsgs) return;
+    setLoadingOlderMsgs(true);
+    try {
+      const res = await fetchOlderExchangeMessages(activeExchange.exchangeId, user.uid, cursor);
+      setOlderMessages((prev) =>
+        mergeOlderChronologicalItems(res.items, prev, (m) => m.messageId)
+      );
+      setOlderMsgCursor(res.lastDoc);
+      setOlderMsgHasMore(res.hasMore);
+      setHasLoadedOlderMsgs(true);
+    } catch (err) {
+      setError(
+        formatFriendlyFirestoreError(err, 'Impossible de charger les messages précédents.')
+      );
+    } finally {
+      setLoadingOlderMsgs(false);
+    }
+  };
 
   const visibleMessages = useMemo(() => {
     if (!user) return [];
@@ -530,8 +585,12 @@ export function ExchangesView({
 
   useEffect(() => {
     if (normalizedSearch) return;
-    endRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [visibleMessages.length, normalizedSearch]);
+    const newestId = visibleMessages[visibleMessages.length - 1]?.messageId ?? null;
+    if (newestId && newestId !== lastNewestMsgIdRef.current) {
+      lastNewestMsgIdRef.current = newestId;
+      endRef.current?.scrollIntoView({ behavior: 'smooth' });
+    }
+  }, [visibleMessages, normalizedSearch]);
 
   const displayedMessages = useMemo(() => {
     if (!normalizedSearch || !filterToMatches) return visibleMessages;
@@ -1369,6 +1428,19 @@ export function ExchangesView({
                     ))}
                 </>
               )}
+
+              {hasMoreExchanges && onLoadMoreExchanges && (sidebarTab === 'active' || sidebarTab === 'archived') && (
+                <div className="px-3 py-2 flex justify-center">
+                  <button
+                    type="button"
+                    disabled={loadingMoreExchanges}
+                    onClick={onLoadMoreExchanges}
+                    className="w-full min-h-[34px] px-3 py-1.5 text-[11px] font-medium text-stone-700 dark:text-slate-200 bg-white dark:bg-white/[0.04] border border-stone-200/80 dark:border-white/[0.08] rounded-xl hover:border-stone-400 disabled:opacity-60 transition-colors"
+                  >
+                    {loadingMoreExchanges ? 'Chargement…' : 'Charger plus de conversations'}
+                  </button>
+                </div>
+              )}
             </div>
 
             {filteredSidebarExchanges.length > 0 && (
@@ -1824,7 +1896,22 @@ export function ExchangesView({
                         : 'Aucun message affiché dans cette conversation.'}
                     </p>
                   ) : (
-                    displayedMessages.map((msg, idx) => {
+                    <>
+                      {canLoadOlderMsgs && !filterToMatches && (
+                        <div className="flex justify-center pb-4">
+                          <button
+                            type="button"
+                            disabled={loadingOlderMsgs}
+                            onClick={() => void handleLoadOlderMessages()}
+                            className="min-h-[32px] px-3.5 py-1 text-xs font-medium text-stone-700 dark:text-slate-200 bg-white dark:bg-[#131724] border border-stone-200/80 dark:border-white/[0.10] rounded-full hover:border-stone-400 disabled:opacity-60 transition-colors"
+                          >
+                            {loadingOlderMsgs
+                              ? 'Chargement…'
+                              : 'Charger les messages précédents'}
+                          </button>
+                        </div>
+                      )}
+                      {displayedMessages.map((msg, idx) => {
                       const prev = idx > 0 ? displayedMessages[idx - 1] : null;
                       const prevMs = prev ? getMsgTimestampMs(prev) : 0;
                       const curMs = getMsgTimestampMs(msg);
@@ -2000,7 +2087,8 @@ export function ExchangesView({
                           )}
                         </div>
                       );
-                    })
+                    })}
+                    </>
                   )}
                   <div ref={endRef} />
                 </div>

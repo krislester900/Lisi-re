@@ -200,5 +200,32 @@ export const dirtyDozenCases: SecurityTestCase[] = [
     description: 'Reject userA creating or editing a welcome announcement on behalf of userB.',
     payload: { userId: 'userB', displayName: 'Spoof', isPublic: true },
   },
+  {
+    id: 23,
+    name: 'Non-Discoverable Profile Read Forbidden',
+    collection: '/publicProfiles/userA',
+    operation: 'get',
+    expected: 'PERMISSION_DENIED',
+    description: 'Reject userB reading userA profile when discoverable is false.',
+  },
+  {
+    id: 24,
+    name: 'Legacy Privatize Cannot Publish Public Story',
+    collection: '/stories/legacy_short_story',
+    operation: 'update',
+    expected: 'PERMISSION_DENIED',
+    description: 'Reject using legacy metadata update path to set visibility to public on stories below minimum length.',
+    payload: { visibility: 'public' },
+  },
+  {
+    id: 25,
+    name: 'View Increment Cannot Mutate Story updatedAt',
+    collection: '/stories/story_1',
+    operation: 'update',
+    expected: 'PERMISSION_DENIED',
+    description: 'Reject Action E view increment attempting to alter updatedAt timestamp.',
+    payload: { viewCount: 2, lastViewId: 'view_1', updatedAt: 'REQUEST_TIME' },
+  },
 ];
+
 

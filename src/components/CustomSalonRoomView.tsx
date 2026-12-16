@@ -47,9 +47,12 @@ import {
 import {
   deleteCustomSalon,
   deleteCustomSalonMessage,
+  fetchMoreCustomSalonStories,
+  fetchOlderCustomSalonMessages,
   formatFriendlyFirestoreError,
   joinOrRequestCustomSalon,
   leaveOrRemoveSalonMember,
+  PaginationCursor,
   respondToSalonMemberRequest,
   runAutomatedContentBotGuard,
   sendCustomSalonMessage,
@@ -60,6 +63,10 @@ import {
   subscribeToSalonMemberRecord,
   subscribeToSalonMembersForOwner,
 } from '../lib/storyService';
+import {
+  mergeOlderChronologicalItems,
+  mergePaginatedItems,
+} from '../lib/paginationUtils';
 import {
   ACCENT_TONE_PALETTES,
   formatFrenchDate,
@@ -86,6 +93,9 @@ interface CustomSalonRoomViewProps {
   salon: CustomSalon | null;
   salonsLoaded: boolean;
   publicStories?: Story[];
+  hasMorePublicStories?: boolean;
+  loadingMorePublicStories?: boolean;
+  onLoadMorePublicStories?: () => void;
   myStories?: Story[];
   hiddenUserIds?: Set<string>;
   bookmarkedStoryIds?: Set<string>;
@@ -108,6 +118,9 @@ export function CustomSalonRoomView({
   salon,
   salonsLoaded,
   publicStories = [],
+  hasMorePublicStories = false,
+  loadingMorePublicStories = false,
+  onLoadMorePublicStories,
   myStories = [],
   hiddenUserIds,
   bookmarkedStoryIds,
@@ -139,8 +152,22 @@ export function CustomSalonRoomView({
   const [memberRecord, setMemberRecord] = useState<SalonMember | null>(null);
   const [ownerMembers, setOwnerMembers] = useState<SalonMember[]>([]);
   const [publicApprovedMembers, setPublicApprovedMembers] = useState<SalonMember[]>([]);
-  const [privateSalonStories, setPrivateSalonStories] = useState<Story[]>([]);
-  const [messages, setMessages] = useState<CustomSalonMessage[]>([]);
+  const [livePrivateStories, setLivePrivateStories] = useState<Story[]>([]);
+  const [extraPrivateStories, setExtraPrivateStories] = useState<Story[]>([]);
+  const [privateStoriesLiveCursor, setPrivateStoriesLiveCursor] = useState<PaginationCursor>(null);
+  const [privateStoriesLiveHasMore, setPrivateStoriesLiveHasMore] = useState(false);
+  const [privateStoriesExtraCursor, setPrivateStoriesExtraCursor] = useState<PaginationCursor>(null);
+  const [privateStoriesExtraHasMore, setPrivateStoriesExtraHasMore] = useState(false);
+  const [hasLoadedMorePrivateStories, setHasLoadedMorePrivateStories] = useState(false);
+  const [loadingMorePrivateStories, setLoadingMorePrivateStories] = useState(false);
+  const [liveMessages, setLiveMessages] = useState<CustomSalonMessage[]>([]);
+  const [olderMessages, setOlderMessages] = useState<CustomSalonMessage[]>([]);
+  const [messagesLiveCursor, setMessagesLiveCursor] = useState<PaginationCursor>(null);
+  const [messagesLiveHasMore, setMessagesLiveHasMore] = useState(false);
+  const [messagesOlderCursor, setMessagesOlderCursor] = useState<PaginationCursor>(null);
+  const [messagesOlderHasMore, setMessagesOlderHasMore] = useState(false);
+  const [hasLoadedOlderMessages, setHasLoadedOlderMessages] = useState(false);
+  const [loadingOlderMessages, setLoadingOlderMessages] = useState(false);
 
   const [roomSection, setRoomSection] = useState<'stories' | 'threads' | 'chat' | 'members'>('stories');
   const [filterState, setFilterState] = useState<StoryFilterState>(() =>
@@ -217,12 +244,51 @@ export function CustomSalonRoomView({
   }, [salon?.salonId, user?.uid, canViewContent]);
 
   useEffect(() => {
+    setExtraPrivateStories([]);
+    setPrivateStoriesLiveCursor(null);
+    setPrivateStoriesLiveHasMore(false);
+    setPrivateStoriesExtraCursor(null);
+    setPrivateStoriesExtraHasMore(false);
+    setHasLoadedMorePrivateStories(false);
     if (!salon || salon.visibility !== 'private' || !canViewContent) {
-      setPrivateSalonStories([]);
+      setLivePrivateStories([]);
       return;
     }
-    return subscribeToCustomSalonStories(salon.salonId, 'private', setPrivateSalonStories);
+    return subscribeToCustomSalonStories(salon.salonId, 'private', (list, meta) => {
+      setLivePrivateStories(list);
+      setPrivateStoriesLiveCursor(meta?.lastDoc ?? null);
+      setPrivateStoriesLiveHasMore(Boolean(meta?.hasMore));
+    });
   }, [salon?.salonId, salon?.visibility, canViewContent]);
+
+  const privateSalonStories = useMemo(
+    () => mergePaginatedItems(livePrivateStories, extraPrivateStories, (s) => s.storyId),
+    [livePrivateStories, extraPrivateStories]
+  );
+
+  const canLoadMorePrivateStories = hasLoadedMorePrivateStories
+    ? privateStoriesExtraHasMore
+    : privateStoriesLiveHasMore;
+
+  const handleLoadMorePrivateStories = async () => {
+    if (!salon) return;
+    const cursor = hasLoadedMorePrivateStories
+      ? privateStoriesExtraCursor
+      : privateStoriesLiveCursor;
+    if (!cursor || loadingMorePrivateStories) return;
+    setLoadingMorePrivateStories(true);
+    try {
+      const res = await fetchMoreCustomSalonStories(salon.salonId, 'private', cursor);
+      setExtraPrivateStories((prev) =>
+        mergePaginatedItems(prev, res.items, (s) => s.storyId)
+      );
+      setPrivateStoriesExtraCursor(res.lastDoc);
+      setPrivateStoriesExtraHasMore(res.hasMore);
+      setHasLoadedMorePrivateStories(true);
+    } finally {
+      setLoadingMorePrivateStories(false);
+    }
+  };
 
   const { stories, hiddenByAgeCount } = useMemo(() => {
     if (!salon) return { stories: [] as Story[], hiddenByAgeCount: 0 };
@@ -261,12 +327,53 @@ export function CustomSalonRoomView({
   }, [salon, privateSalonStories, publicStories, myStories, hiddenUserIds, user, viewerAge]);
 
   useEffect(() => {
+    setOlderMessages([]);
+    setMessagesLiveCursor(null);
+    setMessagesLiveHasMore(false);
+    setMessagesOlderCursor(null);
+    setMessagesOlderHasMore(false);
+    setHasLoadedOlderMessages(false);
     if (!salon || !user || !canViewContent) {
-      setMessages([]);
+      setLiveMessages([]);
       return;
     }
-    return subscribeToCustomSalonMessages(salon.salonId, setMessages);
+    return subscribeToCustomSalonMessages(salon.salonId, (list, meta) => {
+      setLiveMessages(list);
+      setMessagesLiveCursor(meta?.lastDoc ?? null);
+      setMessagesLiveHasMore(Boolean(meta?.hasMore));
+    });
   }, [salon?.salonId, user?.uid, canViewContent]);
+
+  const messages = useMemo(
+    () => mergeOlderChronologicalItems(olderMessages, liveMessages, (m) => m.messageId),
+    [olderMessages, liveMessages]
+  );
+
+  const canLoadOlderMessages = hasLoadedOlderMessages
+    ? messagesOlderHasMore
+    : messagesLiveHasMore;
+
+  const handleLoadOlderMessages = async () => {
+    if (!salon) return;
+    const cursor = hasLoadedOlderMessages ? messagesOlderCursor : messagesLiveCursor;
+    if (!cursor || loadingOlderMessages) return;
+    setLoadingOlderMessages(true);
+    try {
+      const res = await fetchOlderCustomSalonMessages(salon.salonId, cursor);
+      setOlderMessages((prev) =>
+        mergeOlderChronologicalItems(res.items, prev, (m) => m.messageId)
+      );
+      setMessagesOlderCursor(res.lastDoc);
+      setMessagesOlderHasMore(res.hasMore);
+      setHasLoadedOlderMessages(true);
+    } catch (err) {
+      setChatError(
+        formatFriendlyFirestoreError(err, 'Impossible de charger les messages précédents.')
+      );
+    } finally {
+      setLoadingOlderMessages(false);
+    }
+  };
 
   const visibleMessages = useMemo(() => {
     if (!hiddenUserIds || hiddenUserIds.size === 0) return messages;
@@ -1172,6 +1279,34 @@ export function CustomSalonRoomView({
                   ))}
                 </div>
               )}
+
+              {((salon.visibility === 'private' && canLoadMorePrivateStories) ||
+                (salon.visibility !== 'private' &&
+                  hasMorePublicStories &&
+                  onLoadMorePublicStories)) && (
+                <div className="pt-2 flex justify-center">
+                  <button
+                    type="button"
+                    disabled={
+                      salon.visibility === 'private'
+                        ? loadingMorePrivateStories
+                        : loadingMorePublicStories
+                    }
+                    onClick={() =>
+                      salon.visibility === 'private'
+                        ? void handleLoadMorePrivateStories()
+                        : onLoadMorePublicStories?.()
+                    }
+                    className="min-h-[40px] px-5 py-2 text-xs font-medium text-stone-800 dark:text-slate-200 bg-white dark:bg-white/[0.04] border border-stone-200 dark:border-white/[0.10] rounded-full hover:border-stone-400 dark:hover:border-white/25 disabled:opacity-60 transition-colors"
+                  >
+                    {(salon.visibility === 'private'
+                      ? loadingMorePrivateStories
+                      : loadingMorePublicStories)
+                      ? 'Chargement des récits…'
+                      : 'Charger plus de récits'}
+                  </button>
+                </div>
+              )}
             </section>
           )}
 
@@ -1238,7 +1373,22 @@ export function CustomSalonRoomView({
                         Aucun message pour le moment. Ouvrez la conversation !
                       </p>
                     ) : (
-                      visibleMessages.map((msg) => {
+                      <>
+                        {canLoadOlderMessages && (
+                          <div className="flex justify-center pb-1">
+                            <button
+                              type="button"
+                              disabled={loadingOlderMessages}
+                              onClick={() => void handleLoadOlderMessages()}
+                              className="min-h-[32px] px-3.5 py-1 text-xs font-medium text-stone-700 dark:text-stone-200 bg-[#FBF9F5] dark:bg-stone-950 border border-stone-200 dark:border-stone-700 rounded-full hover:border-stone-400 disabled:opacity-60 transition-colors"
+                            >
+                              {loadingOlderMessages
+                                ? 'Chargement…'
+                                : 'Charger les messages précédents'}
+                            </button>
+                          </div>
+                        )}
+                        {visibleMessages.map((msg) => {
                         const canDeleteMsg = msg.senderId === user.uid || canModerateSalon;
                         const canReportMsg = Boolean(onOpenReport && msg.senderId !== user.uid);
                         const cleanText = stripSharedStoryUrlFromText(msg.content);
@@ -1320,7 +1470,8 @@ export function CustomSalonRoomView({
                             />
                           </div>
                         );
-                      })
+                      })}
+                      </>
                     )}
                   </div>
 

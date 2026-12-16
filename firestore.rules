@@ -699,6 +699,41 @@ service cloud.firestore {
         && (!('coverUrl' in data) || (data.coverUrl is string && data.coverUrl.size() <= 160000 && isValidSafeImageUrl(data.coverUrl)));
     }
 
+    function isValidLegacyStorySafeUpdate(data, oldData) {
+      let changed = data.diff(oldData).affectedKeys();
+      return changed.hasOnly([
+          'visibility', 'isAnonymous', 'authorName', 'seriesStatus',
+          'excerpt', 'readingMinutes', 'promptQuestion',
+          'taggedMemberIds', 'taggedMembers', 'minAge', 'isMature',
+          'coverUrl', 'themeTrackUrl', 'updatedAt'
+        ])
+        && (
+          !('visibility' in changed)
+          || data.visibility == 'private'
+        )
+        && (!('customSalonVisibility' in oldData) || oldData.customSalonVisibility != 'private' || data.visibility == 'private')
+        && (!('isAnonymous' in changed) || data.isAnonymous is bool)
+        && (!('authorName' in changed) || (data.authorName is string && data.authorName.size() >= 2 && data.authorName.size() <= 60))
+        && (!('seriesStatus' in changed) || data.seriesStatus in ['complet', 'en-cours', 'termine'])
+        && (!('excerpt' in changed) || (data.excerpt is string && data.excerpt.size() >= 10 && data.excerpt.size() <= 300))
+        && (!('readingMinutes' in changed) || (data.readingMinutes is int && data.readingMinutes >= 1 && data.readingMinutes <= 60))
+        && (!('promptQuestion' in changed) || (data.promptQuestion is string && data.promptQuestion.size() <= 240))
+        && (!('taggedMemberIds' in changed) || isValidUidList10(data.taggedMemberIds))
+        && (!('taggedMembers' in changed) || isValidTaggedMembersList(data.taggedMembers))
+        && (!('minAge' in changed) || (data.minAge is int && data.minAge in [0, 13, 16, 18]))
+        && (!('isMature' in changed) || data.isMature is bool)
+        && (!('coverUrl' in changed) || (data.coverUrl is string && data.coverUrl.size() <= 160000 && isValidSafeImageUrl(data.coverUrl)))
+        && (!('themeTrackUrl' in changed) || (data.themeTrackUrl is string && data.themeTrackUrl.size() <= 1000 && isValidSafeMusicUrl(data.themeTrackUrl)))
+        && (
+          !('resonanceCount' in oldData)
+          || ('resonanceCount' in data && data.resonanceCount == oldData.resonanceCount)
+        )
+        && (
+          !('echoCount' in oldData)
+          || ('echoCount' in data && data.echoCount == oldData.echoCount)
+        );
+    }
+
     function isValidChapter(data) {
       return data.keys().hasAll([
           'chapterId', 'storyId', 'authorId', 'storyVisibility',
@@ -1255,7 +1290,18 @@ service cloud.firestore {
 
     // Public author cards (no PII)
     match /publicProfiles/{userId} {
-      allow get: if isValidId(userId);
+      allow get: if isValidId(userId)
+        && (
+          (resource == null && isOwner(userId))
+          || (
+            resource != null
+            && (
+              existing().discoverable == true
+              || isOwner(userId)
+              || isAdminEmail()
+            )
+          )
+        );
       allow list: if isSignedIn()
         && (resource.data.discoverable == true || resource.data.userId == request.auth.uid);
       allow create: if isVerifiedUser()
@@ -1318,7 +1364,12 @@ service cloud.firestore {
 
       // Yope-style profile wall cards
       match /wallItems/{itemId} {
-        allow get: if isValidId(userId) && isValidId(itemId);
+        allow get: if isValidId(userId)
+          && isValidId(itemId)
+          && (
+            (resource != null && existing().visibility == 'public')
+            || isOwner(userId)
+          );
         allow list: if resource.data.visibility == 'public';
         allow create: if isVerifiedUser()
           && isValidId(userId)
@@ -1622,15 +1673,15 @@ service cloud.firestore {
 
       allow update: if isVerifiedUser()
         && isValidId(storyId)
-        && isValidStory(incoming())
         && incoming().storyId == existing().storyId
         && incoming().authorId == existing().authorId
         && incoming().createdAt == existing().createdAt
-        && incoming().updatedAt == request.time
         && (
           // Action A: Author edits story content, format, age metadata, cadence, or visibility
           (
-            existing().authorId == request.auth.uid
+            isValidStory(incoming())
+            && incoming().updatedAt == request.time
+            && existing().authorId == request.auth.uid
             && incoming().resonanceCount == existing().resonanceCount
             && incoming().echoCount == existing().echoCount
             && (!('customSalonVisibility' in existing()) || existing().customSalonVisibility != 'private' || incoming().visibility == 'private')
@@ -1666,9 +1717,18 @@ service cloud.firestore {
             )
           )
           ||
+          // Action A2: Author privatizes or updates metadata/anonymity on legacy or short stories safely
+          (
+            incoming().updatedAt == request.time
+            && existing().authorId == request.auth.uid
+            && isValidLegacyStorySafeUpdate(incoming(), existing())
+          )
+          ||
           // Action B: Atomic resonance toggle on a public story
           (
-            existing().visibility == 'public'
+            isValidStory(incoming())
+            && incoming().updatedAt == request.time
+            && existing().visibility == 'public'
             && incoming().diff(existing()).affectedKeys().hasOnly(['resonanceCount', 'updatedAt'])
             && (
               (
@@ -1687,7 +1747,9 @@ service cloud.firestore {
           ||
           // Action C: Atomic echo/comment increment on a public story
           (
-            existing().visibility == 'public'
+            isValidStory(incoming())
+            && incoming().updatedAt == request.time
+            && existing().visibility == 'public'
             && 'lastEchoId' in incoming()
             && incoming().echoCount == existing().echoCount + 1
             && incoming().diff(existing()).affectedKeys().hasOnly(['echoCount', 'lastEchoId', 'updatedAt'])
@@ -1697,7 +1759,9 @@ service cloud.firestore {
           ||
           // Action D: Author atomically publishes a new chapter in serialized novel
           (
-            existing().authorId == request.auth.uid
+            isValidStory(incoming())
+            && incoming().updatedAt == request.time
+            && existing().authorId == request.auth.uid
             && 'lastChapterId' in incoming()
             && 'chapterCount' in incoming()
             && (
@@ -1711,22 +1775,26 @@ service cloud.firestore {
             && existsAfter(/databases/$(database)/documents/stories/$(storyId)/chapters/$(incoming().lastChapterId))
           )
           ||
-          // Action E: Atomic view increment on a public story
+          // Action E: Atomic view increment on a public story (preserves updatedAt so reading does not bump feed order)
           (
-            existing().visibility == 'public'
+            isValidStory(incoming())
+            && incoming().updatedAt == existing().updatedAt
+            && existing().visibility == 'public'
             && 'lastViewId' in incoming()
             && (
               ('viewCount' in existing() && incoming().viewCount == existing().viewCount + 1)
               || (!('viewCount' in existing()) && incoming().viewCount == 1)
             )
-            && incoming().diff(existing()).affectedKeys().hasOnly(['viewCount', 'lastViewId', 'updatedAt'])
+            && incoming().diff(existing()).affectedKeys().hasOnly(['viewCount', 'lastViewId'])
             && !exists(/databases/$(database)/documents/stories/$(storyId)/views/$(incoming().lastViewId))
             && existsAfter(/databases/$(database)/documents/stories/$(storyId)/views/$(incoming().lastViewId))
           )
           ||
           // Action F: Admin removes an echo and decrements echoCount atomically
           (
-            isAdminEmail()
+            isValidStory(incoming())
+            && incoming().updatedAt == request.time
+            && isAdminEmail()
             && existing().echoCount > 0
             && incoming().echoCount == existing().echoCount - 1
             && incoming().diff(existing()).affectedKeys().hasOnly(['echoCount', 'updatedAt'])
@@ -2052,9 +2120,11 @@ service cloud.firestore {
 
     // Official predefined salon moderators (assigned by global admin)
     match /salons/{salonId}/moderators/{userId} {
-      allow get: if isValidSalonId(salonId)
+      allow get: if isSignedIn()
+        && isValidSalonId(salonId)
         && isValidId(userId);
-      allow list: if isValidSalonId(salonId)
+      allow list: if isSignedIn()
+        && isValidSalonId(salonId)
         && resource.data.salonId == salonId;
       allow create: if isAdminEmail()
         && isValidSalonId(salonId)
@@ -2072,10 +2142,21 @@ service cloud.firestore {
         && isValidId(userId);
     }
 
+    // Collection-group query allowing signed-in members to list only their own membership records
+    match /{path=**}/members/{userId} {
+      allow list: if isSignedIn()
+        && resource.data.userId == request.auth.uid;
+    }
+
     // User-created community salons with custom admission rules & profile avatars
     match /customSalons/{salonId} {
-      allow get: if isValidId(salonId);
-      allow list: if resource.data.visibility in ['public', 'private'];
+      allow get: if isValidId(salonId)
+        && (
+          existing().visibility == 'public'
+          || (isSignedIn() && existing().visibility == 'private')
+        );
+      allow list: if resource.data.visibility == 'public'
+        || (isSignedIn() && resource.data.visibility == 'private');
 
       allow create: if isVerifiedUser()
         && isValidId(salonId)
@@ -2422,9 +2503,10 @@ service cloud.firestore {
         )
         && incoming().createdAt == existing().createdAt
         && (
-          // Action A: Participant sends a new message
+          // Action A: Participant sends a new message (and may atomically reopen an archived exchange)
           (
-            existing().status == 'active'
+            existing().status in ['active', 'archived']
+            && incoming().status == 'active'
             && incoming().updatedAt == request.time
             && incoming().lastSenderId == request.auth.uid
             && (!('hiddenFor' in incoming()) || incoming().hiddenFor.size() == 0)
@@ -2432,13 +2514,13 @@ service cloud.firestore {
             && (
               (
                 request.auth.uid == existing().initiatorId
-                && incoming().diff(existing()).affectedKeys().hasOnly(['lastMessagePreview', 'lastSenderId', 'hiddenFor', 'updatedAt', 'initiatorReadAt'])
+                && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'lastMessagePreview', 'lastSenderId', 'hiddenFor', 'updatedAt', 'initiatorReadAt'])
                 && (!('initiatorReadAt' in incoming()) || incoming().initiatorReadAt == request.time)
               )
               ||
               (
                 request.auth.uid == existing().recipientId
-                && incoming().diff(existing()).affectedKeys().hasOnly(['lastMessagePreview', 'lastSenderId', 'hiddenFor', 'updatedAt', 'recipientReadAt'])
+                && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'lastMessagePreview', 'lastSenderId', 'hiddenFor', 'updatedAt', 'recipientReadAt'])
                 && (!('recipientReadAt' in incoming()) || incoming().recipientReadAt == request.time)
               )
             )

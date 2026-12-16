@@ -244,6 +244,16 @@ export function initAppUpdater(): void {
   if (initialized || typeof window === 'undefined') return;
   initialized = true;
 
+  if (import.meta.env.DEV) {
+    if ('serviceWorker' in navigator) {
+      void navigator.serviceWorker
+        .getRegistrations()
+        .then((registrations) => Promise.all(registrations.map((reg) => reg.unregister())))
+        .catch(() => {});
+    }
+    return;
+  }
+
   hadInitialController = Boolean(navigator.serviceWorker?.controller);
   setState({
     isStandalone: detectStandalone(),

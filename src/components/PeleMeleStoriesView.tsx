@@ -67,6 +67,9 @@ interface PeleMeleStoriesViewProps {
   publicStories: Story[];
   customSalons: CustomSalon[];
   storiesLoaded: boolean;
+  hasMoreStories?: boolean;
+  loadingMoreStories?: boolean;
+  onLoadMoreStories?: () => void;
   discoverableProfiles?: PublicProfile[];
   hiddenUserIds?: Set<string>;
   initialFocusMode?: 'all' | 'pour-vous';
@@ -89,6 +92,9 @@ export function PeleMeleStoriesView({
   publicStories,
   customSalons,
   storiesLoaded,
+  hasMoreStories = false,
+  loadingMoreStories = false,
+  onLoadMoreStories,
   discoverableProfiles = [],
   hiddenUserIds = new Set<string>(),
   initialFocusMode = 'all',
@@ -1020,6 +1026,19 @@ export function PeleMeleStoriesView({
                   </article>
                 );
               })}
+            </div>
+          )}
+
+          {hasMoreStories && onLoadMoreStories && (
+            <div className="pt-2 flex justify-center">
+              <button
+                type="button"
+                disabled={loadingMoreStories}
+                onClick={onLoadMoreStories}
+                className="min-h-[40px] px-5 py-2 text-xs font-medium text-stone-800 dark:text-slate-200 bg-white dark:bg-white/[0.04] border border-stone-200 dark:border-white/[0.10] rounded-full hover:border-stone-400 dark:hover:border-white/25 disabled:opacity-60 transition-colors"
+              >
+                {loadingMoreStories ? 'Chargement des récits…' : 'Charger plus de récits'}
+              </button>
             </div>
           )}
         </>

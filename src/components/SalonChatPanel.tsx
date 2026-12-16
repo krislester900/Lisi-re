@@ -5,11 +5,14 @@ import { checkLocalContentHygiene } from '../lib/contentRegulation';
 import { isModerationAdminEmail } from '../lib/moderationLabels';
 import {
   deleteSalonMessage,
+  fetchOlderSalonMessages,
   formatFriendlyFirestoreError,
+  PaginationCursor,
   runAutomatedContentBotGuard,
   sendSalonMessage,
   subscribeToSalonMessages,
 } from '../lib/storyService';
+import { mergeOlderChronologicalItems } from '../lib/paginationUtils';
 import { formatFrenchDate, THEME_MAP } from '../lib/themes';
 import { stripSharedStoryUrlFromText } from '../lib/storyShare';
 import { FIELD_LIMITS, PublicProfile, SalonMessage, Story, StoryThemeId } from '../types/story';
@@ -46,30 +49,73 @@ export function SalonChatPanel({
 }: SalonChatPanelProps) {
   const { user, profile, signInWithGoogle } = useAuth();
   const isGlobalAdmin = isModerationAdminEmail(user?.email);
-  const [messages, setMessages] = useState<SalonMessage[]>([]);
+  const [liveMessages, setLiveMessages] = useState<SalonMessage[]>([]);
+  const [olderMessages, setOlderMessages] = useState<SalonMessage[]>([]);
+  const [liveCursor, setLiveCursor] = useState<PaginationCursor>(null);
+  const [liveHasMore, setLiveHasMore] = useState(false);
+  const [olderCursor, setOlderCursor] = useState<PaginationCursor>(null);
+  const [olderHasMore, setOlderHasMore] = useState(false);
+  const [hasLoadedOlder, setHasLoadedOlder] = useState(false);
+  const [loadingOlder, setLoadingOlder] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const [draft, setDraft] = useState('');
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const listEndRef = useRef<HTMLDivElement | null>(null);
+  const lastNewestMessageIdRef = useRef<string | null>(null);
 
   const salon = THEME_MAP[salonId];
 
   useEffect(() => {
     setError(null);
+    setOlderMessages([]);
+    setLiveCursor(null);
+    setLiveHasMore(false);
+    setOlderCursor(null);
+    setOlderHasMore(false);
+    setHasLoadedOlder(false);
+    lastNewestMessageIdRef.current = null;
     if (!user) {
-      setMessages([]);
+      setLiveMessages([]);
       setLoaded(true);
       return;
     }
 
     setLoaded(false);
-    const unsub = subscribeToSalonMessages(salonId, (list) => {
-      setMessages(list);
+    const unsub = subscribeToSalonMessages(salonId, (list, meta) => {
+      setLiveMessages(list);
+      setLiveCursor(meta?.lastDoc ?? null);
+      setLiveHasMore(Boolean(meta?.hasMore));
       setLoaded(true);
     });
     return () => unsub();
   }, [salonId, user]);
+
+  const messages = useMemo(
+    () => mergeOlderChronologicalItems(olderMessages, liveMessages, (m) => m.messageId),
+    [olderMessages, liveMessages]
+  );
+
+  const canLoadOlder = hasLoadedOlder ? olderHasMore : liveHasMore;
+
+  const handleLoadOlderMessages = async () => {
+    const cursor = hasLoadedOlder ? olderCursor : liveCursor;
+    if (!cursor || loadingOlder) return;
+    setLoadingOlder(true);
+    try {
+      const res = await fetchOlderSalonMessages(salonId, cursor);
+      setOlderMessages((prev) =>
+        mergeOlderChronologicalItems(res.items, prev, (m) => m.messageId)
+      );
+      setOlderCursor(res.lastDoc);
+      setOlderHasMore(res.hasMore);
+      setHasLoadedOlder(true);
+    } catch (err) {
+      setError(formatFriendlyFirestoreError(err, 'Impossible de charger les messages précédents.'));
+    } finally {
+      setLoadingOlder(false);
+    }
+  };
 
   const visibleMessages = useMemo(() => {
     if (!hiddenUserIds || hiddenUserIds.size === 0) return messages;
@@ -77,8 +123,12 @@ export function SalonChatPanel({
   }, [messages, hiddenUserIds]);
 
   useEffect(() => {
-    listEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [visibleMessages.length]);
+    const newestId = visibleMessages[visibleMessages.length - 1]?.messageId ?? null;
+    if (newestId && newestId !== lastNewestMessageIdRef.current) {
+      lastNewestMessageIdRef.current = newestId;
+      listEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    }
+  }, [visibleMessages]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -188,7 +238,20 @@ export function SalonChatPanel({
             </p>
           </div>
         ) : (
-          visibleMessages.map((msg) => {
+          <>
+            {canLoadOlder && (
+              <div className="flex justify-center pb-2">
+                <button
+                  type="button"
+                  disabled={loadingOlder}
+                  onClick={() => void handleLoadOlderMessages()}
+                  className="min-h-[32px] px-3.5 py-1 text-xs font-medium text-stone-700 dark:text-stone-200 bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-700 rounded-full hover:border-stone-400 disabled:opacity-60 transition-colors"
+                >
+                  {loadingOlder ? 'Chargement…' : 'Charger les messages précédents'}
+                </button>
+              </div>
+            )}
+            {visibleMessages.map((msg) => {
             const isMine = msg.senderId === user.uid;
             const canDeleteMsg = isMine || canModerate || isGlobalAdmin;
             const senderProfile = profilesByUserId?.get(msg.senderId);
@@ -270,7 +333,8 @@ export function SalonChatPanel({
                 </div>
               </div>
             );
-          })
+          })}
+          </>
         )}
         <div ref={listEndRef} />
       </div>

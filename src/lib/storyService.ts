@@ -3,14 +3,19 @@ import {
   collection,
   deleteDoc,
   doc,
+  DocumentData,
   getDoc,
   getDocs,
   increment,
   limit,
   onSnapshot,
+  orderBy,
+  Query,
+  QueryDocumentSnapshot,
   query,
   serverTimestamp,
   setDoc,
+  startAfter,
   Timestamp,
   updateDoc,
   where,
@@ -107,6 +112,102 @@ function isPermissionDeniedError(err: unknown): boolean {
   }
   const message = err instanceof Error ? err.message : String(err);
   return message.toLowerCase().includes('permission');
+}
+
+function isMissingIndexError(err: unknown): boolean {
+  if (!err || typeof err !== 'object') return false;
+  const code = (err as { code?: unknown }).code;
+  if (code === 'failed-precondition') return true;
+  const message = err instanceof Error ? err.message : String(err);
+  return message.toLowerCase().includes('requires an index');
+}
+
+export type PaginationCursor = QueryDocumentSnapshot<DocumentData> | null;
+
+export interface PaginationMeta {
+  lastDoc: PaginationCursor;
+  hasMore: boolean;
+}
+
+export interface PaginatedResult<T> {
+  items: T[];
+  lastDoc: PaginationCursor;
+  hasMore: boolean;
+}
+
+function subscribeWithOrderedFallback<T>(params: {
+  path: string;
+  pageSize: number;
+  buildOrderedQuery: () => Query<DocumentData>;
+  buildFallbackQuery: () => Query<DocumentData>;
+  sortFallback?: (items: T[]) => T[];
+  mapItems?: (items: T[]) => T[];
+  onData: (items: T[], meta: PaginationMeta) => void;
+}): () => void {
+  let activeUnsub = () => {};
+  let disposed = false;
+
+  const start = (ordered: boolean) => {
+    const q = ordered ? params.buildOrderedQuery() : params.buildFallbackQuery();
+    activeUnsub = onSnapshot(
+      q,
+      (snapshot) => {
+        const raw = snapshot.docs.map((d) => d.data() as T);
+        const sorted = ordered
+          ? params.mapItems
+            ? params.mapItems(raw)
+            : raw
+          : params.sortFallback
+            ? params.sortFallback([...raw])
+            : raw;
+        const lastDoc =
+          ordered && snapshot.docs.length > 0
+            ? snapshot.docs[snapshot.docs.length - 1]
+            : null;
+        params.onData(sorted, {
+          lastDoc,
+          hasMore: ordered && snapshot.docs.length >= params.pageSize,
+        });
+      },
+      (error) => {
+        if (ordered && isMissingIndexError(error) && !disposed) {
+          start(false);
+          return;
+        }
+        handleFirestoreError(error, OperationType.LIST, params.path);
+      }
+    );
+  };
+
+  start(true);
+  return () => {
+    disposed = true;
+    activeUnsub();
+  };
+}
+
+async function fetchMorePaginatedDocs<T>(params: {
+  path: string;
+  buildQuery: () => Query<DocumentData>;
+  pageSize: number;
+  transform?: (items: T[]) => T[];
+}): Promise<PaginatedResult<T>> {
+  try {
+    const snap = await getDocs(params.buildQuery());
+    const raw = snap.docs.map((d) => d.data() as T);
+    const items = params.transform ? params.transform(raw) : raw;
+    const lastDoc = snap.docs.length > 0 ? snap.docs[snap.docs.length - 1] : null;
+    return {
+      items,
+      lastDoc,
+      hasMore: snap.docs.length >= params.pageSize,
+    };
+  } catch (error) {
+    if (isMissingIndexError(error)) {
+      return { items: [], lastDoc: null, hasMore: false };
+    }
+    handleFirestoreError(error, OperationType.LIST, params.path);
+  }
 }
 
 function buildSafeDiagnosticTag(parsed?: {
@@ -363,6 +464,10 @@ export function subscribeToPublicProfile(
       onData(snap.exists() ? (snap.data() as PublicProfile) : null);
     },
     (error) => {
+      if (isPermissionDeniedError(error) && auth.currentUser?.uid !== userId) {
+        onData(null);
+        return;
+      }
       handleFirestoreError(error, OperationType.GET, path);
     }
   );
@@ -474,22 +579,49 @@ export async function updateUserFavoriteThemes(
   });
 }
 
+const DISCOVERABLE_PROFILES_PAGE_SIZE = 30;
+
 export function subscribeToDiscoverableProfiles(
-  onData: (profiles: PublicProfile[]) => void
+  onData: (profiles: PublicProfile[], meta?: PaginationMeta) => void
 ): () => void {
-  const path = 'publicProfiles';
-  const q = query(collection(db, 'publicProfiles'), where('discoverable', '==', true), limit(80));
-  return onSnapshot(
-    q,
-    (snapshot) => {
-      const list = snapshot.docs.map((d) => d.data() as PublicProfile);
-      list.sort((a, b) => a.displayName.localeCompare(b.displayName, 'fr'));
-      onData(list);
-    },
-    (error) => {
-      handleFirestoreError(error, OperationType.LIST, path);
-    }
-  );
+  return subscribeWithOrderedFallback<PublicProfile>({
+    path: 'publicProfiles',
+    pageSize: DISCOVERABLE_PROFILES_PAGE_SIZE,
+    buildOrderedQuery: () =>
+      query(
+        collection(db, 'publicProfiles'),
+        where('discoverable', '==', true),
+        orderBy('displayName', 'asc'),
+        limit(DISCOVERABLE_PROFILES_PAGE_SIZE)
+      ),
+    buildFallbackQuery: () =>
+      query(
+        collection(db, 'publicProfiles'),
+        where('discoverable', '==', true),
+        limit(DISCOVERABLE_PROFILES_PAGE_SIZE)
+      ),
+    sortFallback: (list) => list.sort((a, b) => a.displayName.localeCompare(b.displayName, 'fr')),
+    onData,
+  });
+}
+
+export async function fetchMoreDiscoverableProfiles(
+  cursor: PaginationCursor,
+  pageSize = DISCOVERABLE_PROFILES_PAGE_SIZE
+): Promise<PaginatedResult<PublicProfile>> {
+  if (!cursor) return { items: [], lastDoc: null, hasMore: false };
+  return fetchMorePaginatedDocs<PublicProfile>({
+    path: 'publicProfiles',
+    pageSize,
+    buildQuery: () =>
+      query(
+        collection(db, 'publicProfiles'),
+        where('discoverable', '==', true),
+        orderBy('displayName', 'asc'),
+        startAfter(cursor),
+        limit(pageSize)
+      ),
+  });
 }
 
 export async function fetchPublicProfile(userId: string): Promise<PublicProfile | null> {
@@ -499,6 +631,9 @@ export async function fetchPublicProfile(userId: string): Promise<PublicProfile 
     const snap = await getDoc(doc(db, 'publicProfiles', userId));
     return snap.exists() ? (snap.data() as PublicProfile) : null;
   } catch (error) {
+    if (isPermissionDeniedError(error) && auth.currentUser?.uid !== userId) {
+      return null;
+    }
     handleFirestoreError(error, OperationType.GET, path);
   }
 }
@@ -608,37 +743,46 @@ export async function updatePublicProfile(
 
   const path = `publicProfiles/${userId}`;
   await ensurePublicProfileReady(currentUser);
-  await runVerifiedMutationWithRetry(currentUser, OperationType.UPDATE, path, () =>
-    updateDoc(doc(db, 'publicProfiles', userId), updateFields)
-  );
-
-  try {
+  await runVerifiedMutationWithRetry(currentUser, OperationType.UPDATE, path, async () => {
+    const profileRef = doc(db, 'publicProfiles', userId);
     const welcomeRef = doc(db, 'memberWelcomes', userId);
-    const welcomeSnap = await getDoc(welcomeRef);
-    if (welcomeSnap.exists()) {
-      const welcomePatch: Record<string, unknown> = {
-        displayName,
-        headline: clampString(
-          `Bienvenue sur Lisière, ${displayName}`,
-          FIELD_LIMITS.welcomeHeadline.max
-        ),
-        message: clampString(
-          `${displayName} vient de rejoindre les salons de Lisière. Souhaitez-lui la bienvenue ou invitez-le à découvrir vos récits.`,
-          FIELD_LIMITS.welcomeMessage.max
-        ),
-        updatedAt: serverTimestamp(),
-      };
-      if (payload.avatarUrl !== undefined) {
-        welcomePatch.avatarUrl = updateFields.avatarUrl;
-      }
-      if (payload.discoverable !== undefined) {
-        welcomePatch.isPublic = Boolean(payload.discoverable);
-      }
-      await updateDoc(welcomeRef, welcomePatch);
+    let welcomeExists = false;
+    try {
+      const welcomeSnap = await getDoc(welcomeRef);
+      welcomeExists = welcomeSnap.exists();
+    } catch {
+      welcomeExists = false;
     }
-  } catch (err) {
-    console.warn('Synchronisation annonce de bienvenue ignorée:', err);
-  }
+
+    if (!welcomeExists) {
+      await updateDoc(profileRef, updateFields);
+      return;
+    }
+
+    const welcomePatch: Record<string, unknown> = {
+      displayName,
+      headline: clampString(
+        `Bienvenue sur Lisière, ${displayName}`,
+        FIELD_LIMITS.welcomeHeadline.max
+      ),
+      message: clampString(
+        `${displayName} vient de rejoindre les salons de Lisière. Souhaitez-lui la bienvenue ou invitez-le à découvrir vos récits.`,
+        FIELD_LIMITS.welcomeMessage.max
+      ),
+      updatedAt: serverTimestamp(),
+    };
+    if (payload.avatarUrl !== undefined) {
+      welcomePatch.avatarUrl = updateFields.avatarUrl;
+    }
+    if (payload.discoverable !== undefined) {
+      welcomePatch.isPublic = Boolean(payload.discoverable);
+    }
+
+    const batch = writeBatch(db);
+    batch.update(profileRef, updateFields);
+    batch.update(welcomeRef, welcomePatch);
+    await batch.commit();
+  });
 }
 
 export async function updateProfilePhotoGallerySettings(
@@ -723,30 +867,36 @@ export async function updateMemberProfileBadges(
 
 export function subscribeToWallItems(
   userId: string,
-  onData: (items: WallItem[]) => void
+  onData: (items: WallItem[], meta?: PaginationMeta) => void
 ): () => void {
   const path = `publicProfiles/${userId}/wallItems`;
-  const q = query(
-    collection(db, 'publicProfiles', userId, 'wallItems'),
-    where('visibility', '==', 'public'),
-    limit(60)
-  );
-  return onSnapshot(
-    q,
-    (snapshot) => {
-      const list = snapshot.docs.map((d) => d.data() as WallItem);
+  const pageSize = 30;
+  return subscribeWithOrderedFallback<WallItem>({
+    path,
+    pageSize,
+    buildOrderedQuery: () =>
+      query(
+        collection(db, 'publicProfiles', userId, 'wallItems'),
+        where('visibility', '==', 'public'),
+        orderBy('displayOrder', 'asc'),
+        orderBy('createdAt', 'desc'),
+        limit(pageSize)
+      ),
+    buildFallbackQuery: () =>
+      query(
+        collection(db, 'publicProfiles', userId, 'wallItems'),
+        where('visibility', '==', 'public'),
+        limit(pageSize)
+      ),
+    sortFallback: (list) =>
       list.sort((a, b) => {
         const orderA = typeof a.displayOrder === 'number' ? a.displayOrder : 0;
         const orderB = typeof b.displayOrder === 'number' ? b.displayOrder : 0;
         if (orderA !== orderB) return orderA - orderB;
         return toTimestampMs(b.createdAt) - toTimestampMs(a.createdAt);
-      });
-      onData(list);
-    },
-    (error) => {
-      handleFirestoreError(error, OperationType.LIST, path);
-    }
-  );
+      }),
+    onData,
+  });
 }
 
 export interface CreateWallItemInput {
@@ -918,39 +1068,92 @@ export async function deleteWallItem(ownerId: string, itemId: string): Promise<v
 
 // --- Stories & Wattpad-style Serialized Novels ---
 
-export function subscribeToPublicStories(onData: (stories: Story[]) => void): () => void {
-  const path = 'stories';
-  const q = query(collection(db, 'stories'), where('visibility', '==', 'public'), limit(80));
-  return onSnapshot(
-    q,
-    (snapshot) => {
-      const list = snapshot.docs.map((d) => d.data() as Story);
-      list.sort((a, b) => toTimestampMs(b.updatedAt || b.createdAt) - toTimestampMs(a.updatedAt || a.createdAt));
-      onData(list);
-    },
-    (error) => {
-      handleFirestoreError(error, OperationType.LIST, path);
-    }
-  );
+const PUBLIC_STORIES_PAGE_SIZE = 25;
+const USER_STORIES_PAGE_SIZE = 30;
+
+export function subscribeToPublicStories(
+  onData: (stories: Story[], meta?: PaginationMeta) => void
+): () => void {
+  return subscribeWithOrderedFallback<Story>({
+    path: 'stories',
+    pageSize: PUBLIC_STORIES_PAGE_SIZE,
+    buildOrderedQuery: () =>
+      query(
+        collection(db, 'stories'),
+        where('visibility', '==', 'public'),
+        orderBy('updatedAt', 'desc'),
+        limit(PUBLIC_STORIES_PAGE_SIZE)
+      ),
+    buildFallbackQuery: () =>
+      query(
+        collection(db, 'stories'),
+        where('visibility', '==', 'public'),
+        limit(PUBLIC_STORIES_PAGE_SIZE)
+      ),
+    sortFallback: (list) =>
+      list.sort((a, b) => toTimestampMs(b.updatedAt || b.createdAt) - toTimestampMs(a.updatedAt || a.createdAt)),
+    onData,
+  });
+}
+
+export async function fetchMorePublicStories(
+  cursor: PaginationCursor,
+  pageSize = PUBLIC_STORIES_PAGE_SIZE
+): Promise<PaginatedResult<Story>> {
+  if (!cursor) return { items: [], lastDoc: null, hasMore: false };
+  return fetchMorePaginatedDocs<Story>({
+    path: 'stories',
+    pageSize,
+    buildQuery: () =>
+      query(
+        collection(db, 'stories'),
+        where('visibility', '==', 'public'),
+        orderBy('updatedAt', 'desc'),
+        startAfter(cursor),
+        limit(pageSize)
+      ),
+  });
 }
 
 export function subscribeToUserStories(
   authorId: string,
-  onData: (stories: Story[]) => void
+  onData: (stories: Story[], meta?: PaginationMeta) => void
 ): () => void {
-  const path = 'stories';
-  const q = query(collection(db, 'stories'), where('authorId', '==', authorId), limit(60));
-  return onSnapshot(
-    q,
-    (snapshot) => {
-      const list = snapshot.docs.map((d) => d.data() as Story);
-      list.sort((a, b) => toTimestampMs(b.createdAt) - toTimestampMs(a.createdAt));
-      onData(list);
-    },
-    (error) => {
-      handleFirestoreError(error, OperationType.LIST, path);
-    }
-  );
+  return subscribeWithOrderedFallback<Story>({
+    path: 'stories',
+    pageSize: USER_STORIES_PAGE_SIZE,
+    buildOrderedQuery: () =>
+      query(
+        collection(db, 'stories'),
+        where('authorId', '==', authorId),
+        orderBy('createdAt', 'desc'),
+        limit(USER_STORIES_PAGE_SIZE)
+      ),
+    buildFallbackQuery: () =>
+      query(collection(db, 'stories'), where('authorId', '==', authorId), limit(USER_STORIES_PAGE_SIZE)),
+    sortFallback: (list) => list.sort((a, b) => toTimestampMs(b.createdAt) - toTimestampMs(a.createdAt)),
+    onData,
+  });
+}
+
+export async function fetchMoreUserStories(
+  authorId: string,
+  cursor: PaginationCursor,
+  pageSize = USER_STORIES_PAGE_SIZE
+): Promise<PaginatedResult<Story>> {
+  if (!cursor || !ID_PATTERN.test(authorId)) return { items: [], lastDoc: null, hasMore: false };
+  return fetchMorePaginatedDocs<Story>({
+    path: 'stories',
+    pageSize,
+    buildQuery: () =>
+      query(
+        collection(db, 'stories'),
+        where('authorId', '==', authorId),
+        orderBy('createdAt', 'desc'),
+        startAfter(cursor),
+        limit(pageSize)
+      ),
+  });
 }
 
 export interface StoryCustomSalonTarget {
@@ -1915,31 +2118,47 @@ export function subscribeToStoryChapters(
     return () => {};
   }
   const path = `stories/${storyId}/chapters`;
-  const q =
-    storyVisibility === 'public'
-      ? query(
-          collection(db, 'stories', storyId, 'chapters'),
-          where('storyVisibility', '==', 'public'),
-          limit(100)
-        )
-      : customSalonVisibility === 'private'
-        ? query(collection(db, 'stories', storyId, 'chapters'), limit(100))
-        : query(
+  const pageSize = 50;
+  return subscribeWithOrderedFallback<Chapter>({
+    path,
+    pageSize,
+    buildOrderedQuery: () =>
+      storyVisibility === 'public'
+        ? query(
             collection(db, 'stories', storyId, 'chapters'),
-            where('authorId', '==', userId),
-            limit(100)
-          );
-  return onSnapshot(
-    q,
-    (snapshot) => {
-      const list = snapshot.docs.map((d) => d.data() as Chapter);
-      list.sort((a, b) => a.chapterNumber - b.chapterNumber);
-      onData(list);
-    },
-    (error) => {
-      handleFirestoreError(error, OperationType.LIST, path);
-    }
-  );
+            where('storyVisibility', '==', 'public'),
+            orderBy('chapterNumber', 'asc'),
+            limit(pageSize)
+          )
+        : customSalonVisibility === 'private'
+          ? query(
+              collection(db, 'stories', storyId, 'chapters'),
+              orderBy('chapterNumber', 'asc'),
+              limit(pageSize)
+            )
+          : query(
+              collection(db, 'stories', storyId, 'chapters'),
+              where('authorId', '==', userId),
+              orderBy('chapterNumber', 'asc'),
+              limit(pageSize)
+            ),
+    buildFallbackQuery: () =>
+      storyVisibility === 'public'
+        ? query(
+            collection(db, 'stories', storyId, 'chapters'),
+            where('storyVisibility', '==', 'public'),
+            limit(pageSize)
+          )
+        : customSalonVisibility === 'private'
+          ? query(collection(db, 'stories', storyId, 'chapters'), limit(pageSize))
+          : query(
+              collection(db, 'stories', storyId, 'chapters'),
+              where('authorId', '==', userId),
+              limit(pageSize)
+            ),
+    sortFallback: (list) => list.sort((a, b) => a.chapterNumber - b.chapterNumber),
+    onData: (list) => onData(list),
+  });
 }
 
 export async function addStoryChapter(params: {
@@ -2261,7 +2480,6 @@ export async function recordStoryView(
     batch.update(storyRef, {
       viewCount: increment(1),
       lastViewId: viewId,
-      updatedAt: serverTimestamp(),
     });
     await batch.commit();
   } catch (error) {
@@ -2269,9 +2487,20 @@ export async function recordStoryView(
   }
 }
 
+const TIMELINE_CACHE_TTL_MS = 2 * 60 * 1000;
+const authorTimelineCache = new Map<
+  string,
+  {
+    expiresAt: number;
+    signature: string;
+    data: { views: StoryViewEvent[]; resonances: StoryResonanceEvent[] };
+  }
+>();
+
 export async function fetchAuthorReadingTimeline(
   authorId: string,
-  stories: Story[]
+  stories: Story[],
+  daysRange = 30
 ): Promise<{ views: StoryViewEvent[]; resonances: StoryResonanceEvent[] }> {
   assertValidId(authorId, 'authorId');
   const publicStories = stories.filter((s) => s.visibility === 'public' && s.authorId === authorId);
@@ -2279,27 +2508,76 @@ export async function fetchAuthorReadingTimeline(
     return { views: [], resonances: [] };
   }
 
+  const boundedDays = Math.max(1, Math.min(90, Math.round(daysRange)));
+  const cutoffDate = new Date();
+  cutoffDate.setDate(cutoffDate.getDate() - boundedDays);
+  const cutoffDateKey = formatLocalDateKey(cutoffDate);
+  const signature = `${cutoffDateKey}:${publicStories
+    .map((s) => `${s.storyId}:${s.viewCount ?? 0}:${s.resonanceCount ?? 0}`)
+    .sort()
+    .join('|')}`;
+
+  const cached = authorTimelineCache.get(authorId);
+  if (cached && cached.expiresAt > Date.now() && cached.signature === signature) {
+    return cached.data;
+  }
+
   const perStoryResults = await Promise.all(
-    publicStories.map(async (story) => {
+    publicStories.slice(0, 25).map(async (story) => {
       try {
+        const fetchViews = async () => {
+          try {
+            return await getDocs(
+              query(
+                collection(db, 'stories', story.storyId, 'views'),
+                where('authorId', '==', authorId),
+                where('dateKey', '>=', cutoffDateKey),
+                orderBy('dateKey', 'desc'),
+                limit(250)
+              )
+            );
+          } catch (err) {
+            if (!isMissingIndexError(err)) throw err;
+            return await getDocs(
+              query(
+                collection(db, 'stories', story.storyId, 'views'),
+                where('authorId', '==', authorId),
+                limit(250)
+              )
+            );
+          }
+        };
+
+        const fetchResonances = async () => {
+          try {
+            return await getDocs(
+              query(
+                collection(db, 'stories', story.storyId, 'resonances'),
+                where('authorId', '==', authorId),
+                orderBy('createdAt', 'desc'),
+                limit(250)
+              )
+            );
+          } catch (err) {
+            if (!isMissingIndexError(err)) throw err;
+            return await getDocs(
+              query(
+                collection(db, 'stories', story.storyId, 'resonances'),
+                where('authorId', '==', authorId),
+                limit(250)
+              )
+            );
+          }
+        };
+
         const [viewsSnap, resonancesSnap] = await Promise.all([
-          getDocs(
-            query(
-              collection(db, 'stories', story.storyId, 'views'),
-              where('authorId', '==', authorId),
-              limit(250)
-            )
-          ),
-          getDocs(
-            query(
-              collection(db, 'stories', story.storyId, 'resonances'),
-              where('authorId', '==', authorId),
-              limit(250)
-            )
-          ),
+          fetchViews(),
+          fetchResonances(),
         ]);
         return {
-          views: viewsSnap.docs.map((d) => d.data() as StoryViewEvent),
+          views: viewsSnap.docs
+            .map((d) => d.data() as StoryViewEvent)
+            .filter((v) => !v.dateKey || v.dateKey >= cutoffDateKey),
           resonances: resonancesSnap.docs.map((d) => d.data() as StoryResonanceEvent),
         };
       } catch (err) {
@@ -2309,33 +2587,45 @@ export async function fetchAuthorReadingTimeline(
     })
   );
 
-  return {
+  const data = {
     views: perStoryResults.flatMap((r) => r.views),
     resonances: perStoryResults.flatMap((r) => r.resonances),
   };
+
+  authorTimelineCache.set(authorId, {
+    expiresAt: Date.now() + TIMELINE_CACHE_TTL_MS,
+    signature,
+    data,
+  });
+
+  return data;
 }
 
 export function subscribeToStoryEchoes(
   storyId: string,
-  onData: (echoes: Echo[]) => void
+  onData: (echoes: Echo[], meta?: PaginationMeta) => void
 ): () => void {
   const path = `stories/${storyId}/echoes`;
-  const q = query(
-    collection(db, 'stories', storyId, 'echoes'),
-    where('storyVisibility', '==', 'public'),
-    limit(100)
-  );
-  return onSnapshot(
-    q,
-    (snapshot) => {
-      const list = snapshot.docs.map((d) => d.data() as Echo);
-      list.sort((a, b) => toTimestampMs(a.createdAt) - toTimestampMs(b.createdAt));
-      onData(list);
-    },
-    (error) => {
-      handleFirestoreError(error, OperationType.LIST, path);
-    }
-  );
+  const pageSize = 50;
+  return subscribeWithOrderedFallback<Echo>({
+    path,
+    pageSize,
+    buildOrderedQuery: () =>
+      query(
+        collection(db, 'stories', storyId, 'echoes'),
+        where('storyVisibility', '==', 'public'),
+        orderBy('createdAt', 'asc'),
+        limit(pageSize)
+      ),
+    buildFallbackQuery: () =>
+      query(
+        collection(db, 'stories', storyId, 'echoes'),
+        where('storyVisibility', '==', 'public'),
+        limit(pageSize)
+      ),
+    sortFallback: (list) => list.sort((a, b) => toTimestampMs(a.createdAt) - toTimestampMs(b.createdAt)),
+    onData,
+  });
 }
 
 export async function addStoryEcho(
@@ -2435,22 +2725,26 @@ export function subscribeToStoryPassageReactions(
   onData: (reactions: PassageReaction[]) => void
 ): () => void {
   const path = `stories/${storyId}/passageReactions`;
-  const q = query(
-    collection(db, 'stories', storyId, 'passageReactions'),
-    where('storyVisibility', '==', 'public'),
-    limit(300)
-  );
-  return onSnapshot(
-    q,
-    (snapshot) => {
-      const list = snapshot.docs.map((d) => d.data() as PassageReaction);
-      list.sort((a, b) => toTimestampMs(a.createdAt) - toTimestampMs(b.createdAt));
-      onData(list);
-    },
-    (error) => {
-      handleFirestoreError(error, OperationType.LIST, path);
-    }
-  );
+  const pageSize = 120;
+  return subscribeWithOrderedFallback<PassageReaction>({
+    path,
+    pageSize,
+    buildOrderedQuery: () =>
+      query(
+        collection(db, 'stories', storyId, 'passageReactions'),
+        where('storyVisibility', '==', 'public'),
+        orderBy('createdAt', 'asc'),
+        limit(pageSize)
+      ),
+    buildFallbackQuery: () =>
+      query(
+        collection(db, 'stories', storyId, 'passageReactions'),
+        where('storyVisibility', '==', 'public'),
+        limit(pageSize)
+      ),
+    sortFallback: (list) => list.sort((a, b) => toTimestampMs(a.createdAt) - toTimestampMs(b.createdAt)),
+    onData: (list) => onData(list),
+  });
 }
 
 export async function upsertPassageReaction(params: {
@@ -2524,27 +2818,54 @@ export async function deletePassageReaction(
 
 // --- Salon Public Text-Only Chat ---
 
+const SALON_MESSAGES_PAGE_SIZE = 40;
+
 export function subscribeToSalonMessages(
   salonId: StoryThemeId,
-  onData: (messages: SalonMessage[]) => void
+  onData: (messages: SalonMessage[], meta?: PaginationMeta) => void
 ): () => void {
   const path = `salons/${salonId}/messages`;
-  const q = query(
-    collection(db, 'salons', salonId, 'messages'),
-    where('salonId', '==', salonId),
-    limit(150)
-  );
-  return onSnapshot(
-    q,
-    (snapshot) => {
-      const list = snapshot.docs.map((d) => d.data() as SalonMessage);
-      list.sort((a, b) => toTimestampMs(a.createdAt) - toTimestampMs(b.createdAt));
-      onData(list);
-    },
-    (error) => {
-      handleFirestoreError(error, OperationType.LIST, path);
-    }
-  );
+  return subscribeWithOrderedFallback<SalonMessage>({
+    path,
+    pageSize: SALON_MESSAGES_PAGE_SIZE,
+    buildOrderedQuery: () =>
+      query(
+        collection(db, 'salons', salonId, 'messages'),
+        where('salonId', '==', salonId),
+        orderBy('createdAt', 'desc'),
+        limit(SALON_MESSAGES_PAGE_SIZE)
+      ),
+    buildFallbackQuery: () =>
+      query(
+        collection(db, 'salons', salonId, 'messages'),
+        where('salonId', '==', salonId),
+        limit(SALON_MESSAGES_PAGE_SIZE)
+      ),
+    mapItems: (list) => [...list].reverse(),
+    sortFallback: (list) => list.sort((a, b) => toTimestampMs(a.createdAt) - toTimestampMs(b.createdAt)),
+    onData,
+  });
+}
+
+export async function fetchOlderSalonMessages(
+  salonId: StoryThemeId,
+  cursor: PaginationCursor,
+  pageSize = SALON_MESSAGES_PAGE_SIZE
+): Promise<PaginatedResult<SalonMessage>> {
+  if (!cursor) return { items: [], lastDoc: null, hasMore: false };
+  return fetchMorePaginatedDocs<SalonMessage>({
+    path: `salons/${salonId}/messages`,
+    pageSize,
+    buildQuery: () =>
+      query(
+        collection(db, 'salons', salonId, 'messages'),
+        where('salonId', '==', salonId),
+        orderBy('createdAt', 'desc'),
+        startAfter(cursor),
+        limit(pageSize)
+      ),
+    transform: (list) => [...list].reverse(),
+  });
 }
 
 export async function sendSalonMessage(params: {
@@ -2594,51 +2915,104 @@ export async function deleteSalonMessage(
 
 // --- 1-on-1 Private Exchanges (Story-Anchored OR Direct Member Chat) ---
 
+const EXCHANGES_PAGE_SIZE = 30;
+const EXCHANGE_MESSAGES_PAGE_SIZE = 50;
+
 export function subscribeToUserExchanges(
   userId: string,
-  onData: (exchanges: Exchange[]) => void
+  onData: (exchanges: Exchange[], meta?: PaginationMeta) => void
 ): () => void {
-  const path = 'exchanges';
-  const q = query(
-    collection(db, 'exchanges'),
-    where('participantIds', 'array-contains', userId),
-    limit(60)
-  );
-  return onSnapshot(
-    q,
-    (snapshot) => {
-      const list = snapshot.docs.map((d) => d.data() as Exchange);
-      list.sort((a, b) => toTimestampMs(b.updatedAt) - toTimestampMs(a.updatedAt));
-      onData(list);
-    },
-    (error) => {
-      handleFirestoreError(error, OperationType.LIST, path);
-    }
-  );
+  return subscribeWithOrderedFallback<Exchange>({
+    path: 'exchanges',
+    pageSize: EXCHANGES_PAGE_SIZE,
+    buildOrderedQuery: () =>
+      query(
+        collection(db, 'exchanges'),
+        where('participantIds', 'array-contains', userId),
+        orderBy('updatedAt', 'desc'),
+        limit(EXCHANGES_PAGE_SIZE)
+      ),
+    buildFallbackQuery: () =>
+      query(
+        collection(db, 'exchanges'),
+        where('participantIds', 'array-contains', userId),
+        limit(EXCHANGES_PAGE_SIZE)
+      ),
+    sortFallback: (list) => list.sort((a, b) => toTimestampMs(b.updatedAt) - toTimestampMs(a.updatedAt)),
+    onData,
+  });
+}
+
+export async function fetchMoreUserExchanges(
+  userId: string,
+  cursor: PaginationCursor,
+  pageSize = EXCHANGES_PAGE_SIZE
+): Promise<PaginatedResult<Exchange>> {
+  if (!cursor || !ID_PATTERN.test(userId)) return { items: [], lastDoc: null, hasMore: false };
+  return fetchMorePaginatedDocs<Exchange>({
+    path: 'exchanges',
+    pageSize,
+    buildQuery: () =>
+      query(
+        collection(db, 'exchanges'),
+        where('participantIds', 'array-contains', userId),
+        orderBy('updatedAt', 'desc'),
+        startAfter(cursor),
+        limit(pageSize)
+      ),
+  });
 }
 
 export function subscribeToExchangeMessages(
   exchangeId: string,
   userId: string,
-  onData: (messages: ExchangeMessage[]) => void
+  onData: (messages: ExchangeMessage[], meta?: PaginationMeta) => void
 ): () => void {
   const path = `exchanges/${exchangeId}/messages`;
-  const q = query(
-    collection(db, 'exchanges', exchangeId, 'messages'),
-    where('participantIds', 'array-contains', userId),
-    limit(200)
-  );
-  return onSnapshot(
-    q,
-    (snapshot) => {
-      const list = snapshot.docs.map((d) => d.data() as ExchangeMessage);
-      list.sort((a, b) => toTimestampMs(a.createdAt) - toTimestampMs(b.createdAt));
-      onData(list);
-    },
-    (error) => {
-      handleFirestoreError(error, OperationType.LIST, path);
-    }
-  );
+  return subscribeWithOrderedFallback<ExchangeMessage>({
+    path,
+    pageSize: EXCHANGE_MESSAGES_PAGE_SIZE,
+    buildOrderedQuery: () =>
+      query(
+        collection(db, 'exchanges', exchangeId, 'messages'),
+        where('participantIds', 'array-contains', userId),
+        orderBy('createdAt', 'desc'),
+        limit(EXCHANGE_MESSAGES_PAGE_SIZE)
+      ),
+    buildFallbackQuery: () =>
+      query(
+        collection(db, 'exchanges', exchangeId, 'messages'),
+        where('participantIds', 'array-contains', userId),
+        limit(EXCHANGE_MESSAGES_PAGE_SIZE)
+      ),
+    mapItems: (list) => [...list].reverse(),
+    sortFallback: (list) => list.sort((a, b) => toTimestampMs(a.createdAt) - toTimestampMs(b.createdAt)),
+    onData,
+  });
+}
+
+export async function fetchOlderExchangeMessages(
+  exchangeId: string,
+  userId: string,
+  cursor: PaginationCursor,
+  pageSize = EXCHANGE_MESSAGES_PAGE_SIZE
+): Promise<PaginatedResult<ExchangeMessage>> {
+  if (!cursor || !ID_PATTERN.test(exchangeId) || !ID_PATTERN.test(userId)) {
+    return { items: [], lastDoc: null, hasMore: false };
+  }
+  return fetchMorePaginatedDocs<ExchangeMessage>({
+    path: `exchanges/${exchangeId}/messages`,
+    pageSize,
+    buildQuery: () =>
+      query(
+        collection(db, 'exchanges', exchangeId, 'messages'),
+        where('participantIds', 'array-contains', userId),
+        orderBy('createdAt', 'desc'),
+        startAfter(cursor),
+        limit(pageSize)
+      ),
+    transform: (list) => [...list].reverse(),
+  });
 }
 
 export async function createExchangeWithFirstMessage(params: {
@@ -2746,15 +3120,34 @@ export async function createDirectExchangeWithFirstMessage(params: {
       const existingSnap = await getDoc(exchangeRef);
       if (existingSnap.exists()) {
         const existingExchange = existingSnap.data() as Exchange;
-        if (existingExchange.status !== 'active') {
-          await updateExchangeStatus(exchangeId, 'active');
-        }
-        await sendExchangeMessage({
-          exchange: { ...existingExchange, status: 'active' },
+        const messageId = generateSafeId('msg');
+        const senderName =
+          clampString(params.initiatorName, FIELD_LIMITS.displayName.max) || 'Auteur';
+        const lastMessagePreview = clampString(content, FIELD_LIMITS.lastMessagePreview.max);
+        const messageRef = doc(db, 'exchanges', exchangeId, 'messages', messageId);
+
+        const batch = writeBatch(db);
+        batch.set(messageRef, {
+          messageId,
+          exchangeId,
           senderId: effectiveInitiatorId,
-          senderName: params.initiatorName,
-          rawContent: content,
+          senderName: codePointLength(senderName) >= 2 ? senderName : 'Auteur',
+          participantIds: existingExchange.participantIds,
+          hiddenFor: [],
+          content,
+          createdAt: serverTimestamp(),
         });
+        batch.update(exchangeRef, {
+          status: 'active',
+          lastMessagePreview,
+          lastSenderId: effectiveInitiatorId,
+          hiddenFor: [],
+          ...(effectiveInitiatorId === existingExchange.initiatorId
+            ? { initiatorReadAt: serverTimestamp() }
+            : { recipientReadAt: serverTimestamp() }),
+          updatedAt: serverTimestamp(),
+        });
+        await batch.commit();
         return exchangeId;
       }
 
@@ -3000,27 +3393,76 @@ export interface CustomSalonInput {
   minAge?: AgeRating;
 }
 
-export function subscribeToCustomSalons(onData: (salons: CustomSalon[]) => void): () => void {
-  const path = 'customSalons';
-  const q = query(
-    collection(db, 'customSalons'),
-    where('visibility', 'in', ['public', 'private']),
-    limit(80)
-  );
-  return onSnapshot(
-    q,
-    (snapshot) => {
-      const list = snapshot.docs.map((d) => d.data() as CustomSalon);
+const CUSTOM_SALONS_PAGE_SIZE = 25;
+
+export function subscribeToCustomSalons(
+  onData: (salons: CustomSalon[], meta?: PaginationMeta) => void,
+  isSignedIn = true
+): () => void {
+  return subscribeWithOrderedFallback<CustomSalon>({
+    path: 'customSalons',
+    pageSize: CUSTOM_SALONS_PAGE_SIZE,
+    buildOrderedQuery: () =>
+      isSignedIn
+        ? query(
+            collection(db, 'customSalons'),
+            where('visibility', 'in', ['public', 'private']),
+            orderBy('updatedAt', 'desc'),
+            limit(CUSTOM_SALONS_PAGE_SIZE)
+          )
+        : query(
+            collection(db, 'customSalons'),
+            where('visibility', '==', 'public'),
+            orderBy('updatedAt', 'desc'),
+            limit(CUSTOM_SALONS_PAGE_SIZE)
+          ),
+    buildFallbackQuery: () =>
+      isSignedIn
+        ? query(
+            collection(db, 'customSalons'),
+            where('visibility', 'in', ['public', 'private']),
+            limit(CUSTOM_SALONS_PAGE_SIZE)
+          )
+        : query(
+            collection(db, 'customSalons'),
+            where('visibility', '==', 'public'),
+            limit(CUSTOM_SALONS_PAGE_SIZE)
+          ),
+    sortFallback: (list) =>
       list.sort(
         (a, b) =>
           toTimestampMs(b.updatedAt || b.createdAt) - toTimestampMs(a.updatedAt || a.createdAt)
-      );
-      onData(list);
-    },
-    (error) => {
-      handleFirestoreError(error, OperationType.LIST, path);
-    }
-  );
+      ),
+    onData,
+  });
+}
+
+export async function fetchMoreCustomSalons(
+  isSignedIn: boolean,
+  cursor: PaginationCursor,
+  pageSize = CUSTOM_SALONS_PAGE_SIZE
+): Promise<PaginatedResult<CustomSalon>> {
+  if (!cursor) return { items: [], lastDoc: null, hasMore: false };
+  return fetchMorePaginatedDocs<CustomSalon>({
+    path: 'customSalons',
+    pageSize,
+    buildQuery: () =>
+      isSignedIn
+        ? query(
+            collection(db, 'customSalons'),
+            where('visibility', 'in', ['public', 'private']),
+            orderBy('updatedAt', 'desc'),
+            startAfter(cursor),
+            limit(pageSize)
+          )
+        : query(
+            collection(db, 'customSalons'),
+            where('visibility', '==', 'public'),
+            orderBy('updatedAt', 'desc'),
+            startAfter(cursor),
+            limit(pageSize)
+          ),
+  });
 }
 
 export function subscribeToSalonMemberRecord(
@@ -3050,22 +3492,30 @@ export function subscribeToSalonMembersForOwner(
   assertValidId(salonId, 'salonId');
   assertValidId(ownerId, 'ownerId');
   const path = `customSalons/${salonId}/members`;
-  const q = query(
-    collection(db, 'customSalons', salonId, 'members'),
-    where('salonOwnerId', '==', ownerId),
-    limit(120)
-  );
-  return onSnapshot(
-    q,
-    (snapshot) => {
-      const list = snapshot.docs.map((d) => d.data() as SalonMember);
-      list.sort((a, b) => toTimestampMs(b.updatedAt || b.createdAt) - toTimestampMs(a.updatedAt || a.createdAt));
-      onData(list);
-    },
-    (error) => {
-      handleFirestoreError(error, OperationType.LIST, path);
-    }
-  );
+  const pageSize = 60;
+  return subscribeWithOrderedFallback<SalonMember>({
+    path,
+    pageSize,
+    buildOrderedQuery: () =>
+      query(
+        collection(db, 'customSalons', salonId, 'members'),
+        where('salonOwnerId', '==', ownerId),
+        orderBy('updatedAt', 'desc'),
+        limit(pageSize)
+      ),
+    buildFallbackQuery: () =>
+      query(
+        collection(db, 'customSalons', salonId, 'members'),
+        where('salonOwnerId', '==', ownerId),
+        limit(pageSize)
+      ),
+    sortFallback: (list) =>
+      list.sort(
+        (a, b) =>
+          toTimestampMs(b.updatedAt || b.createdAt) - toTimestampMs(a.updatedAt || a.createdAt)
+      ),
+    onData: (list) => onData(list),
+  });
 }
 
 export function subscribeToApprovedCustomSalonMembers(
@@ -3074,26 +3524,34 @@ export function subscribeToApprovedCustomSalonMembers(
 ): () => void {
   assertValidId(salonId, 'salonId');
   const path = `customSalons/${salonId}/members`;
-  const q = query(
-    collection(db, 'customSalons', salonId, 'members'),
-    where('status', '==', 'approved'),
-    limit(120)
-  );
-  return onSnapshot(
-    q,
-    (snapshot) => {
-      const list = snapshot.docs.map((d) => d.data() as SalonMember);
-      list.sort((a, b) => {
-        const rank = (role: SalonMemberRole) => (role === 'owner' ? 0 : role === 'moderator' ? 1 : 2);
-        const diff = rank(a.role) - rank(b.role);
-        return diff !== 0 ? diff : a.userName.localeCompare(b.userName, 'fr');
-      });
-      onData(list);
-    },
-    (error) => {
-      handleFirestoreError(error, OperationType.LIST, path);
-    }
-  );
+  const pageSize = 60;
+  const sortRole = (list: SalonMember[]) =>
+    list.sort((a, b) => {
+      const rank = (role: SalonMemberRole) => (role === 'owner' ? 0 : role === 'moderator' ? 1 : 2);
+      const diff = rank(a.role) - rank(b.role);
+      return diff !== 0 ? diff : a.userName.localeCompare(b.userName, 'fr');
+    });
+
+  return subscribeWithOrderedFallback<SalonMember>({
+    path,
+    pageSize,
+    buildOrderedQuery: () =>
+      query(
+        collection(db, 'customSalons', salonId, 'members'),
+        where('status', '==', 'approved'),
+        orderBy('userName', 'asc'),
+        limit(pageSize)
+      ),
+    buildFallbackQuery: () =>
+      query(
+        collection(db, 'customSalons', salonId, 'members'),
+        where('status', '==', 'approved'),
+        limit(pageSize)
+      ),
+    mapItems: (list) => sortRole([...list]),
+    sortFallback: sortRole,
+    onData: (list) => onData(list),
+  });
 }
 
 export async function setCustomSalonMemberRole(params: {
@@ -3475,65 +3933,135 @@ export async function leaveOrRemoveSalonMember(params: {
   });
 }
 
+const CUSTOM_SALON_STORIES_PAGE_SIZE = 30;
+const CUSTOM_SALON_MESSAGES_PAGE_SIZE = 40;
+
 export function subscribeToCustomSalonStories(
   salonId: string,
   salonVisibility: CustomSalonVisibility,
-  onData: (stories: Story[]) => void
+  onData: (stories: Story[], meta?: PaginationMeta) => void
 ): () => void {
   assertValidId(salonId, 'salonId');
-  const path = 'stories';
-  const q =
-    salonVisibility === 'private'
-      ? query(
-          collection(db, 'stories'),
-          where('customSalonId', '==', salonId),
-          where('customSalonVisibility', '==', 'private'),
-          limit(80)
-        )
-      : query(
-          collection(db, 'stories'),
-          where('customSalonId', '==', salonId),
-          where('visibility', '==', 'public'),
-          limit(80)
-        );
-  return onSnapshot(
-    q,
-    (snapshot) => {
-      const list = snapshot.docs.map((d) => d.data() as Story);
+  return subscribeWithOrderedFallback<Story>({
+    path: 'stories',
+    pageSize: CUSTOM_SALON_STORIES_PAGE_SIZE,
+    buildOrderedQuery: () =>
+      salonVisibility === 'private'
+        ? query(
+            collection(db, 'stories'),
+            where('customSalonId', '==', salonId),
+            where('customSalonVisibility', '==', 'private'),
+            orderBy('updatedAt', 'desc'),
+            limit(CUSTOM_SALON_STORIES_PAGE_SIZE)
+          )
+        : query(
+            collection(db, 'stories'),
+            where('customSalonId', '==', salonId),
+            where('visibility', '==', 'public'),
+            orderBy('updatedAt', 'desc'),
+            limit(CUSTOM_SALON_STORIES_PAGE_SIZE)
+          ),
+    buildFallbackQuery: () =>
+      salonVisibility === 'private'
+        ? query(
+            collection(db, 'stories'),
+            where('customSalonId', '==', salonId),
+            where('customSalonVisibility', '==', 'private'),
+            limit(CUSTOM_SALON_STORIES_PAGE_SIZE)
+          )
+        : query(
+            collection(db, 'stories'),
+            where('customSalonId', '==', salonId),
+            where('visibility', '==', 'public'),
+            limit(CUSTOM_SALON_STORIES_PAGE_SIZE)
+          ),
+    sortFallback: (list) =>
       list.sort(
         (a, b) =>
           toTimestampMs(b.updatedAt || b.createdAt) - toTimestampMs(a.updatedAt || a.createdAt)
-      );
-      onData(list);
-    },
-    (error) => {
-      handleFirestoreError(error, OperationType.LIST, path);
-    }
-  );
+      ),
+    onData,
+  });
+}
+
+export async function fetchMoreCustomSalonStories(
+  salonId: string,
+  salonVisibility: CustomSalonVisibility,
+  cursor: PaginationCursor,
+  pageSize = CUSTOM_SALON_STORIES_PAGE_SIZE
+): Promise<PaginatedResult<Story>> {
+  if (!cursor || !ID_PATTERN.test(salonId)) return { items: [], lastDoc: null, hasMore: false };
+  return fetchMorePaginatedDocs<Story>({
+    path: 'stories',
+    pageSize,
+    buildQuery: () =>
+      salonVisibility === 'private'
+        ? query(
+            collection(db, 'stories'),
+            where('customSalonId', '==', salonId),
+            where('customSalonVisibility', '==', 'private'),
+            orderBy('updatedAt', 'desc'),
+            startAfter(cursor),
+            limit(pageSize)
+          )
+        : query(
+            collection(db, 'stories'),
+            where('customSalonId', '==', salonId),
+            where('visibility', '==', 'public'),
+            orderBy('updatedAt', 'desc'),
+            startAfter(cursor),
+            limit(pageSize)
+          ),
+  });
 }
 
 export function subscribeToCustomSalonMessages(
   salonId: string,
-  onData: (messages: CustomSalonMessage[]) => void
+  onData: (messages: CustomSalonMessage[], meta?: PaginationMeta) => void
 ): () => void {
   assertValidId(salonId, 'salonId');
   const path = `customSalons/${salonId}/messages`;
-  const q = query(
-    collection(db, 'customSalons', salonId, 'messages'),
-    where('salonId', '==', salonId),
-    limit(150)
-  );
-  return onSnapshot(
-    q,
-    (snapshot) => {
-      const list = snapshot.docs.map((d) => d.data() as CustomSalonMessage);
-      list.sort((a, b) => toTimestampMs(a.createdAt) - toTimestampMs(b.createdAt));
-      onData(list);
-    },
-    (error) => {
-      handleFirestoreError(error, OperationType.LIST, path);
-    }
-  );
+  return subscribeWithOrderedFallback<CustomSalonMessage>({
+    path,
+    pageSize: CUSTOM_SALON_MESSAGES_PAGE_SIZE,
+    buildOrderedQuery: () =>
+      query(
+        collection(db, 'customSalons', salonId, 'messages'),
+        where('salonId', '==', salonId),
+        orderBy('createdAt', 'desc'),
+        limit(CUSTOM_SALON_MESSAGES_PAGE_SIZE)
+      ),
+    buildFallbackQuery: () =>
+      query(
+        collection(db, 'customSalons', salonId, 'messages'),
+        where('salonId', '==', salonId),
+        limit(CUSTOM_SALON_MESSAGES_PAGE_SIZE)
+      ),
+    mapItems: (list) => [...list].reverse(),
+    sortFallback: (list) => list.sort((a, b) => toTimestampMs(a.createdAt) - toTimestampMs(b.createdAt)),
+    onData,
+  });
+}
+
+export async function fetchOlderCustomSalonMessages(
+  salonId: string,
+  cursor: PaginationCursor,
+  pageSize = CUSTOM_SALON_MESSAGES_PAGE_SIZE
+): Promise<PaginatedResult<CustomSalonMessage>> {
+  if (!cursor || !ID_PATTERN.test(salonId)) return { items: [], lastDoc: null, hasMore: false };
+  return fetchMorePaginatedDocs<CustomSalonMessage>({
+    path: `customSalons/${salonId}/messages`,
+    pageSize,
+    buildQuery: () =>
+      query(
+        collection(db, 'customSalons', salonId, 'messages'),
+        where('salonId', '==', salonId),
+        orderBy('createdAt', 'desc'),
+        startAfter(cursor),
+        limit(pageSize)
+      ),
+    transform: (list) => [...list].reverse(),
+  });
 }
 
 export async function sendCustomSalonMessage(params: {
@@ -3615,30 +4143,36 @@ function getThreadReplyDocRef(
 export function subscribeToSalonThreads(
   scope: SalonThreadScope,
   salonId: string,
-  onData: (threads: SalonThread[]) => void
+  onData: (threads: SalonThread[], meta?: PaginationMeta) => void
 ): () => void {
   assertValidId(salonId, 'salonId');
   const path = scope === 'predefined' ? `salons/${salonId}/threads` : `customSalons/${salonId}/threads`;
-  const q = query(
-    getThreadsCollection(scope, salonId),
-    where('salonScope', '==', scope),
-    where('salonId', '==', salonId),
-    limit(100)
-  );
-  return onSnapshot(
-    q,
-    (snapshot) => {
-      const list = snapshot.docs.map((d) => d.data() as SalonThread);
+  const pageSize = 30;
+  return subscribeWithOrderedFallback<SalonThread>({
+    path,
+    pageSize,
+    buildOrderedQuery: () =>
+      query(
+        getThreadsCollection(scope, salonId),
+        where('salonScope', '==', scope),
+        where('salonId', '==', salonId),
+        orderBy('updatedAt', 'desc'),
+        limit(pageSize)
+      ),
+    buildFallbackQuery: () =>
+      query(
+        getThreadsCollection(scope, salonId),
+        where('salonScope', '==', scope),
+        where('salonId', '==', salonId),
+        limit(pageSize)
+      ),
+    sortFallback: (list) =>
       list.sort(
         (a, b) =>
           toTimestampMs(b.updatedAt || b.createdAt) - toTimestampMs(a.updatedAt || a.createdAt)
-      );
-      onData(list);
-    },
-    (error) => {
-      handleFirestoreError(error, OperationType.LIST, path);
-    }
-  );
+      ),
+    onData,
+  });
 }
 
 export async function createSalonThread(params: {
@@ -3735,7 +4269,7 @@ export function subscribeToSalonThreadReplies(
   scope: SalonThreadScope,
   salonId: string,
   threadId: string,
-  onData: (replies: SalonThreadReply[]) => void
+  onData: (replies: SalonThreadReply[], meta?: PaginationMeta) => void
 ): () => void {
   assertValidId(salonId, 'salonId');
   assertValidId(threadId, 'threadId');
@@ -3743,23 +4277,28 @@ export function subscribeToSalonThreadReplies(
     scope === 'predefined'
       ? `salons/${salonId}/threads/${threadId}/replies`
       : `customSalons/${salonId}/threads/${threadId}/replies`;
-  const q = query(
-    getThreadRepliesCollection(scope, salonId, threadId),
-    where('salonId', '==', salonId),
-    where('threadId', '==', threadId),
-    limit(200)
-  );
-  return onSnapshot(
-    q,
-    (snapshot) => {
-      const list = snapshot.docs.map((d) => d.data() as SalonThreadReply);
-      list.sort((a, b) => toTimestampMs(a.createdAt) - toTimestampMs(b.createdAt));
-      onData(list);
-    },
-    (error) => {
-      handleFirestoreError(error, OperationType.LIST, path);
-    }
-  );
+  const pageSize = 60;
+  return subscribeWithOrderedFallback<SalonThreadReply>({
+    path,
+    pageSize,
+    buildOrderedQuery: () =>
+      query(
+        getThreadRepliesCollection(scope, salonId, threadId),
+        where('salonId', '==', salonId),
+        where('threadId', '==', threadId),
+        orderBy('createdAt', 'asc'),
+        limit(pageSize)
+      ),
+    buildFallbackQuery: () =>
+      query(
+        getThreadRepliesCollection(scope, salonId, threadId),
+        where('salonId', '==', salonId),
+        where('threadId', '==', threadId),
+        limit(pageSize)
+      ),
+    sortFallback: (list) => list.sort((a, b) => toTimestampMs(a.createdAt) - toTimestampMs(b.createdAt)),
+    onData,
+  });
 }
 
 export async function addSalonThreadReply(params: {
@@ -3905,22 +4444,26 @@ export function subscribeToUserBookmarks(
 ): () => void {
   assertValidId(userId, 'userId');
   const path = `users/${userId}/bookmarks`;
-  const q = query(
-    collection(db, 'users', userId, 'bookmarks'),
-    where('userId', '==', userId),
-    limit(200)
-  );
-  return onSnapshot(
-    q,
-    (snapshot) => {
-      const list = snapshot.docs.map((d) => d.data() as StoryBookmark);
-      list.sort((a, b) => toTimestampMs(b.createdAt) - toTimestampMs(a.createdAt));
-      onData(list);
-    },
-    (error) => {
-      handleFirestoreError(error, OperationType.LIST, path);
-    }
-  );
+  const pageSize = 100;
+  return subscribeWithOrderedFallback<StoryBookmark>({
+    path,
+    pageSize,
+    buildOrderedQuery: () =>
+      query(
+        collection(db, 'users', userId, 'bookmarks'),
+        where('userId', '==', userId),
+        orderBy('createdAt', 'desc'),
+        limit(pageSize)
+      ),
+    buildFallbackQuery: () =>
+      query(
+        collection(db, 'users', userId, 'bookmarks'),
+        where('userId', '==', userId),
+        limit(pageSize)
+      ),
+    sortFallback: (list) => list.sort((a, b) => toTimestampMs(b.createdAt) - toTimestampMs(a.createdAt)),
+    onData: (list) => onData(list),
+  });
 }
 
 export async function toggleStoryBookmark(_userId: string, story: Story): Promise<boolean> {
@@ -3989,25 +4532,29 @@ export function subscribeToProfileReposts(
   const isOwner = Boolean(viewerUserId && viewerUserId === memberId);
 
   if (isOwner) {
-    const q = query(
-      collection(db, 'publicProfiles', memberId, 'reposts'),
-      where('reposterId', '==', memberId),
-      limit(120)
-    );
-    return onSnapshot(
-      q,
-      (snapshot) => {
-        const list = snapshot.docs.map((d) => d.data() as StoryRepost);
+    return subscribeWithOrderedFallback<StoryRepost>({
+      path,
+      pageSize: 40,
+      buildOrderedQuery: () =>
+        query(
+          collection(db, 'publicProfiles', memberId, 'reposts'),
+          where('reposterId', '==', memberId),
+          orderBy('updatedAt', 'desc'),
+          limit(40)
+        ),
+      buildFallbackQuery: () =>
+        query(
+          collection(db, 'publicProfiles', memberId, 'reposts'),
+          where('reposterId', '==', memberId),
+          limit(40)
+        ),
+      sortFallback: (list) =>
         list.sort(
           (a, b) =>
             toTimestampMs(b.updatedAt || b.createdAt) - toTimestampMs(a.updatedAt || a.createdAt)
-        );
-        onData(list);
-      },
-      (error) => {
-        handleFirestoreError(error, OperationType.LIST, path);
-      }
-    );
+        ),
+      onData: (list) => onData(list),
+    });
   }
 
   const buckets = {
@@ -4038,57 +4585,80 @@ export function subscribeToProfileReposts(
   const unsubs: Array<() => void> = [];
 
   unsubs.push(
-    onSnapshot(
-      query(
-        collection(db, 'publicProfiles', memberId, 'reposts'),
-        where('visibility', '==', 'public'),
-        limit(120)
-      ),
-      (snapshot) => {
-        buckets.public = snapshot.docs.map((d) => d.data() as StoryRepost);
+    subscribeWithOrderedFallback<StoryRepost>({
+      path,
+      pageSize: 30,
+      buildOrderedQuery: () =>
+        query(
+          collection(db, 'publicProfiles', memberId, 'reposts'),
+          where('visibility', '==', 'public'),
+          orderBy('updatedAt', 'desc'),
+          limit(30)
+        ),
+      buildFallbackQuery: () =>
+        query(
+          collection(db, 'publicProfiles', memberId, 'reposts'),
+          where('visibility', '==', 'public'),
+          limit(30)
+        ),
+      onData: (list) => {
+        buckets.public = list;
         emitMerged();
       },
-      (error) => {
-        handleFirestoreError(error, OperationType.LIST, path);
-      }
-    )
+    })
   );
 
   if (viewerUserId && ID_PATTERN.test(viewerUserId)) {
     unsubs.push(
-      onSnapshot(
-        query(
-          collection(db, 'publicProfiles', memberId, 'reposts'),
-          where('visibility', '==', 'custom'),
-          where('allowedViewerIds', 'array-contains', viewerUserId),
-          limit(120)
-        ),
-        (snapshot) => {
-          buckets.custom = snapshot.docs.map((d) => d.data() as StoryRepost);
+      subscribeWithOrderedFallback<StoryRepost>({
+        path,
+        pageSize: 30,
+        buildOrderedQuery: () =>
+          query(
+            collection(db, 'publicProfiles', memberId, 'reposts'),
+            where('visibility', '==', 'custom'),
+            where('allowedViewerIds', 'array-contains', viewerUserId),
+            orderBy('updatedAt', 'desc'),
+            limit(30)
+          ),
+        buildFallbackQuery: () =>
+          query(
+            collection(db, 'publicProfiles', memberId, 'reposts'),
+            where('visibility', '==', 'custom'),
+            where('allowedViewerIds', 'array-contains', viewerUserId),
+            limit(30)
+          ),
+        onData: (list) => {
+          buckets.custom = list;
           emitMerged();
         },
-        (error) => {
-          handleFirestoreError(error, OperationType.LIST, path);
-        }
-      )
+      })
     );
 
     unsubs.push(
-      onSnapshot(
-        query(
-          collection(db, 'publicProfiles', memberId, 'reposts'),
-          where('visibility', '==', 'contacts'),
-          where('allowedViewerIds', 'array-contains', viewerUserId),
-          limit(120)
-        ),
-        (snapshot) => {
-          buckets.contactsExplicit = snapshot.docs.map((d) => d.data() as StoryRepost);
+      subscribeWithOrderedFallback<StoryRepost>({
+        path,
+        pageSize: 30,
+        buildOrderedQuery: () =>
+          query(
+            collection(db, 'publicProfiles', memberId, 'reposts'),
+            where('visibility', '==', 'contacts'),
+            where('allowedViewerIds', 'array-contains', viewerUserId),
+            orderBy('updatedAt', 'desc'),
+            limit(30)
+          ),
+        buildFallbackQuery: () =>
+          query(
+            collection(db, 'publicProfiles', memberId, 'reposts'),
+            where('visibility', '==', 'contacts'),
+            where('allowedViewerIds', 'array-contains', viewerUserId),
+            limit(30)
+          ),
+        onData: (list) => {
+          buckets.contactsExplicit = list;
           emitMerged();
         },
-        (error) => {
-          handleFirestoreError(error, OperationType.LIST, path);
-        }
-      )
+      })
     );
 
     let unsubFollowerContacts: (() => void) | null = null;
@@ -4366,22 +4936,26 @@ export function subscribeToUserQuotes(
 ): () => void {
   assertValidId(userId, 'userId');
   const path = `users/${userId}/quotes`;
-  const q = query(
-    collection(db, 'users', userId, 'quotes'),
-    where('userId', '==', userId),
-    limit(300)
-  );
-  return onSnapshot(
-    q,
-    (snapshot) => {
-      const list = snapshot.docs.map((d) => d.data() as StoryQuote);
-      list.sort((a, b) => toTimestampMs(b.createdAt) - toTimestampMs(a.createdAt));
-      onData(list);
-    },
-    (error) => {
-      handleFirestoreError(error, OperationType.LIST, path);
-    }
-  );
+  const pageSize = 100;
+  return subscribeWithOrderedFallback<StoryQuote>({
+    path,
+    pageSize,
+    buildOrderedQuery: () =>
+      query(
+        collection(db, 'users', userId, 'quotes'),
+        where('userId', '==', userId),
+        orderBy('createdAt', 'desc'),
+        limit(pageSize)
+      ),
+    buildFallbackQuery: () =>
+      query(
+        collection(db, 'users', userId, 'quotes'),
+        where('userId', '==', userId),
+        limit(pageSize)
+      ),
+    sortFallback: (list) => list.sort((a, b) => toTimestampMs(b.createdAt) - toTimestampMs(a.createdAt)),
+    onData: (list) => onData(list),
+  });
 }
 
 export async function createStoryQuote(params: {
@@ -4696,26 +5270,57 @@ export async function syncUserFollowerLinks(
 
 // --- Moderation Reporting & Case Study Workflow ---
 
+const MODERATION_CASES_PAGE_SIZE = 40;
+
 export function subscribeToMyModerationCases(
   reporterId: string,
-  onData: (cases: ModerationCase[]) => void
+  onData: (cases: ModerationCase[], meta?: PaginationMeta) => void
 ): () => void {
   assertValidId(reporterId, 'reporterId');
+  return subscribeWithOrderedFallback<ModerationCase>({
+    path: 'moderationCases',
+    pageSize: 30,
+    buildOrderedQuery: () =>
+      query(
+        collection(db, 'moderationCases'),
+        where('reporterId', '==', reporterId),
+        orderBy('updatedAt', 'desc'),
+        limit(30)
+      ),
+    buildFallbackQuery: () =>
+      query(
+        collection(db, 'moderationCases'),
+        where('reporterId', '==', reporterId),
+        limit(30)
+      ),
+    sortFallback: (list) =>
+      list.sort(
+        (a, b) =>
+          toTimestampMs(b.updatedAt || b.createdAt) - toTimestampMs(a.updatedAt || a.createdAt)
+      ),
+    onData,
+  });
+}
+
+export function subscribeToAllModerationCases(
+  onData: (cases: ModerationCase[], meta?: PaginationMeta) => void
+): () => void {
   const path = 'moderationCases';
   const q = query(
     collection(db, 'moderationCases'),
-    where('reporterId', '==', reporterId),
-    limit(100)
+    orderBy('updatedAt', 'desc'),
+    limit(MODERATION_CASES_PAGE_SIZE)
   );
   return onSnapshot(
     q,
     (snapshot) => {
       const list = snapshot.docs.map((d) => d.data() as ModerationCase);
-      list.sort(
-        (a, b) =>
-          toTimestampMs(b.updatedAt || b.createdAt) - toTimestampMs(a.updatedAt || a.createdAt)
-      );
-      onData(list);
+      const lastDoc =
+        snapshot.docs.length > 0 ? snapshot.docs[snapshot.docs.length - 1] : null;
+      onData(list, {
+        lastDoc,
+        hasMore: snapshot.docs.length >= MODERATION_CASES_PAGE_SIZE,
+      });
     },
     (error) => {
       handleFirestoreError(error, OperationType.LIST, path);
@@ -4723,25 +5328,64 @@ export function subscribeToMyModerationCases(
   );
 }
 
-export function subscribeToAllModerationCases(
-  onData: (cases: ModerationCase[]) => void
+export async function fetchMoreAllModerationCases(
+  cursor: PaginationCursor,
+  pageSize = MODERATION_CASES_PAGE_SIZE
+): Promise<PaginatedResult<ModerationCase>> {
+  if (!cursor) return { items: [], lastDoc: null, hasMore: false };
+  return fetchMorePaginatedDocs<ModerationCase>({
+    path: 'moderationCases',
+    pageSize,
+    buildQuery: () =>
+      query(
+        collection(db, 'moderationCases'),
+        orderBy('updatedAt', 'desc'),
+        startAfter(cursor),
+        limit(pageSize)
+      ),
+  });
+}
+
+export function subscribeToPendingModerationCasesCount(
+  onCount: (count: number) => void
 ): () => void {
   const path = 'moderationCases';
-  const q = query(collection(db, 'moderationCases'), limit(200));
-  return onSnapshot(
-    q,
-    (snapshot) => {
-      const list = snapshot.docs.map((d) => d.data() as ModerationCase);
-      list.sort(
-        (a, b) =>
-          toTimestampMs(b.updatedAt || b.createdAt) - toTimestampMs(a.updatedAt || a.createdAt)
-      );
-      onData(list);
-    },
-    (error) => {
-      handleFirestoreError(error, OperationType.LIST, path);
-    }
-  );
+  let activeUnsub = () => {};
+  let disposed = false;
+
+  const start = (ordered: boolean) => {
+    const q = ordered
+      ? query(
+          collection(db, path),
+          where('status', 'in', ['open', 'under_review']),
+          orderBy('updatedAt', 'desc'),
+          limit(30)
+        )
+      : query(
+          collection(db, path),
+          where('status', 'in', ['open', 'under_review']),
+          limit(30)
+        );
+    activeUnsub = onSnapshot(
+      q,
+      (snapshot) => {
+        onCount(snapshot.size);
+      },
+      (error) => {
+        if (ordered && isMissingIndexError(error) && !disposed) {
+          start(false);
+          return;
+        }
+        handleFirestoreError(error, OperationType.LIST, path);
+      }
+    );
+  };
+
+  start(true);
+  return () => {
+    disposed = true;
+    activeUnsub();
+  };
 }
 
 function sanitizeModerationAiAnalysis(raw: ModerationAiAnalysis): ModerationAiAnalysis {
@@ -5195,34 +5839,30 @@ export function subscribeToUserWarnings(
   onData: (warnings: MemberWarning[]) => void
 ): () => void {
   assertValidId(userId, 'userId');
-  const path = 'warnings';
-  const q = query(
-    collection(db, 'warnings'),
-    where('targetUserId', '==', userId),
-    limit(50)
-  );
-  return onSnapshot(
-    q,
-    (snapshot) => {
-      const list = snapshot.docs.map((d) => d.data() as MemberWarning);
-      list.sort((a, b) => toTimestampMs(b.createdAt) - toTimestampMs(a.createdAt));
-      onData(list);
-    },
-    (error) => {
-      handleFirestoreError(error, OperationType.LIST, path);
-    }
-  );
+  return subscribeWithOrderedFallback<MemberWarning>({
+    path: 'warnings',
+    pageSize: 30,
+    buildOrderedQuery: () =>
+      query(
+        collection(db, 'warnings'),
+        where('targetUserId', '==', userId),
+        orderBy('createdAt', 'desc'),
+        limit(30)
+      ),
+    buildFallbackQuery: () =>
+      query(collection(db, 'warnings'), where('targetUserId', '==', userId), limit(30)),
+    sortFallback: (list) => list.sort((a, b) => toTimestampMs(b.createdAt) - toTimestampMs(a.createdAt)),
+    onData: (list) => onData(list),
+  });
 }
 
 export function subscribeToAllWarnings(onData: (warnings: MemberWarning[]) => void): () => void {
   const path = 'warnings';
-  const q = query(collection(db, 'warnings'), limit(150));
+  const q = query(collection(db, 'warnings'), orderBy('createdAt', 'desc'), limit(50));
   return onSnapshot(
     q,
     (snapshot) => {
-      const list = snapshot.docs.map((d) => d.data() as MemberWarning);
-      list.sort((a, b) => toTimestampMs(b.createdAt) - toTimestampMs(a.createdAt));
-      onData(list);
+      onData(snapshot.docs.map((d) => d.data() as MemberWarning));
     },
     (error) => {
       handleFirestoreError(error, OperationType.LIST, path);
