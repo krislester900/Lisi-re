@@ -214,10 +214,15 @@ async function fetchMorePaginatedDocs<T>(params: {
 function buildSafeDiagnosticTag(parsed?: {
   operationType?: string;
   path?: string | null;
+  ruleHints?: string[];
 }): string {
   const op = parsed?.operationType || 'write';
   const rootPath = parsed?.path ? parsed.path.split('/').filter(Boolean)[0] || 'doc' : 'doc';
-  return `${op} · ${rootPath} · v${LISIERE_CLIENT_BUILD_ID}`;
+  const hint =
+    Array.isArray(parsed?.ruleHints) && parsed.ruleHints.length > 0
+      ? ` · ${parsed.ruleHints.slice(0, 3).join(',')}`
+      : '';
+  return `${op} · ${rootPath} · v${LISIERE_CLIENT_BUILD_ID}${hint}`;
 }
 
 export function formatFriendlyFirestoreError(
@@ -231,6 +236,7 @@ export function formatFriendlyFirestoreError(
       error?: string;
       operationType?: string;
       path?: string | null;
+      ruleHints?: string[];
       authInfo?: {
         userId?: string | null;
         emailVerified?: boolean | null;
@@ -1408,13 +1414,251 @@ async function fetchAndVerifyOwnedStory(
   return liveStory;
 }
 
+function isDeleteSentinel(value: unknown): boolean {
+  if (!value || typeof value !== 'object') return false;
+  const methodName = (value as { _methodName?: unknown })._methodName;
+  if (typeof methodName === 'string' && methodName.toLowerCase().includes('delete')) {
+    return true;
+  }
+  const ctorName = (value as { constructor?: { name?: string } }).constructor?.name;
+  return typeof ctorName === 'string' && ctorName.toLowerCase().includes('delete');
+}
+
+function isServerTimestampSentinel(value: unknown): boolean {
+  if (!value || typeof value !== 'object') return false;
+  const methodName = (value as { _methodName?: unknown })._methodName;
+  if (typeof methodName === 'string' && methodName.toLowerCase().includes('timestamp')) {
+    return true;
+  }
+  const ctorName = (value as { constructor?: { name?: string } }).constructor?.name;
+  return typeof ctorName === 'string' && ctorName.toLowerCase().includes('servertimestamp');
+}
+
+function diagnoseStoryUpdatePermissionMismatch(
+  liveStory: Story,
+  updatePayload: Record<string, unknown>,
+  storyId: string,
+  currentUser: User
+): string[] {
+  const hints: string[] = [];
+  if (!currentUser.emailVerified) hints.push('unverified');
+  if (!ID_PATTERN.test(storyId) || storyId.length > 128) hints.push('storyId_fmt');
+
+  const oldData = liveStory as unknown as Record<string, unknown>;
+  const merged: Record<string, unknown> = { ...oldData };
+  for (const [key, val] of Object.entries(updatePayload)) {
+    if (isDeleteSentinel(val)) {
+      delete merged[key];
+    } else if (isServerTimestampSentinel(val)) {
+      merged[key] = Timestamp.now();
+    } else {
+      merged[key] = val;
+    }
+  }
+
+  if (oldData.authorId !== currentUser.uid) hints.push('author_neq');
+  if (merged.authorId !== oldData.authorId) hints.push('author_changed');
+  if (merged.storyId !== storyId) hints.push('storyId_neq');
+  if (oldData.customSalonVisibility === 'private' && merged.visibility !== 'private') {
+    hints.push('salon_priv');
+  }
+
+  const requiredKeys = [
+    'storyId',
+    'authorId',
+    'authorName',
+    'title',
+    'excerpt',
+    'content',
+    'theme',
+    'promptQuestion',
+    'visibility',
+    'readingMinutes',
+    'resonanceCount',
+    'echoCount',
+    'createdAt',
+    'updatedAt',
+  ];
+  for (const k of requiredKeys) {
+    if (!(k in merged)) hints.push(`miss_${k}`);
+  }
+  for (const k of Object.keys(merged)) {
+    if (!STORY_SCHEMA_KEYS.has(k)) hints.push(`extra_${k}`);
+  }
+
+  if (typeof merged.authorName !== 'string' || codePointLength(merged.authorName) < 2 || codePointLength(merged.authorName) > 60) {
+    hints.push('bad_authorName');
+  }
+  if (typeof merged.title !== 'string' || codePointLength(merged.title) < 3 || codePointLength(merged.title) > 140) {
+    hints.push('bad_title');
+  }
+  if (typeof merged.excerpt !== 'string' || codePointLength(merged.excerpt) < 10 || codePointLength(merged.excerpt) > 300) {
+    hints.push('bad_excerpt');
+  }
+  if (typeof merged.content !== 'string' || codePointLength(merged.content) < 20 || codePointLength(merged.content) > 8000) {
+    hints.push('bad_content_len');
+  }
+  if (merged.visibility !== 'public' && merged.visibility !== 'private') {
+    hints.push('bad_visibility');
+  }
+  if (typeof merged.promptQuestion !== 'string' || codePointLength(merged.promptQuestion) > 240) {
+    hints.push('bad_promptQ');
+  }
+  if (!STORY_THEMES.some((item) => item.id === merged.theme)) {
+    hints.push('bad_theme');
+  }
+  if (typeof merged.readingMinutes !== 'number' || !Number.isInteger(merged.readingMinutes) || merged.readingMinutes < 1 || merged.readingMinutes > 60) {
+    hints.push('bad_readMin');
+  }
+  if (!(merged.createdAt instanceof Timestamp)) {
+    hints.push('bad_createdAt');
+  }
+  if ('storyScope' in merged && (typeof merged.storyScope !== 'string' || !VALID_STORY_SCOPES.has(merged.storyScope))) {
+    hints.push('bad_scope');
+  }
+  if ('storyFormat' in merged && (typeof merged.storyFormat !== 'string' || !VALID_STORY_FORMATS.has(merged.storyFormat))) {
+    hints.push('bad_format');
+  }
+  if ('novelGenre' in merged && (typeof merged.novelGenre !== 'string' || !VALID_STORY_NOVEL_GENRES.has(merged.novelGenre))) {
+    hints.push('bad_genre');
+  }
+  if ('releaseCadence' in merged && (typeof merged.releaseCadence !== 'string' || !VALID_RELEASE_CADENCES.has(merged.releaseCadence))) {
+    hints.push('bad_cadence');
+  }
+  if ('seriesStatus' in merged && (typeof merged.seriesStatus !== 'string' || !VALID_SERIES_STATUSES.has(merged.seriesStatus))) {
+    hints.push('bad_seriesStatus');
+  }
+  if ('themeTrackSource' in merged && (typeof merged.themeTrackSource !== 'string' || !VALID_THEME_TRACK_SOURCES.has(merged.themeTrackSource))) {
+    hints.push('bad_trackSrc');
+  }
+  if ('customSalonVisibility' in merged && merged.customSalonVisibility !== 'public' && merged.customSalonVisibility !== 'private') {
+    hints.push('bad_salonVis');
+  }
+  if ('minAge' in merged && (typeof merged.minAge !== 'number' || !Number.isInteger(merged.minAge) || !VALID_STORY_MIN_AGES.has(merged.minAge))) {
+    hints.push('bad_minAge');
+  }
+  for (const boolKey of ['isAnonymous', 'isMature', 'adultCharterBypass', 'charterAttested', 'plagiarismAttested'] as const) {
+    if (boolKey in merged && typeof merged[boolKey] !== 'boolean') {
+      hints.push(`bad_${boolKey}`);
+    }
+  }
+  if (merged.adultCharterBypass === true && (merged.minAge !== 18 || merged.isMature !== true)) {
+    hints.push('bad_adult18');
+  }
+  if ('preventionFlags' in merged) {
+    if (!Array.isArray(merged.preventionFlags) || merged.preventionFlags.length > 6 || sanitizePreventionFlags(merged.preventionFlags).length !== merged.preventionFlags.length) {
+      hints.push('bad_prevFlags');
+    }
+  }
+  if ('capsuleUnlockAt' in merged && merged.capsuleUnlockAt !== null && !(merged.capsuleUnlockAt instanceof Timestamp)) {
+    hints.push('bad_capsule');
+  }
+  for (const [strKey, maxLen] of [
+    ['matureReason', 180],
+    ['themeTrackTitle', 120],
+    ['themeTrackArtist', 100],
+    ['riddleQuestion', 180],
+    ['riddleHint', 140],
+  ] as const) {
+    if (strKey in merged && (typeof merged[strKey] !== 'string' || codePointLength(merged[strKey]) > maxLen)) {
+      hints.push(`bad_${strKey}`);
+    }
+  }
+  if ('riddleAnswerHash' in merged) {
+    const h = merged.riddleAnswerHash;
+    if (typeof h !== 'string' || (h !== '' && !/^[a-f0-9]{64}$/.test(h))) {
+      hints.push('bad_riddleHash');
+    }
+  }
+  for (const idKey of ['customSalonId', 'lastChapterId', 'lastEchoId', 'lastViewId'] as const) {
+    if (idKey in merged && (typeof merged[idKey] !== 'string' || merged[idKey].length === 0 || merged[idKey].length > 128 || !ID_PATTERN.test(merged[idKey]))) {
+      hints.push(`bad_${idKey}`);
+    }
+  }
+  if ('customSalonName' in merged) {
+    if (
+      typeof merged.customSalonName !== 'string' ||
+      codePointLength(merged.customSalonName) < 3 ||
+      codePointLength(merged.customSalonName) > 80
+    ) {
+      hints.push('bad_salonName');
+    }
+  }
+  if ('coverUrl' in merged) {
+    if (
+      typeof merged.coverUrl !== 'string' ||
+      merged.coverUrl.length > 160000 ||
+      !isAllowedPersistedImageUrl(merged.coverUrl)
+    ) {
+      hints.push('bad_coverUrl');
+    }
+  }
+  if ('themeTrackUrl' in merged) {
+    if (
+      typeof merged.themeTrackUrl !== 'string' ||
+      merged.themeTrackUrl.length > 1000 ||
+      !isAllowedPersistedMusicUrl(merged.themeTrackUrl)
+    ) {
+      hints.push('bad_trackUrl');
+    }
+  }
+  if (merged.storyFormat === 'roman') {
+    if (
+      ('taggedMemberIds' in merged && Array.isArray(merged.taggedMemberIds) && merged.taggedMemberIds.length > 0) ||
+      ('taggedMembers' in merged && Array.isArray(merged.taggedMembers) && merged.taggedMembers.length > 0)
+    ) {
+      hints.push('roman_tags');
+    }
+  }
+  for (const k of ['resonanceCount', 'echoCount', 'chapterCount', 'viewCount', 'customSalonId', 'lastChapterId'] as const) {
+    if (k in oldData && merged[k] !== oldData[k]) {
+      hints.push(`diff_${k}`);
+    }
+  }
+
+  return hints.length > 0 ? hints : ['local_ok'];
+}
+
 async function runOwnedStoryMutationWithRetry(
   storyId: string,
   currentUser: User,
   operationType: OperationType.UPDATE | OperationType.DELETE,
-  mutation: () => Promise<void>
+  mutation: () => Promise<void>,
+  diagnosticContext?: { liveStory: Story; updatePayload: Record<string, unknown> }
 ): Promise<void> {
   const path = `stories/${storyId}`;
+  const throwWithDiagnostics = (err: unknown): never => {
+    if (diagnosticContext && isPermissionDeniedError(err)) {
+      const ruleHints = diagnoseStoryUpdatePermissionMismatch(
+        diagnosticContext.liveStory,
+        diagnosticContext.updatePayload,
+        storyId,
+        currentUser
+      );
+      const errInfo = {
+        error: err instanceof Error ? err.message : String(err),
+        ruleHints,
+        authInfo: {
+          userId: auth.currentUser?.uid ?? null,
+          email: auth.currentUser?.email ?? null,
+          emailVerified: auth.currentUser?.emailVerified ?? null,
+          isAnonymous: auth.currentUser?.isAnonymous ?? null,
+          tenantId: auth.currentUser?.tenantId ?? null,
+          providerInfo:
+            auth.currentUser?.providerData?.map((provider) => ({
+              providerId: provider.providerId,
+              email: provider.email,
+            })) ?? [],
+        },
+        operationType,
+        path,
+      };
+      console.error('Firestore Error: ', JSON.stringify(errInfo));
+      throw new Error(JSON.stringify(errInfo));
+    }
+    handleFirestoreError(err, operationType, path);
+  };
+
   try {
     await mutation();
   } catch (error) {
@@ -1424,10 +1668,10 @@ async function runOwnedStoryMutationWithRetry(
         await mutation();
         return;
       } catch (retryError) {
-        handleFirestoreError(retryError, operationType, path);
+        throwWithDiagnostics(retryError);
       }
     }
-    handleFirestoreError(error, operationType, path);
+    throwWithDiagnostics(error);
   }
 }
 
@@ -1901,6 +2145,7 @@ function buildStoryLegacyCleanupPatch(
   const hasValidSalonId =
     typeof raw.customSalonId === 'string' &&
     raw.customSalonId.length > 0 &&
+    raw.customSalonId.length <= 128 &&
     ID_PATTERN.test(raw.customSalonId);
 
   if (!hasValidSalonId) {
@@ -1910,7 +2155,11 @@ function buildStoryLegacyCleanupPatch(
   } else {
     if ('customSalonName' in raw) {
       const salonName = typeof raw.customSalonName === 'string' ? raw.customSalonName : '';
-      if (salonName.trim().length < 3 || salonName.length > 80) {
+      if (
+        codePointLength(salonName.trim()) < 3 ||
+        codePointLength(salonName) < 3 ||
+        codePointLength(salonName) > 80
+      ) {
         patch.customSalonName = deleteField();
       }
     }
@@ -2183,8 +2432,12 @@ export async function updateStory(
     updatedAt: serverTimestamp(),
   };
 
-  await runOwnedStoryMutationWithRetry(storyId, currentUser, OperationType.UPDATE, () =>
-    updateDoc(doc(db, 'stories', storyId), updatePayload)
+  await runOwnedStoryMutationWithRetry(
+    storyId,
+    currentUser,
+    OperationType.UPDATE,
+    () => updateDoc(doc(db, 'stories', storyId), updatePayload),
+    { liveStory, updatePayload }
   );
 }
 
@@ -2197,20 +2450,23 @@ function buildLegacyStoryRepairPatch(liveStory: Story, storyId?: string): Record
   const rawAuthorName = typeof liveStory.authorName === 'string' ? liveStory.authorName : '';
   const clampedAuthorName = clampString(rawAuthorName, FIELD_LIMITS.displayName.max);
   if (
-    rawAuthorName.length < FIELD_LIMITS.displayName.min ||
+    codePointLength(rawAuthorName) < FIELD_LIMITS.displayName.min ||
+    codePointLength(rawAuthorName) > FIELD_LIMITS.displayName.max ||
     rawAuthorName.length > FIELD_LIMITS.displayName.max
   ) {
     patch.authorName = liveStory.isAnonymous
       ? 'Auteur anonyme'
-      : clampedAuthorName.length >= FIELD_LIMITS.displayName.min
+      : codePointLength(clampedAuthorName) >= FIELD_LIMITS.displayName.min
         ? clampedAuthorName
         : 'Auteur';
   }
 
-  const currentExcerpt = typeof liveStory.excerpt === 'string' ? liveStory.excerpt.trim() : '';
+  const rawExcerpt = typeof liveStory.excerpt === 'string' ? liveStory.excerpt : '';
+  const currentExcerpt = rawExcerpt.trim();
   if (
+    rawExcerpt.length < FIELD_LIMITS.excerpt.min ||
+    rawExcerpt.length > FIELD_LIMITS.excerpt.max ||
     codePointLength(currentExcerpt) < FIELD_LIMITS.excerpt.min ||
-    currentExcerpt.length < FIELD_LIMITS.excerpt.min ||
     codePointLength(currentExcerpt) > FIELD_LIMITS.excerpt.max
   ) {
     const rawFallback = clampString(
@@ -2308,6 +2564,20 @@ export async function updateStoryVisibility(
   }
 
   if (visibility === 'public') {
+    if (!STORY_THEMES.some((item) => item.id === liveStory.theme)) {
+      throw new Error(
+        'Veuillez ouvrir « Modifier » sur ce récit pour sélectionner un salon thématique valide avant de le publier.'
+      );
+    }
+    if (
+      typeof liveStory.title !== 'string' ||
+      codePointLength(liveStory.title.trim()) < FIELD_LIMITS.title.min ||
+      liveStory.title.length > FIELD_LIMITS.title.max
+    ) {
+      throw new Error(
+        'Veuillez ouvrir « Modifier » sur ce récit pour ajuster son titre avant de le publier.'
+      );
+    }
     if (liveStory.storyFormat === 'roman') {
       const novelEval = evaluateNovelChapterLength(liveStory.content || '');
       if (!novelEval.ok) {
@@ -2330,12 +2600,17 @@ export async function updateStoryVisibility(
   }
 
   const repairPatch = buildLegacyStoryRepairPatch(liveStory, storyId);
-  await runOwnedStoryMutationWithRetry(storyId, currentUser, OperationType.UPDATE, () =>
-    updateDoc(doc(db, 'stories', storyId), {
-      ...repairPatch,
-      visibility,
-      updatedAt: serverTimestamp(),
-    })
+  const updatePayload = {
+    ...repairPatch,
+    visibility,
+    updatedAt: serverTimestamp(),
+  };
+  await runOwnedStoryMutationWithRetry(
+    storyId,
+    currentUser,
+    OperationType.UPDATE,
+    () => updateDoc(doc(db, 'stories', storyId), updatePayload),
+    { liveStory, updatePayload }
   );
 }
 
@@ -2753,12 +3028,17 @@ export async function updateNovelSeriesStatus(
   }
 
   const repairPatch = buildLegacyStoryRepairPatch(liveStory, storyId);
-  await runOwnedStoryMutationWithRetry(storyId, currentUser, OperationType.UPDATE, () =>
-    updateDoc(doc(db, 'stories', storyId), {
-      ...repairPatch,
-      seriesStatus,
-      updatedAt: serverTimestamp(),
-    })
+  const updatePayload = {
+    ...repairPatch,
+    seriesStatus,
+    updatedAt: serverTimestamp(),
+  };
+  await runOwnedStoryMutationWithRetry(
+    storyId,
+    currentUser,
+    OperationType.UPDATE,
+    () => updateDoc(doc(db, 'stories', storyId), updatePayload),
+    { liveStory, updatePayload }
   );
 }
 
