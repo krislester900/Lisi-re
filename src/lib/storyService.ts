@@ -1898,6 +1898,20 @@ function buildStoryLegacyCleanupPatch(
     if ('customSalonId' in raw) patch.customSalonId = deleteField();
     if ('customSalonName' in raw) patch.customSalonName = deleteField();
     if ('customSalonVisibility' in raw) patch.customSalonVisibility = deleteField();
+  } else {
+    if ('customSalonName' in raw) {
+      const salonName = typeof raw.customSalonName === 'string' ? raw.customSalonName.trim() : '';
+      if (salonName.length < 3 || salonName.length > 80) {
+        patch.customSalonName = deleteField();
+      }
+    }
+    if (
+      'customSalonVisibility' in raw &&
+      raw.customSalonVisibility !== 'public' &&
+      raw.customSalonVisibility !== 'private'
+    ) {
+      patch.customSalonVisibility = deleteField();
+    }
   }
 
   for (const idKey of ['lastViewId', 'lastEchoId', 'lastChapterId'] as const) {
@@ -1930,6 +1944,14 @@ function buildStoryLegacyCleanupPatch(
     if (typeof raw.novelGenre !== 'string' || !VALID_STORY_NOVEL_GENRES.has(raw.novelGenre)) {
       patch.novelGenre = deleteField();
     }
+  }
+
+  if (
+    'plagiarismAttested' in raw &&
+    (!nextFields || nextFields.plagiarismAttested === undefined) &&
+    typeof raw.plagiarismAttested !== 'boolean'
+  ) {
+    patch.plagiarismAttested = deleteField();
   }
 
   const nullableOptionalKeys = [
@@ -1967,7 +1989,7 @@ function buildStoryLegacyCleanupPatch(
     patch.storyId = storyId;
   }
 
-  if (!raw.createdAt) {
+  if (!(raw.createdAt instanceof Timestamp)) {
     patch.createdAt = serverTimestamp();
   }
 
@@ -2016,10 +2038,10 @@ export async function updateStory(
   );
 }
 
-function buildLegacyStoryRepairPatch(liveStory: Story): Record<string, unknown> {
+function buildLegacyStoryRepairPatch(liveStory: Story, storyId?: string): Record<string, unknown> {
   const patch: Record<string, unknown> = buildStoryLegacyCleanupPatch(
     liveStory,
-    liveStory.storyId
+    storyId || liveStory.storyId
   );
 
   const currentExcerpt = typeof liveStory.excerpt === 'string' ? liveStory.excerpt.trim() : '';
@@ -2109,7 +2131,7 @@ export async function updateStoryVisibility(
     return;
   }
 
-  const repairPatch = buildLegacyStoryRepairPatch(liveStory);
+  const repairPatch = buildLegacyStoryRepairPatch(liveStory, storyId);
   await runOwnedStoryMutationWithRetry(storyId, currentUser, OperationType.UPDATE, () =>
     updateDoc(doc(db, 'stories', storyId), {
       ...repairPatch,
@@ -2141,7 +2163,7 @@ export async function privatizeStoriesBatch(storyIds: string[]): Promise<number>
       const slice = storiesToPrivatize.slice(i, i + CHUNK_SIZE);
       const batch = writeBatch(db);
       for (const storyItem of slice) {
-        const repairPatch = buildLegacyStoryRepairPatch(storyItem);
+        const repairPatch = buildLegacyStoryRepairPatch(storyItem, storyItem.storyId);
         batch.update(doc(db, 'stories', storyItem.storyId), {
           ...repairPatch,
           visibility: 'private',
@@ -2184,7 +2206,7 @@ export async function claimAnonymousStory(
     return cleanName;
   }
 
-  const repairPatch = buildLegacyStoryRepairPatch(liveStory);
+  const repairPatch = buildLegacyStoryRepairPatch(liveStory, storyId);
   await runOwnedStoryMutationWithRetry(storyId, currentUser, OperationType.UPDATE, () =>
     updateDoc(doc(db, 'stories', storyId), {
       ...repairPatch,
@@ -2219,7 +2241,7 @@ export async function setStoryAnonymity(
     return nextAuthorName;
   }
 
-  const repairPatch = buildLegacyStoryRepairPatch(liveStory);
+  const repairPatch = buildLegacyStoryRepairPatch(liveStory, storyId);
   await runOwnedStoryMutationWithRetry(storyId, currentUser, OperationType.UPDATE, () =>
     updateDoc(doc(db, 'stories', storyId), {
       ...repairPatch,
@@ -2266,7 +2288,7 @@ export async function setStoriesAnonymityBatch(
       const slice = storiesToUpdate.slice(i, i + CHUNK_SIZE);
       const batch = writeBatch(db);
       for (const storyItem of slice) {
-        const repairPatch = buildLegacyStoryRepairPatch(storyItem);
+        const repairPatch = buildLegacyStoryRepairPatch(storyItem, storyItem.storyId);
         batch.update(doc(db, 'stories', storyItem.storyId), {
           ...repairPatch,
           isAnonymous,
@@ -2532,7 +2554,7 @@ export async function updateNovelSeriesStatus(
     return;
   }
 
-  const repairPatch = buildLegacyStoryRepairPatch(liveStory);
+  const repairPatch = buildLegacyStoryRepairPatch(liveStory, storyId);
   await runOwnedStoryMutationWithRetry(storyId, currentUser, OperationType.UPDATE, () =>
     updateDoc(doc(db, 'stories', storyId), {
       ...repairPatch,

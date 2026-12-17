@@ -1722,20 +1722,30 @@ service cloud.firestore {
 
       allow update: if isVerifiedUser()
         && isValidId(storyId)
-        && (!('storyId' in existing()) || incoming().storyId == existing().storyId)
+        && (!('storyId' in existing()) || existing().storyId != storyId || incoming().storyId == existing().storyId)
         && incoming().authorId == existing().authorId
-        && (!('createdAt' in existing()) || incoming().createdAt == existing().createdAt)
+        && (!('createdAt' in existing()) || !(existing().createdAt is timestamp) || incoming().createdAt == existing().createdAt)
         && (
           // Action A: Author edits story content, format, age metadata, cadence, or visibility
           (
-            ('resonanceCount' in existing() && 'resonanceCount' in incoming() && incoming().resonanceCount == existing().resonanceCount
-              && 'echoCount' in existing() && 'echoCount' in incoming() && incoming().echoCount == existing().echoCount)
-            && ((!('chapterCount' in existing()) && !('chapterCount' in incoming()))
-              || ('chapterCount' in existing() && 'chapterCount' in incoming() && incoming().chapterCount == existing().chapterCount))
-            && ((!('customSalonId' in existing()) && !('customSalonId' in incoming()))
-              || ('customSalonId' in existing() && 'customSalonId' in incoming() && incoming().customSalonId == existing().customSalonId))
-            && (('viewCount' in existing() && existing().viewCount is int && existing().viewCount >= 0) ? ('viewCount' in incoming() && incoming().viewCount == existing().viewCount) : !('viewCount' in incoming()))
-            && (('lastChapterId' in existing() && isValidId(existing().lastChapterId)) ? ('lastChapterId' in incoming() && incoming().lastChapterId == existing().lastChapterId) : !('lastChapterId' in incoming()))
+            (('resonanceCount' in existing() && existing().resonanceCount is int && existing().resonanceCount >= 0)
+              ? ('resonanceCount' in incoming() && incoming().resonanceCount == existing().resonanceCount)
+              : ('resonanceCount' in incoming() && incoming().resonanceCount == 0))
+            && (('echoCount' in existing() && existing().echoCount is int && existing().echoCount >= 0)
+              ? ('echoCount' in incoming() && incoming().echoCount == existing().echoCount)
+              : ('echoCount' in incoming() && incoming().echoCount == 0))
+            && (('chapterCount' in existing() && existing().chapterCount is int && existing().chapterCount >= 0 && existing().chapterCount <= 500)
+              ? ('chapterCount' in incoming() && incoming().chapterCount == existing().chapterCount)
+              : !('chapterCount' in incoming()))
+            && (('customSalonId' in existing() && isValidId(existing().customSalonId))
+              ? ('customSalonId' in incoming() && incoming().customSalonId == existing().customSalonId)
+              : !('customSalonId' in incoming()))
+            && (('viewCount' in existing() && existing().viewCount is int && existing().viewCount >= 0)
+              ? ('viewCount' in incoming() && incoming().viewCount == existing().viewCount)
+              : !('viewCount' in incoming()))
+            && (('lastChapterId' in existing() && isValidId(existing().lastChapterId))
+              ? ('lastChapterId' in incoming() && incoming().lastChapterId == existing().lastChapterId)
+              : !('lastChapterId' in incoming()))
             && isValidStory(incoming())
             && incoming().storyId == storyId
             && incoming().updatedAt == request.time
