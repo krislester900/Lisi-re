@@ -1875,6 +1875,13 @@ const VALID_STORY_NOVEL_GENRES = new Set<string>([
   'autre',
 ]);
 
+const VALID_STORY_SCOPES = new Set<string>(['salon', 'pelemele']);
+const VALID_STORY_FORMATS = new Set<string>(['confession', 'roman']);
+const VALID_RELEASE_CADENCES = new Set<string>(['unique', 'hebdomadaire', 'bihebdomadaire', 'libre']);
+const VALID_SERIES_STATUSES = new Set<string>(['complet', 'en-cours', 'termine']);
+const VALID_THEME_TRACK_SOURCES = new Set<string>(['online', 'device']);
+const VALID_STORY_MIN_AGES = new Set<number>([0, 13, 16, 18]);
+
 function buildStoryLegacyCleanupPatch(
   liveStory: Story,
   storyId: string,
@@ -1882,6 +1889,8 @@ function buildStoryLegacyCleanupPatch(
 ): Record<string, unknown> {
   const raw = liveStory as unknown as Record<string, unknown>;
   const patch: Record<string, unknown> = {};
+  const shouldInspectExistingField = (key: string): boolean =>
+    key in raw && (!nextFields || nextFields[key] === undefined);
 
   for (const key of Object.keys(raw)) {
     if (!STORY_SCHEMA_KEYS.has(key)) {
@@ -1900,8 +1909,8 @@ function buildStoryLegacyCleanupPatch(
     if ('customSalonVisibility' in raw) patch.customSalonVisibility = deleteField();
   } else {
     if ('customSalonName' in raw) {
-      const salonName = typeof raw.customSalonName === 'string' ? raw.customSalonName.trim() : '';
-      if (salonName.length < 3 || salonName.length > 80) {
+      const salonName = typeof raw.customSalonName === 'string' ? raw.customSalonName : '';
+      if (salonName.trim().length < 3 || salonName.length > 80) {
         patch.customSalonName = deleteField();
       }
     }
@@ -1917,7 +1926,12 @@ function buildStoryLegacyCleanupPatch(
   for (const idKey of ['lastViewId', 'lastEchoId', 'lastChapterId'] as const) {
     if (idKey in raw) {
       const val = raw[idKey];
-      if (typeof val !== 'string' || val.length === 0 || !ID_PATTERN.test(val)) {
+      if (
+        typeof val !== 'string' ||
+        val.length === 0 ||
+        val.length > 128 ||
+        !ID_PATTERN.test(val)
+      ) {
         patch[idKey] = deleteField();
       }
     }
@@ -1940,48 +1954,184 @@ function buildStoryLegacyCleanupPatch(
     }
   }
 
-  if ('novelGenre' in raw && (!nextFields || nextFields.novelGenre === undefined)) {
+  if (shouldInspectExistingField('storyScope')) {
+    if (typeof raw.storyScope !== 'string' || !VALID_STORY_SCOPES.has(raw.storyScope)) {
+      patch.storyScope = deleteField();
+    }
+  }
+
+  if (shouldInspectExistingField('storyFormat')) {
+    if (typeof raw.storyFormat !== 'string' || !VALID_STORY_FORMATS.has(raw.storyFormat)) {
+      patch.storyFormat = deleteField();
+    }
+  }
+
+  if (shouldInspectExistingField('novelGenre')) {
     if (typeof raw.novelGenre !== 'string' || !VALID_STORY_NOVEL_GENRES.has(raw.novelGenre)) {
       patch.novelGenre = deleteField();
     }
   }
 
-  if (
-    'plagiarismAttested' in raw &&
-    (!nextFields || nextFields.plagiarismAttested === undefined) &&
-    typeof raw.plagiarismAttested !== 'boolean'
-  ) {
-    patch.plagiarismAttested = deleteField();
+  if (shouldInspectExistingField('releaseCadence')) {
+    if (
+      typeof raw.releaseCadence !== 'string' ||
+      !VALID_RELEASE_CADENCES.has(raw.releaseCadence)
+    ) {
+      patch.releaseCadence = deleteField();
+    }
   }
 
-  const nullableOptionalKeys = [
-    'storyScope',
-    'storyFormat',
-    'releaseCadence',
-    'seriesStatus',
-    'coverUrl',
-    'plagiarismAttested',
-    'isAnonymous',
-    'minAge',
-    'isMature',
-    'matureReason',
-    'adultCharterBypass',
-    'preventionFlags',
-    'charterAttested',
-    'themeTrackTitle',
-    'themeTrackArtist',
-    'themeTrackUrl',
-    'themeTrackSource',
-    'riddleQuestion',
-    'riddleHint',
-    'riddleAnswerHash',
-    'taggedMemberIds',
-    'taggedMembers',
-  ] as const;
+  if (shouldInspectExistingField('seriesStatus')) {
+    if (typeof raw.seriesStatus !== 'string' || !VALID_SERIES_STATUSES.has(raw.seriesStatus)) {
+      patch.seriesStatus = deleteField();
+    }
+  }
 
-  for (const key of nullableOptionalKeys) {
-    if (key in raw && raw[key] === null && (!nextFields || nextFields[key] === undefined)) {
-      patch[key] = deleteField();
+  if (shouldInspectExistingField('themeTrackSource')) {
+    if (
+      typeof raw.themeTrackSource !== 'string' ||
+      !VALID_THEME_TRACK_SOURCES.has(raw.themeTrackSource)
+    ) {
+      patch.themeTrackSource = deleteField();
+    }
+  }
+
+  for (const boolKey of [
+    'isAnonymous',
+    'isMature',
+    'adultCharterBypass',
+    'charterAttested',
+    'plagiarismAttested',
+  ] as const) {
+    if (shouldInspectExistingField(boolKey) && typeof raw[boolKey] !== 'boolean') {
+      patch[boolKey] = deleteField();
+    }
+  }
+
+  if (shouldInspectExistingField('minAge')) {
+    if (
+      typeof raw.minAge !== 'number' ||
+      !Number.isInteger(raw.minAge) ||
+      !VALID_STORY_MIN_AGES.has(raw.minAge)
+    ) {
+      patch.minAge = deleteField();
+    }
+  }
+
+  if (shouldInspectExistingField('preventionFlags')) {
+    if (!Array.isArray(raw.preventionFlags)) {
+      patch.preventionFlags = deleteField();
+    } else {
+      const sanitizedFlags = sanitizePreventionFlags(raw.preventionFlags);
+      if (
+        raw.preventionFlags.length > 6 ||
+        sanitizedFlags.length !== raw.preventionFlags.length
+      ) {
+        patch.preventionFlags = deleteField();
+      }
+    }
+  }
+
+  if (shouldInspectExistingField('capsuleUnlockAt')) {
+    if (raw.capsuleUnlockAt !== null && !(raw.capsuleUnlockAt instanceof Timestamp)) {
+      patch.capsuleUnlockAt = deleteField();
+    }
+  }
+
+  for (const [strKey, maxLen] of [
+    ['matureReason', FIELD_LIMITS.matureReason.max],
+    ['themeTrackTitle', FIELD_LIMITS.themeTrackTitle.max],
+    ['themeTrackArtist', FIELD_LIMITS.themeTrackArtist.max],
+    ['riddleQuestion', FIELD_LIMITS.riddleQuestion.max],
+    ['riddleHint', FIELD_LIMITS.riddleHint.max],
+  ] as const) {
+    if (shouldInspectExistingField(strKey)) {
+      const val = raw[strKey];
+      if (typeof val !== 'string' || val.length > maxLen) {
+        patch[strKey] = deleteField();
+      }
+    }
+  }
+
+  if (shouldInspectExistingField('riddleAnswerHash')) {
+    const val = raw.riddleAnswerHash;
+    if (typeof val !== 'string' || (val !== '' && !/^[a-f0-9]{64}$/.test(val))) {
+      patch.riddleAnswerHash = deleteField();
+    }
+  }
+
+  if (shouldInspectExistingField('coverUrl')) {
+    if (typeof raw.coverUrl !== 'string') {
+      patch.coverUrl = deleteField();
+    } else if (raw.coverUrl.length > 0) {
+      const normalizedCover = normalizePersistedImageUrl(raw.coverUrl);
+      if (
+        normalizedCover.length > FIELD_LIMITS.coverUrl.max ||
+        !isAllowedPersistedImageUrl(normalizedCover)
+      ) {
+        patch.coverUrl = deleteField();
+      }
+    }
+  }
+
+  if (shouldInspectExistingField('themeTrackUrl')) {
+    if (typeof raw.themeTrackUrl !== 'string') {
+      patch.themeTrackUrl = deleteField();
+    } else if (raw.themeTrackUrl.length > 0) {
+      const normalizedTrack = normalizePersistedMusicUrl(raw.themeTrackUrl);
+      if (
+        normalizedTrack.length > FIELD_LIMITS.themeTrackUrl.max ||
+        !isAllowedPersistedMusicUrl(normalizedTrack)
+      ) {
+        patch.themeTrackUrl = deleteField();
+      }
+    }
+  }
+
+  if (!nextFields || (nextFields.taggedMemberIds === undefined && nextFields.taggedMembers === undefined)) {
+    const hasTagIds = 'taggedMemberIds' in raw;
+    const hasTagObjs = 'taggedMembers' in raw;
+    if (raw.storyFormat === 'roman') {
+      if (hasTagIds) patch.taggedMemberIds = deleteField();
+      if (hasTagObjs) patch.taggedMembers = deleteField();
+    } else if (hasTagIds || hasTagObjs) {
+      const validIds =
+        Array.isArray(raw.taggedMemberIds) &&
+        raw.taggedMemberIds.length <= FIELD_LIMITS.taggedMembersMax &&
+        raw.taggedMemberIds.every(
+          (id) => typeof id === 'string' && id.length > 0 && id.length <= 128 && ID_PATTERN.test(id)
+        );
+      const validObjs =
+        Array.isArray(raw.taggedMembers) &&
+        raw.taggedMembers.length <= FIELD_LIMITS.taggedMembersMax &&
+        raw.taggedMembers.every((item) => {
+          if (!item || typeof item !== 'object') return false;
+          const keys = Object.keys(item as Record<string, unknown>);
+          if (keys.length !== 2 || !keys.includes('userId') || !keys.includes('displayName')) {
+            return false;
+          }
+          const rec = item as { userId?: unknown; displayName?: unknown };
+          return (
+            typeof rec.userId === 'string' &&
+            rec.userId.length > 0 &&
+            rec.userId.length <= 128 &&
+            ID_PATTERN.test(rec.userId) &&
+            typeof rec.displayName === 'string' &&
+            rec.displayName.length >= 2 &&
+            rec.displayName.length <= 60
+          );
+        });
+      const matchingLength =
+        !hasTagIds ||
+        !hasTagObjs ||
+        (Array.isArray(raw.taggedMemberIds) &&
+          Array.isArray(raw.taggedMembers) &&
+          raw.taggedMemberIds.length === raw.taggedMembers.length);
+
+      if ((hasTagIds && !validIds) || (hasTagObjs && !validObjs) || !matchingLength) {
+        if (hasTagIds) patch.taggedMemberIds = deleteField();
+        if (hasTagObjs) patch.taggedMembers = deleteField();
+      }
     }
   }
 
@@ -2044,6 +2194,19 @@ function buildLegacyStoryRepairPatch(liveStory: Story, storyId?: string): Record
     storyId || liveStory.storyId
   );
 
+  const rawAuthorName = typeof liveStory.authorName === 'string' ? liveStory.authorName : '';
+  const clampedAuthorName = clampString(rawAuthorName, FIELD_LIMITS.displayName.max);
+  if (
+    rawAuthorName.length < FIELD_LIMITS.displayName.min ||
+    rawAuthorName.length > FIELD_LIMITS.displayName.max
+  ) {
+    patch.authorName = liveStory.isAnonymous
+      ? 'Auteur anonyme'
+      : clampedAuthorName.length >= FIELD_LIMITS.displayName.min
+        ? clampedAuthorName
+        : 'Auteur';
+  }
+
   const currentExcerpt = typeof liveStory.excerpt === 'string' ? liveStory.excerpt.trim() : '';
   if (
     codePointLength(currentExcerpt) < FIELD_LIMITS.excerpt.min ||
@@ -2064,8 +2227,14 @@ function buildLegacyStoryRepairPatch(liveStory: Story, storyId?: string): Record
     patch.excerpt = repaired;
   }
 
-  if (typeof liveStory.promptQuestion !== 'string') {
-    patch.promptQuestion = '';
+  if (
+    typeof liveStory.promptQuestion !== 'string' ||
+    liveStory.promptQuestion.length > FIELD_LIMITS.promptQuestion.max
+  ) {
+    patch.promptQuestion =
+      typeof liveStory.promptQuestion === 'string'
+        ? clampString(liveStory.promptQuestion, FIELD_LIMITS.promptQuestion.max)
+        : '';
   }
 
   if (
@@ -2080,30 +2249,37 @@ function buildLegacyStoryRepairPatch(liveStory: Story, storyId?: string): Record
     );
   }
 
-  if (
-    liveStory.storyFormat === 'roman' &&
-    ((Array.isArray(liveStory.taggedMemberIds) && liveStory.taggedMemberIds.length > 0) ||
-      (Array.isArray(liveStory.taggedMembers) && liveStory.taggedMembers.length > 0))
-  ) {
-    patch.taggedMemberIds = [];
-    patch.taggedMembers = [];
-  }
-
   if (liveStory.adultCharterBypass && (liveStory.minAge !== 18 || liveStory.isMature !== true)) {
     patch.minAge = 18;
     patch.isMature = true;
   }
 
-  if (typeof liveStory.coverUrl === 'string' && liveStory.coverUrl.length > 0) {
+  if (
+    patch.coverUrl === undefined &&
+    typeof liveStory.coverUrl === 'string' &&
+    liveStory.coverUrl.length > 0
+  ) {
     const normalizedCover = normalizePersistedImageUrl(liveStory.coverUrl);
-    if (normalizedCover !== liveStory.coverUrl && isAllowedPersistedImageUrl(normalizedCover)) {
+    if (
+      normalizedCover !== liveStory.coverUrl &&
+      normalizedCover.length <= FIELD_LIMITS.coverUrl.max &&
+      isAllowedPersistedImageUrl(normalizedCover)
+    ) {
       patch.coverUrl = normalizedCover;
     }
   }
 
-  if (typeof liveStory.themeTrackUrl === 'string' && liveStory.themeTrackUrl.length > 0) {
+  if (
+    patch.themeTrackUrl === undefined &&
+    typeof liveStory.themeTrackUrl === 'string' &&
+    liveStory.themeTrackUrl.length > 0
+  ) {
     const normalizedTrack = normalizePersistedMusicUrl(liveStory.themeTrackUrl);
-    if (normalizedTrack !== liveStory.themeTrackUrl && isAllowedPersistedMusicUrl(normalizedTrack)) {
+    if (
+      normalizedTrack !== liveStory.themeTrackUrl &&
+      normalizedTrack.length <= FIELD_LIMITS.themeTrackUrl.max &&
+      isAllowedPersistedMusicUrl(normalizedTrack)
+    ) {
       patch.themeTrackUrl = normalizedTrack;
     }
   }
@@ -2129,6 +2305,28 @@ export async function updateStoryVisibility(
   }
   if (liveStory.visibility === visibility) {
     return;
+  }
+
+  if (visibility === 'public') {
+    if (liveStory.storyFormat === 'roman') {
+      const novelEval = evaluateNovelChapterLength(liveStory.content || '');
+      if (!novelEval.ok) {
+        throw new Error(novelEval.message);
+      }
+    } else {
+      const confessionEval = evaluateConfessionLength(liveStory.content || '');
+      if (!confessionEval.ok) {
+        throw new Error(confessionEval.message);
+      }
+    }
+    if (
+      liveStory.charterAttested === false &&
+      codePointLength(liveStory.content || '') > FIELD_LIMITS.content.max
+    ) {
+      throw new Error(
+        'Veuillez ouvrir « Modifier » sur ce roman pour confirmer la charte avant de le publier.'
+      );
+    }
   }
 
   const repairPatch = buildLegacyStoryRepairPatch(liveStory, storyId);
